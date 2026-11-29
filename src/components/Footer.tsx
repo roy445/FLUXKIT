@@ -1,0 +1,119 @@
+import Link from "next/link";
+import { FluxLogo } from "./Logo";
+import {
+  Image as ImageIcon,
+  Video,
+  FileText,
+  Music,
+  FolderArchive,
+  Crown,
+  LayoutDashboard,
+  MessageSquare,
+  LifeBuoy,
+  ShieldCheck,
+  Mail,
+  Sparkles,
+} from "lucide-react";
+
+export function Footer() {
+  return (
+    <footer className="border-t-2 border-[#E2E8F0] bg-white">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 py-14 md:grid-cols-4">
+        <div>
+          <FluxLogo />
+          <p className="mt-4 text-xs leading-relaxed text-[#475569] font-medium">
+            Everything You Need. One Powerful Workspace.<br />
+            圖片、影片、文件與音訊，單一站點完成所有專業處理。
+          </p>
+          <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#E0F2FE] px-3 py-1 text-xs font-black text-[#0284C7]">
+            <Sparkles className="h-3.5 w-3.5" /> 本地安全沙盒運算
+          </div>
+        </div>
+
+        <div>
+          <h4 className="mb-3.5 text-sm font-black text-[#0F172A] flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[#0284C7]" />
+            熱門工具分類
+          </h4>
+          <ul className="space-y-2 text-xs font-bold text-[#475569]">
+            <li>
+              <Link href="/tools/image" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <ImageIcon className="h-4 w-4 text-[#0284C7]" /> 圖片工具 (AI 4K)
+              </Link>
+            </li>
+            <li>
+              <Link href="/tools/video" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <Video className="h-4 w-4 text-[#0284C7]" /> 影片工具 (4K 超清)
+              </Link>
+            </li>
+            <li>
+              <Link href="/tools/pdf" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <FileText className="h-4 w-4 text-[#0284C7]" /> PDF 工具 (合併/簽名)
+              </Link>
+            </li>
+            <li>
+              <Link href="/tools/audio" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <Music className="h-4 w-4 text-[#0284C7]" /> 音訊工具 (剪輯轉檔)
+              </Link>
+            </li>
+            <li>
+              <Link href="/tools/document" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <FolderArchive className="h-4 w-4 text-[#0284C7]" /> 文件工具 (Office 轉檔)
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 className="mb-3.5 text-sm font-black text-[#0F172A] flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-[#7C3AED]" />
+            會員方案與中心
+          </h4>
+          <ul className="space-y-2 text-xs font-bold text-[#475569]">
+            <li>
+              <Link href="/pricing" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <Crown className="h-4 w-4 text-[#7C3AED]" /> 會員方案 (Free / PRO / Ultimate)
+              </Link>
+            </li>
+            <li>
+              <Link href="/dashboard" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <LayoutDashboard className="h-4 w-4 text-[#0284C7]" /> 會員總覽中心
+              </Link>
+            </li>
+            <li>
+              <Link href="/dashboard/feedback" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <MessageSquare className="h-4 w-4 text-[#0284C7]" /> 意見回饋與需求投票
+              </Link>
+            </li>
+            <li>
+              <Link href="/help" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+                <LifeBuoy className="h-4 w-4 text-[#0284C7]" /> 幫助中心與常見問答
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 className="mb-3.5 text-sm font-black text-[#0F172A] flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            隱私條款與安全
+          </h4>
+          <ul className="space-y-2 text-xs font-bold text-[#475569]">
+            <li><Link href="/terms" className="hover:text-[#0284C7] transition">服務條款 (Terms)</Link></li>
+            <li><Link href="/privacy" className="hover:text-[#0284C7] transition">隱私政策 (Privacy)</Link></li>
+            <li><Link href="/copyright" className="hover:text-[#0284C7] transition">版權政策 (Copyright)</Link></li>
+            <li><Link href="/about" className="hover:text-[#0284C7] transition">關於 FLUXKIT 團隊</Link></li>
+          </ul>
+          <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold text-[#64748B]">
+            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+            端到端安全隔離，支援各主流瀏覽器
+          </p>
+        </div>
+      </div>
+
+      <div className="border-t border-[#F1F5F9] py-5 text-center text-xs font-bold text-[#64748B]">
+        © {new Date().getFullYear()} FLUXKIT STUDIO. All rights reserved.
+      </div>
+    </footer>
+  );
+}

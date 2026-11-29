@@ -1,0 +1,74 @@
+import type { OutFile, ProgressFn } from "./image";
+
+import { getFFmpeg, fetchFile } from "./ffmpeg-loader";
+async function getFF(onProgress: ProgressFn) { return getFFmpeg(onProgress); }
+function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
+
+export async function processAudioTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
+  if (toolId === "aud-info") {
+    const outs: OutFile[] = [];
+    const ctx = new AudioContext();
+    for (const f of files) {
+      let info: Record<string, unknown> = { fileName: f.name, size: f.size, type: f.type };
+      try { const buf = await ctx.decodeAudioData(await f.arrayBuffer()); info = { ...info, durationSeconds: buf.duration, sampleRate: buf.sampleRate, channels: buf.numberOfChannels, length: buf.length }; } catch { info = { ...info, note: "瀏覽器無法解碼此格式（可能為 FLAC/OGG），請使用轉換工具" }; }
+      outs.push({ name: baseName(f.name) + "_audio_info.json", blob: new Blob([JSON.stringify(info, null, 2)], { type: "application/json" }) });
+    }
+    await ctx.close().catch(() => {});
+    return outs;
+  }
+  const ff = await getFF(onProgress);
+  const outs: OutFile[] = [];
+  if (toolId === "aud-trim" && String(params.mode ?? "trim") === "merge") {
+    const names: string[] = [];
+    for (let i = 0; i < files.length; i++) { const n = `a${i}.mp3`; await ff.writeFile(n, await fetchFile(files[i])); names.push(n); }
+    await ff.writeFile("list.txt", new TextEncoder().encode(names.map((n) => `file '${n}'`).join("\n")));
+    const fmt = String(params.format ?? "mp3");
+    const exit = await ff.exec(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", `merged.${fmt}`]);
+    if (exit !== 0) throw new Error("合併失敗，請確認音訊格式一致");
+    const data = await ff.readFile(`merged.${fmt}`);
+    outs.push({ name: `merged.${fmt}`, blob: new Blob([data as BlobPart], { type: fmt === "wav" ? "audio/wav" : "audio/mpeg" }) });
+    for (const n of names) await ff.deleteFile(n).catch(() => {});
+    return outs;
+  }
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const inputName = "in" + (f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".")) : ".mp3");
+    await ff.writeFile(inputName, await fetchFile(f));
+    if (toolId === "aud-convert") {
+      const fmt = String(params.format ?? "mp3"), abitrate = Number(params.abitrate ?? 192), sr = Number(params.sampleRate ?? 44100), ch = String(params.channels ?? "2"), vol = Number(params.volume ?? 1), fi = Number(params.fadeIn ?? 0), fo = Number(params.fadeOut ?? 0);
+      const filters: string[] = [];
+      if (vol !== 1) filters.push(`volume=${vol}`);
+      if (fi > 0) filters.push(`afade=t=in:st=0:d=${fi}`);
+      if (fo > 0) filters.push(`afade=t=out:st=0:d=${fo}`);
+      const args: string[] = ["-i", inputName];
+      if (filters.length) args.push("-af", filters.join(","));
+      if (fmt === "wav") args.push("-c:a", "pcm_s16le");
+      else if (fmt === "ogg") args.push("-c:a", "libvorbis", "-q:a", "5");
+      else args.push("-c:a", "libmp3lame", "-b:a", `${abitrate}k`);
+      args.push("-ar", String(sr), "-ac", ch, `out.${fmt}`);
+      const exit = await ff.exec(args);
+      if (exit !== 0) throw new Error("音訊轉換失敗");
+      const data = await ff.readFile(`out.${fmt}`);
+      outs.push({ name: `${baseName(f.name)}.${fmt}`, blob: new Blob([data as BlobPart], { type: fmt === "wav" ? "audio/wav" : fmt === "ogg" ? "audio/ogg" : "audio/mpeg" }) });
+      await ff.deleteFile(`out.${fmt}`).catch(() => {});
+    } else if (toolId === "aud-volume") {
+      const gain = Number(params.gain ?? 2.0);
+      onProgress(30, `音訊增益處理中 (${gain}x)…`);
+      const exit = await ff.exec(["-i", inputName, "-af", `volume=${gain}`, "-c:a", "libmp3lame", "-b:a", "192k", "boosted.mp3"]);
+      if (exit !== 0) throw new Error("音量增益處理失敗");
+      const data = await ff.readFile("boosted.mp3");
+      outs.push({ name: `${baseName(f.name)}_boosted.mp3`, blob: new Blob([data as BlobPart], { type: "audio/mpeg" }) });
+      await ff.deleteFile("boosted.mp3").catch(() => {});
+    } else if (toolId === "aud-trim") {
+      const start = String(params.start ?? 0), dur = String(params.duration ?? 30), fmt = String(params.format ?? "mp3");
+      const exit = await ff.exec(["-i", inputName, "-ss", start, "-t", dur, "-c:a", fmt === "wav" ? "pcm_s16le" : "libmp3lame", `out.${fmt}`]);
+      if (exit !== 0) throw new Error("裁切失敗");
+      const data = await ff.readFile(`out.${fmt}`);
+      outs.push({ name: `${baseName(f.name)}_trimmed.${fmt}`, blob: new Blob([data as BlobPart], { type: fmt === "wav" ? "audio/wav" : "audio/mpeg" }) });
+      await ff.deleteFile(`out.${fmt}`).catch(() => {});
+    } else throw new Error("不支援的音訊工具：" + toolId);
+    await ff.deleteFile(inputName).catch(() => {});
+    onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${f.name}`);
+  }
+  return outs;
+}

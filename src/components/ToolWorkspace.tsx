@@ -1,0 +1,503 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, Save, Trash2, Crown, Sparkles } from "lucide-react";
+import { getTool, type ProParam } from "@/lib/tools";
+import { processTool, formatBytes, type OutFile } from "@/lib/engine";
+import { downloadBlob } from "@/lib/download";
+import { calculateDynamicToolCost, type ActiveCampaignState } from "@/lib/pricing";
+
+interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
+interface Preset { id: string; name: string; toolId: string; params: Record<string, unknown>; isDefault: boolean; }
+
+function ParamField({ p, value, onChange }: { p: ProParam; value: unknown; onChange: (v: unknown) => void }) {
+  const id = "p-" + p.key;
+  const [showTooltip, setShowTooltip] = useState(false);
+
+  return (
+    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3.5 transition-all hover:bg-slate-50 hover:border-slate-300">
+      <div className="mb-1.5 flex items-center justify-between">
+        <label htmlFor={id} className="block text-xs font-black text-[#0F172A]">
+          {p.label}
+        </label>
+        {p.tooltip && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowTooltip(!showTooltip)}
+              onMouseEnter={() => setShowTooltip(true)}
+              onMouseLeave={() => setShowTooltip(false)}
+              className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-[#0284C7] hover:bg-sky-200 transition"
+              title="點擊查看專有名詞白話名詞解釋"
+            >
+              <span>名詞解釋</span>
+              <span className="h-3.5 w-3.5 rounded-full bg-[#0284C7] text-white flex items-center justify-center text-[9px]">?</span>
+            </button>
+            {showTooltip && (
+              <div className="absolute right-0 top-full mt-1.5 z-30 w-72 rounded-2xl border-2 border-sky-300 bg-white p-3 text-xs font-semibold leading-relaxed text-[#0F172A] shadow-xl animate-fade-in">
+                <div className="flex items-center gap-1 text-[11px] font-black text-[#0284C7] mb-1">
+                  <span>💡 專家名詞解析：</span>
+                </div>
+                <p className="text-slate-700 text-[11px]">{p.tooltip}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {p.type === "select" ? (
+        <select
+          id={id}
+          value={String(value ?? p.default)}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7] focus:bg-white"
+        >
+          {p.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      ) : p.type === "boolean" ? (
+        <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A] cursor-pointer pt-1">
+          <input
+            id={id}
+            type="checkbox"
+            checked={Boolean(value ?? p.default)}
+            onChange={(e) => onChange(e.target.checked)}
+            className="h-4 w-4 accent-[#0284C7] rounded"
+          />
+          <span>{p.help}</span>
+        </label>
+      ) : p.type === "range" ? (
+        <div className="flex items-center gap-3 pt-1">
+          <input
+            id={id}
+            type="range"
+            min={p.min}
+            max={p.max}
+            value={Number(value ?? p.default)}
+            onChange={(e) => onChange(Number(e.target.value))}
+            className="flex-1 accent-[#0284C7] h-2 bg-slate-200 rounded-lg cursor-pointer"
+          />
+          <span className="w-12 text-right text-xs font-black text-[#0284C7]">{String(value ?? p.default)}</span>
+        </div>
+      ) : (
+        <input
+          id={id}
+          type={p.type === "number" ? "number" : "text"}
+          min={p.min}
+          max={p.max}
+          value={String(value ?? p.default)}
+          onChange={(e) => onChange(p.type === "number" ? Number(e.target.value) : e.target.value)}
+          className="w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7]"
+        />
+      )}
+      <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">{p.help}</p>
+    </div>
+  );
+}
+
+export function ToolWorkspace({ toolId }: { toolId: string }) {
+  const tool = getTool(toolId)!;
+  const [files, setFiles] = useState<File[]>([]);
+  const [mode, setMode] = useState<"basic" | "pro">("basic");
+  const [params, setParams] = useState<Record<string, unknown>>({});
+  const [progress, setProgress] = useState(0);
+  const [msg, setMsg] = useState("");
+  const [running, setRunning] = useState(false);
+  const [results, setResults] = useState<OutFile[]>([]);
+  const [error, setError] = useState("");
+  const [me, setMe] = useState<Me | null>(null);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [presetName, setPresetName] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [campaign, setCampaign] = useState<ActiveCampaignState>({ isFreeTrial: false, discountPercent: 0 });
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setMe(d.user))
+      .catch(() => {});
+
+    fetch("/api/campaigns")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.state && setCampaign(d.state))
+      .catch(() => {});
+  }, []);
+
+  const loadPresets = useCallback(() => {
+    fetch("/api/presets")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setPresets(d.presets.filter((p: Preset) => p.toolId === toolId)))
+      .catch(() => {});
+  }, [toolId]);
+
+  useEffect(() => { loadPresets(); }, [loadPresets]);
+
+  const activeParams = mode === "pro" ? tool.proParams : tool.basicParams;
+  const totalSize = useMemo(() => files.reduce((a, f) => a + f.size, 0), [files]);
+  const maxMb = me?.maxFileSizeMb ?? 25;
+  const maxBatch = me?.maxBatch ?? 3;
+  const canPro = me?.canProMode ?? false;
+
+  // 動態點數計算（2K/4K/自訂規格/5倍一般會員體驗/營運活動）
+  const pricing = useMemo(() => {
+    return calculateDynamicToolCost(tool, params, files.length, canPro, campaign);
+  }, [tool, params, files.length, canPro, campaign]);
+
+  const cost = pricing.totalCost;
+  const baseCost = pricing.baseCost * Math.max(1, files.length);
+
+  function addFiles(list: FileList | File[]) {
+    const arr = Array.from(list);
+    const valid: File[] = [];
+    for (const f of arr) {
+      if (f.size > maxMb * 1024 * 1024) {
+        setError(`「${f.name}」超過 ${maxMb}MB 上限（目前方案：${me?.planName ?? "訪客"}）`);
+        continue;
+      }
+      valid.push(f);
+    }
+    setFiles((prev) => [...prev, ...valid].slice(0, Math.max(maxBatch, tool.multiFile ? maxBatch : 1)));
+    if (!tool.multiFile && valid.length) setFiles(valid.slice(0, 1));
+    setError("");
+  }
+
+  async function run() {
+    if (!files.length) { setError("請先選擇檔案"); return; }
+    if (me && me.balance < cost) {
+      setError(`點數不足：本工作需要 ${cost} 點，目前餘額 ${me.balance} 點`);
+      return;
+    }
+    setRunning(true); setError(""); setResults([]); setProgress(0);
+    let jid: string | null = null;
+    try {
+      if (me) {
+        const res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ toolId, inputNames: files.map((f) => f.name), inputSize: totalSize, params })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+        jid = data.job.id; setJobId(jid);
+      }
+      const outs = await processTool(toolId, files, params, (pct, m) => { setProgress(pct); setMsg(m); });
+      setResults(outs);
+      if (jid) {
+        await fetch("/api/jobs", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
+        });
+        setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
+      }
+      setProgress(100); setMsg("處理完成");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "處理失敗";
+      setError(message);
+      if (jid) {
+        await fetch("/api/jobs", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message })
+        }).catch(() => {});
+      }
+    } finally { setRunning(false); }
+  }
+
+  async function savePreset() {
+    if (!me) { setError("請先登入才能儲存預設"); return; }
+    if (!presetName.trim()) { setError("請輸入預設名稱"); return; }
+    const res = await fetch("/api/presets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: presetName, toolId, category: tool.category, params })
+    });
+    if (res.ok) { setPresetName(""); loadPresets(); } else setError("儲存預設失敗");
+  }
+
+  async function deletePreset(id: string) {
+    await fetch(`/api/presets/${id}`, { method: "DELETE" });
+    loadPresets();
+  }
+
+  return (
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="space-y-5">
+        <div
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
+          className={`rounded-3xl border-2 border-dashed p-8 text-center transition ${
+            dragOver ? "border-[#0284C7] bg-[#E0F2FE]" : "border-[#CBD5E1] bg-white hover:border-[#0284C7]"
+          }`}
+        >
+          <UploadCloud className="mx-auto h-12 w-12 text-[#0284C7]" />
+          <p className="mt-3 text-base font-black text-[#0F172A]">拖放檔案到這裡，或點擊選擇</p>
+          <p className="mt-1 text-xs font-semibold text-[#475569]">
+            單檔上限 {maxMb}MB · 最多 {tool.multiFile ? maxBatch : 1} 個檔案
+          </p>
+          <button
+            onClick={() => inputRef.current?.click()}
+            className="btn-shine mt-4 rounded-xl bg-[#0284C7] px-6 py-2.5 text-sm font-black text-white hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
+          >
+            選擇檔案
+          </button>
+          <input ref={inputRef} type="file" multiple={tool.multiFile} accept={tool.accept} className="hidden" onChange={(e) => e.target.files && addFiles(e.target.files)} />
+          <p className="mt-3 text-xs font-medium text-[#64748B]">檔案在您的瀏覽器端安全運算，不上傳第三方伺服器。</p>
+        </div>
+
+        {files.length > 0 && (
+          <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-black text-[#0F172A]">已選擇檔案（{files.length}）</h3>
+              <button onClick={() => setFiles([])} className="text-xs font-bold text-[#64748B] hover:text-red-500">
+                全部清除
+              </button>
+            </div>
+            <div className="space-y-2">
+              {files.map((f, i) => (
+                <div key={i} className="flex items-center gap-3 rounded-2xl bg-[#F8FAFC] p-3 border border-[#E2E8F0]">
+                  {f.type.startsWith("image/") ? (
+                    <img src={URL.createObjectURL(f)} alt={f.name} className="h-12 w-12 rounded-xl object-cover border border-[#CBD5E1]" />
+                  ) : (
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#E0F2FE] text-xs font-black text-[#0284C7]">
+                      FILE
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A]">{f.name}</p>
+                    <p className="text-xs font-medium text-[#475569]">{formatBytes(f.size)}</p>
+                  </div>
+                  <button onClick={() => setFiles(files.filter((_, x) => x !== i))} className="p-1.5 text-[#64748B] hover:text-red-500">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {running && (
+          <div className="rounded-3xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-6 shadow-md transition-all">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 text-sm font-black text-[#0F172A]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0284C7] text-white">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                </span>
+                <span>{msg || "任務處理中…"}</span>
+              </div>
+              <span className="rounded-full bg-[#0284C7] px-3 py-0.5 text-xs font-black text-white shadow-xs">
+                {progress}%
+              </span>
+            </div>
+
+            {/* 高質感流光動態進度條 */}
+            <div className="relative h-4 overflow-hidden rounded-full bg-[#E2E8F0] shadow-inner p-0.5">
+              <div
+                className="relative h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#00D2FF] to-[#0284C7] transition-all duration-300 ease-out shadow-sm"
+                style={{ width: `${Math.max(5, progress)}%` }}
+              >
+                {/* 條紋流光動畫 */}
+                <div
+                  className="absolute inset-0 opacity-40 bg-[linear-gradient(45deg,rgba(255,255,255,0.4)_25%,transparent_25%,transparent_50%,rgba(255,255,255,0.4)_50%,rgba(255,255,255,0.4)_75%,transparent_75%,transparent)] bg-[length:1rem_1rem] animate-marquee"
+                />
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between text-[11px] font-bold text-[#475569]">
+              <span className="flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#00D2FF] animate-ping" />
+                瀏覽器獨立沙盒硬體加速運算中
+              </span>
+              <span>請勿關閉視窗</span>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
+            <div className="flex-1">{error}</div>
+          </div>
+        )}
+
+        {results.length > 0 && (
+          <div className="rounded-3xl border-2 border-emerald-300 bg-emerald-50/70 p-6 shadow-sm">
+            <div className="flex items-center gap-2 font-black text-emerald-800">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              處理完成，共 {results.length} 個輸出檔案
+            </div>
+            <div className="mt-3.5 space-y-2">
+              {results.map((r, i) => (
+                <div key={i} className="flex items-center justify-between rounded-2xl bg-white p-3.5 text-sm font-bold text-[#0F172A] border border-emerald-200 shadow-xs">
+                  <span className="truncate mr-3">{r.name} · {formatBytes(r.blob.size)}</span>
+                  <button
+                    onClick={() => downloadBlob(r.blob, r.name)}
+                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
+                  >
+                    <Download className="h-4 w-4" /> 下載
+                  </button>
+                </div>
+              ))}
+            </div>
+            {results.length > 1 && (
+              <button
+                onClick={async () => {
+                  const { default: JSZip } = await import("jszip");
+                  const zip = new JSZip();
+                  results.forEach((r) => zip.file(r.name, r.blob));
+                  downloadBlob(await zip.generateAsync({ type: "blob" }), "fluxkit_results.zip");
+                }}
+                className="mt-3 w-full rounded-xl border-2 border-[#0284C7] bg-white py-2.5 text-sm font-black text-[#0284C7] hover:bg-[#E0F2FE]"
+              >
+                全部打包為 ZIP 下載
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <aside className="space-y-5">
+        <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+          <div className="mb-4 flex rounded-2xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
+            <button
+              onClick={() => setMode("basic")}
+              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${
+                mode === "basic" ? "bg-white text-[#0F172A] shadow-xs" : "text-[#475569] hover:text-[#0F172A]"
+              }`}
+            >
+              標準模式
+            </button>
+            <button
+              onClick={() => setMode("pro")}
+              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${
+                mode === "pro" ? "badge-pro text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"
+              }`}
+            >
+              PRO 專業模式
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            {activeParams.length === 0 && (
+              <p className="text-sm font-medium text-[#475569]">此工具使用最佳化預設參數，直接開始處理即可。</p>
+            )}
+            {activeParams.map((p) => (
+              <ParamField key={p.key} p={p} value={params[p.key]} onChange={(v) => setParams({ ...params, [p.key]: v })} />
+            ))}
+          </div>
+        </div>
+
+        {/* 全站免費試用活動橫幅 */}
+        {campaign.isFreeTrial && (
+          <div className="rounded-3xl border-2 border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-950 font-bold">
+            <div className="flex items-center gap-1.5 text-emerald-800">
+              <Sparkles className="h-4 w-4 text-emerald-600" />
+              全站功能免費試用中！
+            </div>
+            <p className="mt-1">本任務由全站營運活動全額贊助，結算點數為 0 點！</p>
+          </div>
+        )}
+
+        {/* PRO 旗艦功能提示 */}
+        {tool.requiresPro && !canPro && !campaign.isFreeTrial && (
+          <div className="rounded-3xl border-2 border-purple-300 bg-purple-50 p-5 text-xs text-purple-950">
+            <div className="flex items-center gap-2 font-black text-purple-900">
+              <Sparkles className="h-4 w-4 text-purple-600" />
+              PRO 旗艦專屬功能
+            </div>
+            <p className="mt-1.5 leading-relaxed">
+              本次使用：<b>{cost} 點</b>。升級 PRO 會員享受優惠價只要 <b>{baseCost} 點</b>！
+            </p>
+            <Link href="/pricing" className="mt-2.5 inline-flex items-center gap-1 font-black text-purple-700 underline">
+              升級 PRO 會員享受特惠價 ➔
+            </Link>
+          </div>
+        )}
+
+        <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+          <h3 className="mb-3 text-base font-black text-[#0F172A]">任務結算明細</h3>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between font-semibold text-[#334155]">
+              <span>工具項目</span>
+              <span className="font-bold text-[#0F172A]">{tool.name}</span>
+            </div>
+            {pricing.notes.length > 0 && (
+              <div className="rounded-xl bg-[#F8FAFC] p-2.5 text-xs font-semibold text-[#0284C7] space-y-0.5 border border-[#E2E8F0]">
+                {pricing.notes.map((note, idx) => (
+                  <p key={idx}>• {note}</p>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-between font-semibold text-[#334155]">
+              <span>預估消耗點數</span>
+              <span className={`font-black text-base ${cost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
+                {cost === 0 ? "免費 (0 點)" : `${cost} 點`}
+              </span>
+            </div>
+            <div className="flex justify-between font-semibold text-[#334155] border-t border-[#F1F5F9] pt-2">
+              <span>您的目前餘額</span>
+              <span className="font-black text-[#0F172A]">{me ? `${me.balance} 點` : "未登入"}</span>
+            </div>
+          </div>
+
+          <button
+            onClick={run}
+            disabled={running || !files.length}
+            className="btn-shine mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
+          >
+            {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
+            開始處理（消耗 {cost} 點）
+          </button>
+          {!me && (
+            <p className="mt-2 text-center text-xs font-semibold text-[#475569]">
+              <Link href="/login" className="text-[#0284C7] underline font-bold">登入帳號</Link> 後記錄任務歷史並扣點。
+            </p>
+          )}
+          <p className="mt-1 text-center text-[11px] font-medium text-[#64748B]">任務成功才結算扣點，失敗即時退回。</p>
+        </div>
+
+        <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-black text-[#0F172A]">
+            <Save className="h-4 w-4 text-[#0284C7]" />
+            常用自訂預設
+          </h3>
+          {me ? (
+            <>
+              <div className="flex gap-2">
+                <input
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder="命名此組參數…"
+                  className="flex-1 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] outline-none focus:border-[#0284C7]"
+                />
+                <button
+                  onClick={savePreset}
+                  className="rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover:bg-[#0369A1]"
+                >
+                  儲存
+                </button>
+              </div>
+              <div className="mt-3 space-y-1.5">
+                {presets.length === 0 && <p className="text-xs font-medium text-[#64748B]">尚無預設，調好參數可一鍵存檔。</p>}
+                {presets.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs border border-[#E2E8F0]">
+                    <button onClick={() => { setParams(p.params); setMode("pro"); }} className="truncate font-bold text-[#0F172A] hover:text-[#0284C7]">
+                      {p.name}
+                    </button>
+                    <button onClick={() => deletePreset(p.id)} className="text-[#64748B] hover:text-red-500">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-xs font-medium text-[#64748B]">登入後可隨時儲存常用專業參數。</p>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

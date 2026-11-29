@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #FFFFFF;
+  --color-navy2: #F8FAFC;
+  --color-card: #FFFFFF;
+  --color-accent: #0284C7;
+  --color-accent2: #00D2FF;
+  --color-pro: #7C3AED;
+  --color-pro2: #9333EA;
+  --color-ink: #0F172A;
+  --color-muted: #334155;
+  --color-line: #E2E8F0;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: #F8FAFC;
+  color: #0F172A;
+  font-family: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+::selection { background: #0284C7; color: #FFFFFF; }
+
+@keyframes flux-draw { from { stroke-dashoffset: 320; } to { stroke-dashoffset: 0; } }
+@keyframes flux-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes flux-flow { 0% { stroke-dashoffset: 120; } 100% { stroke-dashoffset: 0; } }
+@keyframes flux-spark { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes float-y2 { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-14px) rotate(1.5deg); } }
+@keyframes shimmer { from { background-position: 200% center; } to { background-position: -200% center; } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes glow-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; } }
+@keyframes bounce-soft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes twinkle { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes snow-fall {
+  0% { transform: translateY(-20px) translateX(0) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.9; }
+  90% { opacity: 0.9; }
+  100% { transform: translateY(105vh) translateX(30px) rotate(360deg); opacity: 0; }
+}
+
+.animate-marquee { animation: marquee 28s linear infinite; }
+.animate-marquee:hover { animation-play-state: paused; }
+.animate-float { animation: float-y 5s ease-in-out infinite; }
+.animate-float2 { animation: float-y2 6s ease-in-out infinite; }
+.animate-spin-slow { animation: spin-slow 14s linear infinite; }
+.animate-glow { animation: glow-pulse 4s ease-in-out infinite; }
+.animate-bounce-soft { animation: bounce-soft 2.8s ease-in-out infinite; }
+.animate-twinkle { animation: twinkle 2.6s ease-in-out infinite; }
+
+.text-shimmer {
+  background: linear-gradient(110deg, #0284C7 20%, #00F0FF 40%, #2563EB 60%, #0284C7 80%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 5s linear infinite;
+}
+
+/* 簡潔現代網格與柔和微點 */
+.bg-grid {
+  background-image: radial-gradient(#CBD5E1 1.8px, transparent 1.8px);
+  background-size: 24px 24px;
+}
+
+/* 高對比卡片懸停效果 */
+.card-hover {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.28s, box-shadow 0.28s;
+  background-color: #FFFFFF;
+}
+.card-hover:hover {
+  transform: translateY(-5px);
+  border-color: #0284C7;
+  box-shadow: 0 20px 40px -10px rgba(2, 132, 199, 0.25);
+}
+
+/* 互動懸浮特效 (Interactive Hover Physics) */
+.hover-float {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+  will-change: transform;
+}
+.hover-float:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 25px -5px rgba(2, 132, 199, 0.2);
+}
+
+.hover-glow:hover {
+  box-shadow: 0 0 25px rgba(0, 210, 255, 0.45);
+}
+
+@keyframes pulse-subtle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(0.98); }
+}
+.animate-pulse-subtle {
+  animation: pulse-subtle 3s ease-in-out infinite;
+}
+
+.btn-shine { position: relative; overflow: hidden; }
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.4) 50%, transparent 60%);
+  transform: translateX(-120%);
+  transition: transform 0.6s;
+}
+.btn-shine:hover::after { transform: translateX(120%); }
+
+/* 專屬 PRO 醒目標記樣式（紫色漸層，與一般金黃/青藍完全區隔） */
+.badge-pro {
+  background: linear-gradient(135deg, #7C3AED 0%, #9333EA 100%);
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px -1px rgba(124, 58, 237, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee, .animate-float, .animate-float2, .animate-spin-slow, .animate-glow, .animate-bounce-soft, .animate-twinkle, .text-shimmer {
+    animation: none !important;
+  }
+  * { transition-duration: 0.01ms !important; }
+}
+
+.scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }

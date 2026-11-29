@@ -1,0 +1,156 @@
+import { ToolDef } from "./tools";
+
+export interface PricingBreakdown {
+  baseCost: number;
+  multiplier: number;
+  unitCost: number;
+  totalCost: number;
+  discountPercent: number;
+  isFreeTrial: boolean;
+  notes: string[];
+}
+
+import type { FestivalThemeConfig, FestivalThemeKey } from "./festival";
+
+export interface ActiveCampaignState {
+  isFreeTrial: boolean;
+  discountPercent: number;
+  title?: string;
+  bannerMessage?: string;
+  festivalTheme?: FestivalThemeKey;
+  festivalConfig?: FestivalThemeConfig;
+}
+
+/**
+ * 依據不同輸出規格 (如 2K / 4K / 幀率 / 超清倍率) 動態計算點數消耗
+ * 並依照會員身份 (PRO 享原價，一般會員使用 PRO 旗艦功能享 5 倍體驗) 與全站活動結算
+ */
+export function calculateDynamicToolCost(
+  tool: ToolDef,
+  params: Record<string, unknown> = {},
+  fileCount: number = 1,
+  isPro: boolean = false,
+  campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 }
+): PricingBreakdown {
+  let base = tool.creditCost;
+  const notes: string[] = [];
+  const safeCount = Math.max(1, fileCount);
+
+  // 1. AI 畫質修復 / 超清 4K (img-upscale)
+  if (tool.id === "img-upscale") {
+    const scale = String(params.scale ?? "4k");
+    if (scale === "2x") {
+      base = 20;
+      notes.push("2x 雙倍清晰 (20 點/檔)");
+    } else if (scale === "4x") {
+      base = 35;
+      notes.push("4x 四倍升頻 (35 點/檔)");
+    } else {
+      base = 50;
+      notes.push("4K UHD 超解析度重構 (50 點/檔)");
+    }
+  }
+
+  // 2. 影片 4K 超高清處理 (vid-4k)
+  else if (tool.id === "vid-4k") {
+    const res = String(params.resolution ?? "4k");
+    if (res === "2k") {
+      base = 45;
+      notes.push("2K QHD 超高清處理 (45 點/檔)");
+    } else {
+      base = 75;
+      notes.push("4K UHD 極限超高清轉碼 (75 點/檔)");
+    }
+  }
+
+  // 3. 影片轉碼 / 壓縮 (vid-convert / vid-compress)
+  else if (tool.id === "vid-convert" || tool.id === "vid-compress") {
+    const width = Number(params.width ?? 0);
+    if (width >= 3840) {
+      base = 65;
+      notes.push("4K 規格視訊輸出 (65 點/檔)");
+    } else if (width >= 1920) {
+      base = 40;
+      notes.push("1080P Full HD 輸出 (40 點/檔)");
+    } else if (width >= 1280) {
+      base = 30;
+      notes.push("720P HD 輸出 (30 點/檔)");
+    } else {
+      base = 25;
+      notes.push("標準流媒體編碼 (25 點/檔)");
+    }
+  }
+
+  // 4. PDF 轉圖片 (pdf-to-image)
+  else if (tool.id === "pdf-to-image") {
+    const scale = Number(params.scale ?? 2);
+    if (scale >= 3) {
+      base = 25;
+      notes.push("3x~4x 印刷級超高清彩繪 (25 點/檔)");
+    } else if (scale >= 2) {
+      base = 15;
+      notes.push("2x 高清逐頁渲染 (15 點/檔)");
+    } else {
+      base = 10;
+      notes.push("標準 1x 預覽 (10 點/檔)");
+    }
+  }
+
+  // 5. 圖片壓縮與尺寸調整 (img-compress / img-resize / img-convert)
+  else if (tool.id === "img-compress" || tool.id === "img-resize" || tool.id === "img-convert") {
+    const maxW = Number(params.maxWidth ?? 0);
+    const maxH = Number(params.maxHeight ?? 0);
+    const dimension = Math.max(maxW, maxH);
+    if (dimension >= 3840) {
+      base = 16;
+      notes.push("4K 超巨幅尺寸導出 (16 點/檔)");
+    } else if (dimension >= 1920) {
+      base = 12;
+      notes.push("2K/1080P 高畫質導出 (12 點/檔)");
+    } else {
+      base = tool.creditCost;
+    }
+  }
+
+  // 6. 影片轉 GIF (vid-gif)
+  else if (tool.id === "vid-gif") {
+    const fps = Number(params.fps ?? 15);
+    const dur = Number(params.duration ?? 5);
+    if (fps >= 24 || dur >= 15) {
+      base = 55;
+      notes.push("高影格率/長時長動態 GIF (55 點/檔)");
+    } else {
+      base = 35;
+    }
+  }
+
+  // 會員權限倍率計算：PRO 享受原價；一般會員體驗 PRO 工具扣除 5 倍點數 (非 PRO = 5x)
+  const isProTool = tool.requiresPro;
+  const multiplier = isProTool && !isPro ? 5 : 1;
+  const unitCost = base * multiplier;
+
+  if (isProTool && !isPro) {
+    notes.push(`PRO 旗艦體驗：${unitCost} 點（升級 PRO 會員僅需 ${base} 點）`);
+  }
+  let totalCost = unitCost * safeCount;
+
+  // 全站營運活動：全站免費試用 或 限時折扣
+  if (campaignState.isFreeTrial) {
+    totalCost = 0;
+    notes.push("全站功能免費試用活動進行中（0 點優惠）");
+  } else if (campaignState.discountPercent > 0 && campaignState.discountPercent < 100) {
+    const orig = totalCost;
+    totalCost = Math.max(1, Math.round(totalCost * (1 - campaignState.discountPercent / 100)));
+    notes.push(`限時全站 ${100 - campaignState.discountPercent} 折活動（原 ${orig} 點 ➔ 現 ${totalCost} 點）`);
+  }
+
+  return {
+    baseCost: base,
+    multiplier,
+    unitCost,
+    totalCost,
+    discountPercent: campaignState.discountPercent,
+    isFreeTrial: Boolean(campaignState.isFreeTrial),
+    notes,
+  };
+}

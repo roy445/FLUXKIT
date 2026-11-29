@@ -1,0 +1,239 @@
+import { pgTable, uuid, text, integer, boolean, timestamp, jsonb, uniqueIndex, index } from "drizzle-orm/pg-core";
+
+export const users = pgTable("users", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull(),
+  role: text("role").notNull().default("user"),
+  status: text("status").notNull().default("active"),
+  planId: uuid("plan_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const sessions = pgTable("sessions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const plans = pgTable("plans", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  price: integer("price").notNull().default(0),
+  monthlyCredits: integer("monthly_credits").notNull().default(50),
+  dailyLimit: integer("daily_limit").notNull().default(20),
+  maxFileSizeMb: integer("max_file_size_mb").notNull().default(25),
+  maxBatch: integer("max_batch").notNull().default(3),
+  canProMode: boolean("can_pro_mode").notNull().default(false),
+  canAdvanced: boolean("can_advanced").notNull().default(false),
+  priority: integer("priority").notNull().default(0),
+  historyDays: integer("history_days").notNull().default(7),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const subscriptions = pgTable("subscriptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => plans.id),
+  status: text("status").notNull().default("active"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const creditWallets = pgTable("credit_wallets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  balance: integer("balance").notNull().default(0),
+  totalEarned: integer("total_earned").notNull().default(0),
+  totalSpent: integer("total_spent").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const creditTransactions = pgTable("credit_transactions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  amount: integer("amount").notNull(),
+  balanceAfter: integer("balance_after").notNull(),
+  jobId: uuid("job_id"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("idx_credit_tx_user").on(t.userId), index("idx_credit_tx_created").on(t.createdAt)]);
+
+export const processingJobs = pgTable("processing_jobs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  toolId: text("tool_id").notNull(),
+  toolName: text("tool_name").notNull(),
+  category: text("category").notNull(),
+  status: text("status").notNull().default("queued"),
+  inputNames: jsonb("input_names").$type<string[]>().notNull().default([]),
+  outputNames: jsonb("output_names").$type<string[]>().notNull().default([]),
+  inputSize: integer("input_size").notNull().default(0),
+  outputSize: integer("output_size").notNull().default(0),
+  creditsCharged: integer("credits_charged").notNull().default(0),
+  progress: integer("progress").notNull().default(0),
+  errorCode: text("error_code"),
+  errorMessage: text("error_message"),
+  engine: text("engine").notNull().default("browser"),
+  params: jsonb("params").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+}, (t) => [index("idx_jobs_user").on(t.userId), index("idx_jobs_status").on(t.status), index("idx_jobs_created").on(t.createdAt)]);
+
+export const userPresets = pgTable("user_presets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  toolId: text("tool_id").notNull(),
+  category: text("category").notNull(),
+  params: jsonb("params").$type<Record<string, unknown>>().notNull().default({}),
+  isDefault: boolean("is_default").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const feedbackTickets = pgTable("feedback_tickets", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  ticketNo: text("ticket_no").notNull().unique(),
+  title: text("title").notNull(),
+  category: text("category").notNull(),
+  content: text("content").notNull(),
+  toolId: text("tool_id"),
+  status: text("status").notNull().default("Received"),
+  priority: text("priority").notNull().default("一般"),
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
+  allowContact: boolean("allow_contact").notNull().default(true),
+  adminReply: text("admin_reply"),
+  assignee: text("assignee"),
+  isImportant: boolean("is_important").notNull().default(false),
+  isPublic: boolean("is_public").notNull().default(false),
+  tags: text("tags").array().notNull().default([]),
+  internalNote: text("internal_note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const feedbackVotes = pgTable("feedback_votes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  ticketId: uuid("ticket_id").notNull().references(() => feedbackTickets.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_feedback_vote").on(t.ticketId, t.userId)]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull().default("system"),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const announcements = pgTable("announcements", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  isPublished: boolean("is_published").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const systemSettings = pgTable("system_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const auditLogs = pgTable("audit_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  adminId: uuid("admin_id").references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id"),
+  details: text("details"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const processingTools = pgTable("processing_tools", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  description: text("description").notNull().default(""),
+  creditCost: integer("credit_cost").notNull().default(1),
+  isEnabled: boolean("is_enabled").notNull().default(true),
+  isMaintenance: boolean("is_maintenance").notNull().default(false),
+  isAi: boolean("is_ai").notNull().default(false), // 標記是否為 AI 功能
+  aiModel: text("ai_model").default("super-resolution-v1"), // 指定使用的 AI 模型
+  maxFileSizeMb: integer("max_file_size_mb").notNull().default(25),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const legalAcceptances = pgTable("legal_acceptances", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  docType: text("doc_type").notNull(),
+  version: text("version").notNull().default("1.0"),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const dailyCheckins = pgTable("daily_checkins", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  checkinDate: text("checkin_date").notNull(),
+  pointsAwarded: integer("points_awarded").notNull().default(10),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_daily_checkin").on(t.userId, t.checkinDate)]);
+
+export const referrals = pgTable("referrals", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  inviterId: uuid("inviter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  inviteeId: uuid("invitee_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  inviteCode: text("invite_code").notNull(),
+  status: text("status").notNull().default("completed"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const campaigns = pgTable("campaigns", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  type: text("type").notNull().default("custom"), // free_trial | discount | bonus_grant | banner
+  discountPercent: integer("discount_percent").notNull().default(0), // 0-100
+  bonusCredits: integer("bonus_credits").notNull().default(0),
+  bannerMessage: text("banner_message"),
+  isActive: boolean("is_active").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const redeemCodes = pgTable("redeem_codes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  code: text("code").notNull().unique(),
+  credits: integer("credits").notNull().default(50),
+  maxUses: integer("max_uses").notNull().default(0), // 0 = unlimited
+  usedCount: integer("used_count").notNull().default(0),
+  description: text("description").notNull().default(""),
+  isActive: boolean("is_active").notNull().default(true),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const userRedemptions = pgTable("user_redemptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  codeId: uuid("code_id").notNull().references(() => redeemCodes.id, { onDelete: "cascade" }),
+  code: text("code").notNull(),
+  credits: integer("credits").notNull(),
+  redeemedAt: timestamp("redeemed_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_user_code_redemption").on(t.userId, t.codeId)]);

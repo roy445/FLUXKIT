@@ -1,0 +1,86 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getTool, toolsByCategory, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
+import { ToolWorkspace } from "@/components/ToolWorkspace";
+import { RepairWorkspace } from "@/components/RepairWorkspace";
+import { ChevronRight, Sparkles, ArrowLeft } from "lucide-react";
+
+const VALID_CATS = ["image", "video", "pdf", "audio", "document", "converter", "file"];
+
+export default async function ToolPage({ params }: { params: Promise<{ category: string; toolId: string }> }) {
+  const { category, toolId } = await params;
+  if (!VALID_CATS.includes(category)) notFound();
+  const tool = getTool(toolId);
+  if (!tool || tool.category !== category) notFound();
+  const related = toolsByCategory(category as ToolCategory).filter((t) => t.id !== toolId).slice(0, 4);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12">
+      <nav className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-[#475569]">
+        <Link href="/" className="hover:text-[#0284C7] font-semibold">首頁</Link>
+        <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" />
+        <Link href="/tools" className="hover:text-[#0284C7] font-semibold">所有工具</Link>
+        <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" />
+        <Link href={`/tools/${category}`} className="hover:text-[#0284C7] font-semibold">{CATEGORY_LABEL[category as ToolCategory]}</Link>
+        <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8]" />
+        <span className="font-bold text-[#0F172A]">{tool.name}</span>
+      </nav>
+
+      <div className="mb-8 rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-3xl">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0F2FE] px-3.5 py-1 text-xs font-black text-[#0284C7]">
+                <Sparkles className="h-3.5 w-3.5" />
+                {CATEGORY_LABEL[category as ToolCategory]}
+              </span>
+              {tool.requiresPro && (
+                <span className="badge-pro rounded-full px-3 py-1 text-xs font-black tracking-wider">
+                  PRO 旗艦
+                </span>
+              )}
+            </div>
+            <h1 className="mt-3 text-2xl font-black text-[#0F172A] sm:text-3xl">{tool.name}</h1>
+            <p className="mt-2.5 text-base leading-relaxed text-[#334155] font-medium">{tool.description}</p>
+          </div>
+          <Link
+            href={`/tools/${category}`}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-sm font-bold text-[#0F172A] transition hover:border-[#0284C7] hover:bg-[#F8FAFC]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            返回分類
+          </Link>
+        </div>
+      </div>
+
+      {tool.id === "img-repair" ? <RepairWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+
+      {related.length > 0 && (
+        <div className="mt-14">
+          <h2 className="text-xl font-black text-[#0F172A]">更多相關工具</h2>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {related.map((t) => (
+              <Link
+                key={t.id}
+                href={`/tools/${t.category}/${t.id}`}
+                className="card-hover rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-black text-[#0F172A]">{t.name}</h3>
+                  {t.requiresPro && (
+                    <span className="badge-pro rounded-full px-2 py-0.5 text-[9px] font-black">
+                      PRO
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#334155] font-medium">
+                  {t.description}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

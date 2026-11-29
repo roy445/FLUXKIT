@@ -1,0 +1,89 @@
+import * as XLSX from "xlsx";
+import type { OutFile, ProgressFn } from "./image";
+
+function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
+
+export async function processDocumentTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
+  const outs: OutFile[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    onProgress(Math.round((i / files.length) * 80), `處理 ${f.name}`);
+    if (toolId === "doc-xlsx-csv") {
+      const dir = String(params.direction ?? "xlsx2csv");
+      if (dir === "xlsx2csv") {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const csv = XLSX.utils.sheet_to_csv(ws);
+        outs.push({ name: baseName(f.name) + ".csv", blob: new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }) });
+      } else {
+        const text = await f.text();
+        const wb = XLSX.read(text, { type: "string" });
+        const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+        outs.push({ name: baseName(f.name) + ".xlsx", blob: new Blob([out as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) });
+      }
+    } else if (toolId === "doc-json") {
+      const mode = String(params.mode ?? "format"), indent = Number(params.indent ?? 2);
+      const text = await f.text();
+      if (mode === "format") {
+        const obj = JSON.parse(text);
+        outs.push({ name: baseName(f.name) + "_formatted.json", blob: new Blob([JSON.stringify(obj, null, indent)], { type: "application/json" }) });
+      } else {
+        let obj: unknown;
+        if (f.name.endsWith(".json")) obj = JSON.parse(text); else { const wb = XLSX.read(text, { type: "string" }); obj = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]); }
+        if (mode === "toCsv") {
+          const arr = Array.isArray(obj) ? obj : [obj];
+          const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(arr as Record<string, unknown>[]), "Sheet1");
+          const csv = XLSX.utils.sheet_to_csv(wb.Sheets["Sheet1"]);
+          outs.push({ name: baseName(f.name) + ".csv", blob: new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }) });
+        } else {
+          const arr = Array.isArray(obj) ? obj : [obj];
+          const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(arr as Record<string, unknown>[]), "Sheet1");
+          const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+          outs.push({ name: baseName(f.name) + ".xlsx", blob: new Blob([out as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) });
+        }
+      }
+    } else if (toolId === "doc-xml") {
+      const mode = String(params.mode ?? "format");
+      const text = await f.text();
+      const doc = new DOMParser().parseFromString(text, "text/xml");
+      if (doc.querySelector("parsererror")) throw new Error("XML 格式錯誤");
+      if (mode === "format") {
+        const formatted = new XMLSerializer().serializeToString(doc).replace(/></g, ">\n<");
+        outs.push({ name: baseName(f.name) + "_formatted.xml", blob: new Blob([formatted], { type: "application/xml" }) });
+      } else {
+        function toObj(node: Element): Record<string, unknown> {
+          const o: Record<string, unknown> = {};
+          if (node.attributes.length) { o["@attributes"] = {}; for (const a of Array.from(node.attributes)) (o["@attributes"] as Record<string, string>)[a.name] = a.value; }
+          if (node.childNodes.length === 1 && node.childNodes[0].nodeType === 3) o["#text"] = node.textContent;
+          else for (const child of Array.from(node.children)) { const v = toObj(child as Element); const k = child.tagName; if (o[k]) { if (!Array.isArray(o[k])) o[k] = [o[k]]; (o[k] as unknown[]).push(v); } else o[k] = v; }
+          return o;
+        }
+        const obj = toObj(doc.documentElement);
+        outs.push({ name: baseName(f.name) + ".json", blob: new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }) });
+      }
+    } else if (toolId === "doc-txt") {
+      const mode = String(params.mode ?? "txt2csv"), delim = String(params.delimiter ?? ",");
+      const text = await f.text();
+      if (mode === "txt2csv") {
+        const lines = text.split(/\r?\n/).filter((l) => l.trim());
+        const rows = lines.map((l) => l.split(delim));
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Sheet1");
+        const csv = XLSX.utils.sheet_to_csv(wb.Sheets["Sheet1"]);
+        outs.push({ name: baseName(f.name) + ".csv", blob: new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }) });
+      } else if (mode === "csv2txt") {
+        const wb = XLSX.read(text, { type: "string" });
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+        const txt = rows.map((r) => (r as unknown[]).join(delim)).join("\n");
+        outs.push({ name: baseName(f.name) + ".txt", blob: new Blob([txt], { type: "text/plain;charset=utf-8" }) });
+      } else {
+        const lines = text.split(/\r?\n/).filter((l) => l.trim());
+        const rows = lines.map((l) => l.split(delim));
+        const header = rows[0] ?? [];
+        const arr = rows.slice(1).map((r) => Object.fromEntries(header.map((h, idx) => [h, r[idx] ?? ""])));
+        outs.push({ name: baseName(f.name) + ".json", blob: new Blob([JSON.stringify(arr, null, 2)], { type: "application/json" }) });
+      }
+    } else throw new Error("不支援的文件工具：" + toolId);
+    onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${f.name}`);
+  }
+  return outs;
+}

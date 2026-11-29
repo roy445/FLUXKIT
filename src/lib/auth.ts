@@ -1,0 +1,139 @@
+import { cookies } from "next/headers";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { db } from "@/db";
+import { sessions, users, creditWallets, creditTransactions, plans, subscriptions, auditLogs } from "@/db/schema";
+import { eq, and, gt } from "drizzle-orm";
+
+export const SESSION_COOKIE = "fluxkit_session";
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  try {
+    const [salt, hash] = stored.split(":");
+    if (!salt || !hash) return false;
+    const candidate = scryptSync(password, salt, 64);
+    const expected = Buffer.from(hash, "hex");
+    return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+  } catch { return false; }
+}
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export async function createSession(userId: string) {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await db.insert(sessions).values({ userId, tokenHash: hashToken(token), expiresAt });
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", expires: expiresAt, secure: process.env.NODE_ENV === "production" });
+  return token;
+}
+
+export async function destroySession() {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (token) await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));
+  jar.delete(SESSION_COOKIE);
+}
+
+export type CurrentUser = { id: string; email: string; name: string; role: string; status: string; planId: string | null; planSlug: string; planName: string; canProMode: boolean; canAdvanced: boolean; maxFileSizeMb: number; maxBatch: number; dailyLimit: number; balance: number };
+
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const rows = await db.select({ user: users, session: sessions }).from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    .limit(1);
+  if (!rows.length) return null;
+  const u = rows[0].user;
+  if (u.status === "suspended") return null;
+  const planRows = await db.select().from(plans).where(eq(plans.id, u.planId ?? "")).limit(1);
+  const plan = planRows[0];
+  const walletRows = await db.select().from(creditWallets).where(eq(creditWallets.userId, u.id)).limit(1);
+  return {
+    id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, planId: u.planId,
+    planSlug: plan?.slug ?? "free", planName: plan?.name ?? "Free",
+    canProMode: plan?.canProMode ?? false, canAdvanced: plan?.canAdvanced ?? false,
+    maxFileSizeMb: plan?.maxFileSizeMb ?? 25, maxBatch: plan?.maxBatch ?? 3, dailyLimit: plan?.dailyLimit ?? 20,
+    balance: walletRows[0]?.balance ?? 0,
+  };
+}
+
+export async function requireUser() {
+  const u = await getCurrentUser();
+  if (!u) throw new Error("UNAUTHORIZED");
+  return u;
+}
+
+export async function requireAdmin() {
+  const u = await requireUser();
+  if (u.role !== "admin") throw new Error("FORBIDDEN");
+  return u;
+}
+
+export async function ensureWallet(userId: string) {
+  const rows = await db.select().from(creditWallets).where(eq(creditWallets.userId, userId)).limit(1);
+  if (rows[0]) return rows[0];
+  const inserted = await db.insert(creditWallets).values({ userId, balance: 0 }).returning();
+  return inserted[0];
+}
+
+export async function grantCredits(userId: string, amount: number, note: string, type = "grant") {
+  const wallet = await ensureWallet(userId);
+  const newBalance = wallet.balance + amount;
+  await db.update(creditWallets).set({ balance: newBalance, totalEarned: wallet.totalEarned + Math.max(0, amount), updatedAt: new Date() }).where(eq(creditWallets.userId, userId));
+  await db.insert(creditTransactions).values({ userId, type, amount, balanceAfter: newBalance, note });
+  return newBalance;
+}
+
+import { sql } from "drizzle-orm";
+
+export async function spendCredits(userId: string, amount: number, jobId: string, note: string): Promise<{ ok: boolean; balance: number }> {
+  if (amount < 0) return { ok: false, balance: 0 };
+  await ensureWallet(userId);
+
+  // 滲透防禦: 原子性條件更新，防止多執行緒非同步並發造成負數餘額 (Race Condition)
+  const result = await db
+    .update(creditWallets)
+    .set({
+      balance: sql`${creditWallets.balance} - ${amount}`,
+      totalSpent: sql`${creditWallets.totalSpent} + ${amount}`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(creditWallets.userId, userId), sql`${creditWallets.balance} >= ${amount}`))
+    .returning({ balance: creditWallets.balance });
+
+  if (!result.length) {
+    const cur = await db.select().from(creditWallets).where(eq(creditWallets.userId, userId)).limit(1);
+    return { ok: false, balance: cur[0]?.balance ?? 0 };
+  }
+
+  const newBalance = result[0].balance;
+  await db.insert(creditTransactions).values({ userId, type: "spend", amount: -amount, balanceAfter: newBalance, jobId, note });
+  return { ok: true, balance: newBalance };
+}
+
+export async function refundCredits(userId: string, amount: number, jobId: string, note: string) {
+  if (amount <= 0) return;
+  const wallet = await ensureWallet(userId);
+  const newBalance = wallet.balance + amount;
+  await db.update(creditWallets).set({ balance: newBalance, totalSpent: Math.max(0, wallet.totalSpent - amount), updatedAt: new Date() }).where(eq(creditWallets.userId, userId));
+  await db.insert(creditTransactions).values({ userId, type: "refund", amount, balanceAfter: newBalance, jobId, note });
+}
+
+export async function assignPlan(userId: string, planId: string) {
+  await db.update(users).set({ planId, updatedAt: new Date() }).where(eq(users.id, userId));
+  await db.insert(subscriptions).values({ userId, planId, status: "active", expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) });
+}
+
+export async function audit(adminId: string, action: string, targetType: string, targetId?: string, details?: string) {
+  await db.insert(auditLogs).values({ adminId, action, targetType, targetId, details });
+}

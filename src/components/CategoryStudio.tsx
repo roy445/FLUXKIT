@@ -1,0 +1,64 @@
+"use client";
+import { useState } from "react";
+import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
+import { ToolWorkspace } from "./ToolWorkspace";
+import { RepairWorkspace } from "./RepairWorkspace";
+import { Sparkles } from "lucide-react";
+
+export function CategoryStudio({ category }: { category: ToolCategory }) {
+  const list = TOOLS.filter((t) => t.category === category);
+  const [selected, setSelected] = useState(list[0]?.id ?? "");
+  const tool = list.find((t) => t.id === selected) ?? list[0];
+
+  return (
+    <div>
+      <div className="mb-6 flex flex-wrap gap-2">
+        {list.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSelected(t.id)}
+            className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${
+              t.id === selected
+                ? "bg-[#0284C7] text-white shadow-md shadow-[#0284C7]/20"
+                : "border-2 border-[#E2E8F0] bg-white text-[#334155] hover:border-[#0284C7] hover:text-[#0284C7]"
+            }`}
+          >
+            <span>{t.name}</span>
+            {t.requiresPro && (
+              <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
+                PRO
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {tool && (
+        <div>
+          <div className="mb-6 rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-xl font-black text-[#0F172A]">
+                <Sparkles className="h-5 w-5 text-[#0284C7]" />
+                {tool.name}
+              </h2>
+              {tool.requiresPro && (
+                <span className="badge-pro rounded-full px-3 py-1 text-xs font-black tracking-wider">
+                  PRO 旗艦功能
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-[#334155] font-medium">
+              {tool.description}
+            </p>
+          </div>
+
+          {tool.id === "img-repair" ? (
+            <RepairWorkspace key={tool.id} />
+          ) : (
+            <ToolWorkspace key={tool.id} toolId={tool.id} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
