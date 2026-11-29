@@ -38,11 +38,12 @@ async function syncTools() {
 
 export async function ensureSeed() {
   await syncTools();
-  // 補上第三方案（已種子 DB 亦適用）
-  const allPlans = await db.select().from(plans);
-  if (!allPlans.some((pl) => pl.slug === "ultimate")) {
-    await db.insert(plans).values({ slug: "ultimate", name: "Ultimate", price: 599, monthlyCredits: 2000, dailyLimit: 1000, maxFileSizeMb: 500, maxBatch: 50, canProMode: true, canAdvanced: true, priority: 20, historyDays: 365, isActive: true, sortOrder: 2 }).onConflictDoNothing();
-  }
+  const hadPlans = (await db.select({ id: plans.id }).from(plans).limit(1)).length > 0;
+  await db.insert(plans).values([
+    { slug: "free", name: "Free", price: 0, monthlyCredits: 50, dailyLimit: 20, maxFileSizeMb: 25, maxBatch: 3, canProMode: false, canAdvanced: false, priority: 0, historyDays: 7, isActive: true, sortOrder: 0 },
+    { slug: "professional", name: "Professional", price: 299, monthlyCredits: 600, dailyLimit: 200, maxFileSizeMb: 200, maxBatch: 20, canProMode: true, canAdvanced: true, priority: 10, historyDays: 365, isActive: true, sortOrder: 1 },
+    { slug: "ultimate", name: "Ultimate", price: 599, monthlyCredits: 2000, dailyLimit: 1000, maxFileSizeMb: 500, maxBatch: 50, canProMode: true, canAdvanced: true, priority: 20, historyDays: 365, isActive: true, sortOrder: 2 },
+  ]).onConflictDoNothing();
 
   // 補上初始活動項目 (可在管理後台直接一鍵開啟)
   const existingCampaigns = await db.select().from(campaigns);
@@ -96,11 +97,7 @@ export async function ensureSeed() {
   }
   if (seeded) return;
   seeded = true;
-  const existing = await db.select().from(plans).limit(1);
-  if (!existing.length) {
-    const [free] = await db.insert(plans).values({ slug: "free", name: "Free", price: 0, monthlyCredits: 50, dailyLimit: 20, maxFileSizeMb: 25, maxBatch: 3, canProMode: false, canAdvanced: false, priority: 0, historyDays: 7, isActive: true, sortOrder: 0 }).returning();
-    const [pro] = await db.insert(plans).values({ slug: "professional", name: "Professional", price: 299, monthlyCredits: 600, dailyLimit: 200, maxFileSizeMb: 200, maxBatch: 20, canProMode: true, canAdvanced: true, priority: 10, historyDays: 365, isActive: true, sortOrder: 1 }).returning();
-    await db.insert(plans).values({ slug: "ultimate", name: "Ultimate", price: 599, monthlyCredits: 2000, dailyLimit: 1000, maxFileSizeMb: 500, maxBatch: 50, canProMode: true, canAdvanced: true, priority: 20, historyDays: 365, isActive: true, sortOrder: 2 });
+  if (!hadPlans) {
     for (const t of TOOLS) {
       await db.insert(processingTools).values({ id: t.id, name: t.name, category: t.category, description: t.description, creditCost: t.creditCost, isEnabled: true, isMaintenance: false, maxFileSizeMb: 25 }).onConflictDoNothing();
     }
@@ -111,7 +108,6 @@ export async function ensureSeed() {
       { key: "file_retention_days", value: 7 },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
-    void free;
   }
 }
 

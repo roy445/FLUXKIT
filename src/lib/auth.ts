@@ -55,7 +55,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!rows.length) return null;
   const u = rows[0].user;
   if (u.status === "suspended") return null;
-  const planRows = await db.select().from(plans).where(eq(plans.id, u.planId ?? "")).limit(1);
+  const planRows = u.planId
+    ? await db.select().from(plans).where(eq(plans.id, u.planId)).limit(1)
+    : await db.select().from(plans).where(eq(plans.slug, "free")).limit(1);
   const plan = planRows[0];
   const walletRows = await db.select().from(creditWallets).where(eq(creditWallets.userId, u.id)).limit(1);
   return {
