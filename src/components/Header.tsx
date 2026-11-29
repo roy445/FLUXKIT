@@ -23,6 +23,7 @@ import {
   LayoutGrid,
   Crown,
   LifeBuoy,
+  Bell,
 } from "lucide-react";
 import { FluxLogo } from "./Logo";
 import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
@@ -58,10 +59,15 @@ export function Header() {
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setMe(d.user))
-      .catch(() => {});
+    const refreshMe = () => {
+      fetch("/api/auth/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setMe(d.user))
+        .catch(() => {});
+    };
+    refreshMe();
+    window.addEventListener("fluxkit:credits-updated", refreshMe);
+    return () => window.removeEventListener("fluxkit:credits-updated", refreshMe);
   }, []);
 
   async function logout() {
@@ -242,6 +248,9 @@ export function Header() {
 
           {me ? (
             <>
+              <Link href="/dashboard/notifications" aria-label="站內信箱" title="站內信箱" className="relative rounded-full p-2 text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]">
+                <Bell className="h-5 w-5" />
+              </Link>
               {/* 專屬會員方案主題膠囊與點數展示 */}
               <Link
                 href="/dashboard/credits"

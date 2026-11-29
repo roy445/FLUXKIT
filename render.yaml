@@ -19,5 +19,7 @@ services:
         sync: false
       - key: STRIPE_PRICE_PROFESSIONAL
         sync: false
+      - key: STRIPE_PRICE_ULTIMATE
+        sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false

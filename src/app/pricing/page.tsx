@@ -26,6 +26,8 @@ const PLAN_ICON: Record<string, React.ReactNode> = {
 
 export default function PricingPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [paying, setPaying] = useState<string | null>(null);
+  const [payMsg, setPayMsg] = useState("");
 
   useEffect(() => {
     fetch("/api/plans")
@@ -33,6 +35,19 @@ export default function PricingPage() {
       .then((d) => setPlans(d.plans))
       .catch(() => {});
   }, []);
+
+  async function purchase(planSlug: string) {
+    setPaying(planSlug);
+    setPayMsg("");
+    try {
+      const response = await fetch("/api/payments/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planSlug }) });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) { window.location.href = `/login?next=${encodeURIComponent("/pricing")}`; return; }
+      if (response.ok && data.url) { window.location.href = data.url; return; }
+      setPayMsg(data.error ?? "目前無法建立付款，請稍後再試。");
+    } catch { setPayMsg("網路連線失敗，請稍後再試。"); }
+    finally { setPaying(null); }
+  }
 
   return (
     <div className="relative overflow-hidden bg-[#F8FAFC]">
@@ -161,22 +176,15 @@ export default function PricingPage() {
                   </ul>
                 </div>
 
-                <Link
+                {p.slug === "free" ? <Link
                   href="/register"
-                  className={`btn-shine mt-8 block rounded-2xl py-3.5 text-center text-sm font-black transition ${
-                    isPro
-                      ? "badge-pro shadow-lg hover:opacity-95"
-                      : isUltimate
-                      ? "bg-white text-[#0F172A] hover:bg-slate-100 shadow-md"
-                      : "border-2 border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#0284C7] hover:bg-[#F8FAFC]"
-                  }`}
-                >
-                  {p.slug === "free"
-                    ? "免費開始體驗"
-                    : p.slug === "professional"
-                    ? "升級 Professional 方案"
-                    : "開通 Ultimate 旗艦會員"}
-                </Link>
+                  className="btn-shine mt-8 block rounded-2xl border-2 border-[#E2E8F0] bg-white py-3.5 text-center text-sm font-black text-[#0F172A] transition hover:border-[#0284C7] hover:bg-[#F8FAFC]"
+                >免費開始體驗</Link> : <button
+                  type="button"
+                  onClick={() => purchase(p.slug)}
+                  disabled={paying !== null}
+                  className={`btn-shine mt-8 block w-full rounded-2xl py-3.5 text-center text-sm font-black transition disabled:cursor-wait disabled:opacity-60 ${isPro ? "badge-pro shadow-lg hover:opacity-95" : "bg-white text-[#0F172A] hover:bg-slate-100 shadow-md"}`}
+                >{paying === p.slug ? "建立付款中…" : p.slug === "professional" ? "立即購買 Professional" : "立即購買 Ultimate"}</button>}
               </motion.div>
             );
           })}

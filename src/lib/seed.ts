@@ -4,7 +4,7 @@ import { FESTIVAL_THEMES, type FestivalThemeKey } from "./festival";
 import { eq } from "drizzle-orm";
 import { TOOLS } from "./tools";
 
-let seeded = false;
+let seedPromise: Promise<void> | null = null;
 
 async function syncTools() {
   for (const t of TOOLS) {
@@ -36,7 +36,7 @@ async function syncTools() {
   }
 }
 
-export async function ensureSeed() {
+async function seedDatabase() {
   await syncTools();
   const hadPlans = (await db.select({ id: plans.id }).from(plans).limit(1)).length > 0;
   await db.insert(plans).values([
@@ -95,8 +95,6 @@ export async function ensureSeed() {
       })
       .onConflictDoNothing();
   }
-  if (seeded) return;
-  seeded = true;
   if (!hadPlans) {
     for (const t of TOOLS) {
       await db.insert(processingTools).values({ id: t.id, name: t.name, category: t.category, description: t.description, creditCost: t.creditCost, isEnabled: true, isMaintenance: false, maxFileSizeMb: 25 }).onConflictDoNothing();
@@ -109,6 +107,17 @@ export async function ensureSeed() {
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }
+}
+
+/** Initialise shared seed data once per server process. */
+export function ensureSeed(): Promise<void> {
+  if (!seedPromise) {
+    seedPromise = seedDatabase().catch((error) => {
+      seedPromise = null;
+      throw error;
+    });
+  }
+  return seedPromise;
 }
 
 export async function getSetting(key: string, fallback: unknown) {

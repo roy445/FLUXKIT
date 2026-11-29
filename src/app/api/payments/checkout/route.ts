@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { ensureSeed } from "@/lib/seed";
 
-// 正式金流：Stripe Checkout（需設定 STRIPE_SECRET_KEY 與 STRIPE_PRICE_PROFESSIONAL）
+// 正式金流：Stripe Checkout（需設定 STRIPE_SECRET_KEY 與各方案 Price ID）
 // 未設定時回傳 503，僅支援管理員手動開通（不偽造付款成功）
 export async function POST(req: Request) {
   await ensureSeed();
@@ -17,9 +17,12 @@ export async function POST(req: Request) {
   if (!plan) return NextResponse.json({ error: "未知方案" }, { status: 400 });
   if (plan.price <= 0) return NextResponse.json({ error: "免費方案無需付款" }, { status: 400 });
   const secret = process.env.STRIPE_SECRET_KEY;
-  const priceId = process.env.STRIPE_PRICE_PROFESSIONAL;
+  const priceId = plan.slug === "ultimate"
+    ? process.env.STRIPE_PRICE_ULTIMATE
+    : process.env.STRIPE_PRICE_PROFESSIONAL;
   if (!secret || !priceId) {
-    return NextResponse.json({ error: "正式金流尚未設定（STRIPE_SECRET_KEY / STRIPE_PRICE_PROFESSIONAL）。請聯繫管理員手動開通 Professional 會員。", manual: true }, { status: 503 });
+    const required = plan.slug === "ultimate" ? "STRIPE_PRICE_ULTIMATE" : "STRIPE_PRICE_PROFESSIONAL";
+    return NextResponse.json({ error: `正式金流尚未設定（STRIPE_SECRET_KEY / ${required}）。請管理員在 Render Environment Variables 完成設定。`, manual: true }, { status: 503 });
   }
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
   const body = new URLSearchParams({

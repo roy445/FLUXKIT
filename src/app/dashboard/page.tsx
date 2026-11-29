@@ -54,14 +54,14 @@ function ActivityWidgets() {
   async function doCheckin() {
     const res = await fetch("/api/checkin", { method: "POST" });
     const d = await res.json();
-    if (res.ok) { setCheckin({ checkedIn: true, points: 10 }); setMsg(`簽到成功 +${d.points} 點！`); }
+    if (res.ok) { setCheckin({ checkedIn: true, points: d.points }); window.dispatchEvent(new CustomEvent("fluxkit:credits-updated")); setMsg(`簽到成功 +${d.points} 點！`); }
     else setMsg(d.error ?? "簽到失敗");
   }
   return (
     <div className="mt-6 grid gap-4 md:grid-cols-2">
       <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-5">
         <h3 className="font-black">每日簽到</h3>
-        <p className="mt-1 text-sm text-[#64748B]">今日簽到可得 10 點</p>
+        <p className="mt-1 text-sm text-[#64748B]">每次最多 10 點，每週最多 4 次；每月獲得點數上限 500 點</p>
         {checkin?.checkedIn ? <p className="mt-3 rounded-full bg-[#FFF3CD] px-4 py-2 text-center text-sm font-bold text-[#B8860B]">今日已簽到 ✓</p> : <button onClick={doCheckin} className="mt-3 w-full rounded-2xl bg-[#F59E0B] py-2.5 text-sm font-black text-white hover:bg-[#D97706]">立即簽到 +10 點</button>}
         {msg && <p className="mt-2 text-center text-sm font-bold text-[#D97706]">{msg}</p>}
       </div>
