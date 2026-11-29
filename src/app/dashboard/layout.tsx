@@ -19,6 +19,8 @@ import {
   Ticket,
 } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 const NAV = [
   ["總覽", "/dashboard", <LayoutDashboard key="a" className="h-4 w-4 text-[#0284C7]" />],
   ["點數錢包 & 兌換", "/dashboard/credits", <Coins key="c" className="h-4 w-4 text-[#0284C7]" />],
