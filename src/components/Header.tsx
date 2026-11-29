@@ -58,19 +58,31 @@ export function Header() {
   const [query, setQuery] = useState("");
   const [activeMenu, setActiveMenu] = useState<MenuKey>(null);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
   const pathname = usePathname();
 
   useEffect(() => {
+    const refreshInbox = () => {
+      fetch("/api/notifications", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setUnreadCount((d?.notifications ?? []).filter((item: { isRead: boolean }) => !item.isRead).length))
+        .catch(() => {});
+    };
     const refreshMe = () => {
       fetch("/api/auth/me")
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => d && setMe(d.user))
+        .then((d) => {
+          setMe(d?.user ?? null);
+          if (d?.user) refreshInbox(); else setUnreadCount(0);
+        })
         .catch(() => {});
     };
     refreshMe();
+    const timer = window.setInterval(refreshInbox, 15000);
     window.addEventListener("fluxkit:credits-updated", refreshMe);
     window.addEventListener("fluxkit:auth-updated", refreshMe);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("fluxkit:credits-updated", refreshMe);
       window.removeEventListener("fluxkit:auth-updated", refreshMe);
     };
@@ -256,6 +268,7 @@ export function Header() {
             <>
               <Link href="/dashboard/notifications" aria-label="站內信箱" title="站內信箱" className="relative rounded-full p-2 text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]">
                 <Bell className="h-5 w-5" />
+                {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </Link>
               {/* 專屬會員方案主題膠囊與點數展示 */}
               <Link
