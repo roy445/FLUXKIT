@@ -1,8 +1,7 @@
 import { db } from "@/db";
-import { plans, processingTools, users, creditWallets, creditTransactions, systemSettings, announcements, campaigns, redeemCodes } from "@/db/schema";
+import { plans, processingTools, systemSettings, announcements, campaigns, redeemCodes } from "@/db/schema";
 import { FESTIVAL_THEMES, type FestivalThemeKey } from "./festival";
 import { eq } from "drizzle-orm";
-import { hashPassword, grantCredits, assignPlan } from "./auth";
 import { TOOLS } from "./tools";
 
 let seeded = false;
@@ -112,17 +111,6 @@ export async function ensureSeed() {
       { key: "file_retention_days", value: 7 },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
-    // demo + admin accounts
-    const demoHash = hashPassword("Demo1234!");
-    const [demo] = await db.insert(users).values({ email: "demo@fluxkit.local", passwordHash: demoHash, name: "Demo 使用者", role: "user", planId: pro.id }).returning();
-    await db.insert(creditWallets).values({ userId: demo.id, balance: 600, totalEarned: 600 });
-    await db.insert(creditTransactions).values({ userId: demo.id, type: "grant", amount: 600, balanceAfter: 600, note: "Professional 體驗點數" });
-    await assignPlan(demo.id, pro.id);
-    const adminHash = hashPassword("Admin1234!");
-    const [admin] = await db.insert(users).values({ email: "admin@fluxkit.local", passwordHash: adminHash, name: "系統管理員", role: "admin", planId: pro.id }).returning();
-    await db.insert(creditWallets).values({ userId: admin.id, balance: 600, totalEarned: 600 });
-    await db.insert(creditTransactions).values({ userId: admin.id, type: "grant", amount: 600, balanceAfter: 600, note: "管理員初始點數" });
-    await assignPlan(admin.id, pro.id);
     void free;
   }
 }
