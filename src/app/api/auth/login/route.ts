@@ -3,7 +3,6 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { verifyPassword, createSession } from "@/lib/auth";
-import { ensureSeed } from "@/lib/seed";
 import { checkRateLimit, clientIp } from "@/lib/ratelimit";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +10,6 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   if (!checkRateLimit(`login:${clientIp(req)}`, 10, 60 * 1000)) return NextResponse.json({ error: "登入嘗試過於頻繁，請稍後再試" }, { status: 429 });
   try {
-    await ensureSeed();
     const body = await req.json().catch(() => null);
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";

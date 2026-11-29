@@ -12,18 +12,22 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [agree, setAgree] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
     setError("");
+    setSuccess("");
     if (!agree) { setError("請確認已閱讀並同意使用條款與隱私政策"); return; }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.trim(), email: email.trim(), password, inviteCode: inviteCode.trim() || undefined }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "註冊失敗，請稍後再試"); return; }
-      router.push("/dashboard"); router.refresh();
+      setSuccess("註冊成功，正在進入會員中心…");
+      window.dispatchEvent(new Event("fluxkit:auth-updated"));
+      window.setTimeout(() => router.replace("/dashboard"), 350);
     } catch {
       setError("網路連線失敗，請確認服務已啟動後再試");
     } finally {
@@ -42,6 +46,7 @@ export default function RegisterPage() {
         <div><label className="mb-1 block text-sm font-medium text-[#111827]">邀請碼（選填，雙方各得 20 點）</label><input value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} placeholder="FK-XXXXXXXX" className="w-full rounded-lg border border-[#FDE68A] bg-[#FFF8E1] px-3 py-2.5 text-[#111827] outline-none focus:border-[#F59E0B]" /></div>
         <label className="flex gap-2 text-sm text-[#374151]"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 accent-[#F59E0B]" />我已閱讀並同意<Link href="/terms" className="text-[#B45309] underline">使用條款</Link>與<Link href="/privacy" className="text-[#B45309] underline">隱私政策</Link>，並確認擁有檔案處理授權。</label>
         {error && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-700">{error}</p>}
+        {success && <p role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm font-bold text-emerald-700">{success}</p>}
         <button type="submit" disabled={loading} className="w-full cursor-pointer rounded-xl bg-[#F59E0B] py-3 font-bold text-[#FFFDF5] disabled:cursor-not-allowed disabled:opacity-50">{loading ? "註冊中…" : "註冊並領取 50 點"}</button>
         <p className="text-center text-sm text-[#374151]">已有帳號？<Link href="/login" className="text-[#B45309] underline">登入</Link></p>
       </form>

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -57,6 +58,7 @@ export function Header() {
   const [query, setQuery] = useState("");
   const [activeMenu, setActiveMenu] = useState<MenuKey>(null);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
+  const pathname = usePathname();
 
   useEffect(() => {
     const refreshMe = () => {
@@ -67,8 +69,12 @@ export function Header() {
     };
     refreshMe();
     window.addEventListener("fluxkit:credits-updated", refreshMe);
-    return () => window.removeEventListener("fluxkit:credits-updated", refreshMe);
-  }, []);
+    window.addEventListener("fluxkit:auth-updated", refreshMe);
+    return () => {
+      window.removeEventListener("fluxkit:credits-updated", refreshMe);
+      window.removeEventListener("fluxkit:auth-updated", refreshMe);
+    };
+  }, [pathname]);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });

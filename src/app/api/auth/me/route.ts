@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { ensureSeed } from "@/lib/seed";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 export async function GET() {
-  await ensureSeed();
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ user: null }, { status: 401 });
-  return NextResponse.json({ user });
+  const headers = { "Cache-Control": "no-store, max-age=0" };
+  if (!user) return NextResponse.json({ user: null }, { status: 401, headers });
+  return NextResponse.json({ user }, { headers });
 }
