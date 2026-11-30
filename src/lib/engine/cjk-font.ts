@@ -1,0 +1,58 @@
+// 中文字體載入器（H-4 / M-9 共用）
+// pdf-lib 內建字體（Helvetica）沒有 CJK 字形，中文會變成亂碼或拋錯。
+// 做法：文字含中文時，從 CDN 載入 Noto Sans TC（OFL 授權）並以 fontkit 嵌入子集；
+// 只有純 ASCII 文字時沿用內建 Helvetica（零下載）。字體下載失敗時明確拋錯，
+// 絕不輸出亂碼 PDF。
+import { PDFDocument, PDFFont, StandardFonts } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+
+// Noto Sans TC 400 Regular（靜態 TTF，約 7MB；@expo-google-fonts/noto-sans-tc@0.4.4，OFL）
+// 僅在文字含中文時才下載一次，之後快取於記憶體。
+const FONT_URLS = [
+  "https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans-tc@0.4.4/400Regular/NotoSansTC_400Regular.ttf",
+  "https://unpkg.com/@expo-google-fonts/noto-sans-tc@0.4.4/400Regular/NotoSansTC_400Regular.ttf",
+];
+
+let fontBytesPromise: Promise<ArrayBuffer> | null = null;
+
+export function hasCjk(text: string): boolean {
+  return /[㐀-䶿一-鿿豈-﫿]/.test(text);
+}
+
+async function loadCjkFontBytes(): Promise<ArrayBuffer> {
+  if (!fontBytesPromise) {
+    fontBytesPromise = (async () => {
+      for (const url of FONT_URLS) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength > 1_000_000) return buf;
+        } catch {
+          // 換下一個 CDN
+        }
+      }
+      throw new Error("中文字體下載失敗");
+    })();
+  }
+  return fontBytesPromise;
+}
+
+/**
+ * 依文字內容選擇字體：
+ * - 無中文：內建 Helvetica / HelveticaBold（免下載）
+ * - 有中文：下載 Noto Sans TC 並嵌入子集（只含用到的字形）
+ * 字體下載失敗時拋出明確錯誤（呼叫端會顯示給使用者），不輸出亂碼。
+ */
+export async function resolveTextFont(doc: PDFDocument, text: string, bold: boolean): Promise<PDFFont> {
+  if (!hasCjk(text)) {
+    return doc.embedFont(bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica);
+  }
+  const bytes = await loadCjkFontBytes().catch(() => null);
+  if (!bytes) {
+    throw new Error("此文字含有中文，需要下載中文字體（Noto Sans TC），但字體下載失敗，請檢查網路後重試");
+  }
+  // registerFontkit 是實例方法（pdf-lib）：每個文件嵌入自訂字體前都要註冊一次
+  doc.registerFontkit(fontkit);
+  return doc.embedFont(bytes, { subset: true });
+}

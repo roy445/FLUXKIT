@@ -55,8 +55,10 @@ export async function inpaintImage(imageFile: File, maskFile: File, params: Reco
   }
   let processed = 0;
   const total = maskedCount;
-  while (queue.length) {
-    const idx = queue.shift()!;
+  // H-2: queue.shift() 是 O(n)，大遮罩會讓修復越來越慢；改用索引指標 O(1) 取出
+  let qhead = 0;
+  while (qhead < queue.length) {
+    const idx = queue[qhead++]!;
     let r = 0, g = 0, b = 0, a = 0, cnt = 0;
     for (const nb of neighbors(idx)) {
       if (filled[nb]) { r += d[nb * 4]; g += d[nb * 4 + 1]; b += d[nb * 4 + 2]; a += d[nb * 4 + 3]; cnt++; }

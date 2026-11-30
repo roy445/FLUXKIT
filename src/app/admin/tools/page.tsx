@@ -328,7 +328,7 @@ export default function AdminToolsPage() {
                     <input
                       value={t.aiModel || ""}
                       onChange={(e) => updateField(t.id, "aiModel", e.target.value)}
-                      placeholder="模型代碼，如 LaMa"
+                      placeholder="模型代碼，如 Tesseract-LSTM"
                       className="w-24 rounded-xl border border-purple-300 bg-white px-2 py-1 text-[11px] font-bold text-purple-900 outline-none"
                     />
                   )}

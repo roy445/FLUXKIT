@@ -40,16 +40,9 @@ export async function processTool(toolId: string, files: File[], params: Record<
   }
   if (PDF2_TOOLS.has(toolId)) {
     if (toolId === "pdf-encrypt") {
-      // 透過 Stirling-PDF 代理 API
-      const password = String(params.password ?? "");
-      if (!password) throw new Error("請輸入加密密碼");
-      const form = new FormData();
-      form.append("file", files[0]);
-      form.append("password", password);
-      const res = await fetch("/api/pdf/stirling", { method: "POST", body: form });
-      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error ?? "Stirling-PDF 加密失敗"); }
-      const blob = await res.blob();
-      return [{ name: files[0].name.replace(/\.pdf$/i, "") + "_encrypted.pdf", blob }];
+      // M-6: PDF 加密需要額外部署的 Stirling-PDF 服務（未設定 STIRLING_PDF_URL 時 live 站永遠 503）；
+      // 已標示為「即將推出」，此處直接拒絕，避免使用者以為可以加密卻拿到錯誤。
+      throw new Error("PDF 加密尚未開放（需要額外部署 Stirling-PDF 服務），敬請期待");
     }
     return processPdf2Tool(toolId, files, params, onProgress);
   }
@@ -61,7 +54,14 @@ export async function processTool(toolId: string, files: File[], params: Record<
     case "audio": return processAudioTool(toolId, files, params, onProgress);
     case "document": return processDocumentTool(toolId, files, params, onProgress);
     case "converter": {
-      if (toolId === "conv-img-pdf") return processPdfTool("pdf-img", files, params, onProgress);
+      if (toolId === "conv-img-pdf") {
+        // M-11: 依檔案類型自動判斷方向——圖片→PDF；PDF→每頁轉圖片（舊版永遠只做圖片→PDF）
+        const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
+        const pdfCount = files.filter(isPdf).length;
+        if (pdfCount > 0 && pdfCount < files.length) throw new Error("圖片 ⇄ PDF 轉換不支援混合上傳：請一次只上傳圖片，或只上傳 PDF");
+        if (pdfCount === files.length) return processPdf2Tool("pdf-to-image", files, params, onProgress);
+        return processPdfTool("pdf-img", files, params, onProgress);
+      }
       return processImageTool(toolId, files, params, onProgress);
     }
     case "file": return processFileTool(toolId, files, params, onProgress);

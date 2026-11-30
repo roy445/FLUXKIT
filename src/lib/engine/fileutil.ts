@@ -15,10 +15,19 @@ export async function processFileTool(toolId: string, files: File[], params: Rec
       outs.push({ name: "fluxkit_archive.zip", blob });
     } else {
       const zip = await JSZip.loadAsync(files[0]);
+      // L-11: 不同資料夾的同名檔案以前會互相覆蓋；重複時加編號區分
+      const used = new Map<string, number>();
       for (const [path, entry] of Object.entries(zip.files)) {
         if (entry.dir) continue;
         const blob = await entry.async("blob");
-        outs.push({ name: path.split("/").pop() ?? path, blob });
+        let name = path.split("/").pop() ?? path;
+        const count = used.get(name) ?? 0;
+        used.set(name, count + 1);
+        if (count > 0) {
+          const dot = name.lastIndexOf(".");
+          name = dot > 0 ? `${name.slice(0, dot)} (${count + 1})${name.slice(dot)}` : `${name} (${count + 1})`;
+        }
+        outs.push({ name, blob });
       }
       onProgress(100, `解壓完成，共 ${outs.length} 個檔案`);
     }
@@ -57,7 +66,7 @@ export async function processFileTool(toolId: string, files: File[], params: Rec
   if (toolId === "file-rename") {
     const prefix = String(params.prefix ?? "fluxkit_"), suffix = String(params.suffix ?? ""), startNum = Number(params.startNum ?? 1), pad = Number(params.pad ?? 3);
     const zip = new JSZip();
-    files.forEach((f, i) => { const num = String(startNum + i).padStart(pad, "0"); zip.file(`${prefix}${num}${suffix}.${ext(f.name)}`, f); });
+    files.forEach((f, i) => { const num = String(startNum + i).padStart(pad, "0"); const e = ext(f.name); zip.file(`${prefix}${num}${suffix}${e ? "." + e : ""}`, f); });
     const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
     outs.push({ name: "renamed_files.zip", blob });
     onProgress(100, "重新命名完成");
@@ -69,14 +78,15 @@ export async function processFileTool(toolId: string, files: File[], params: Rec
       const f = files[i];
       onProgress(Math.round(((i + 1) / files.length) * 50), `Base64 處理 ${f.name}…`);
       if (mode === "encode") {
-        const buf = await f.arrayBuffer();
-        let binary = "";
-        const bytes = new Uint8Array(buf);
-        const len = bytes.byteLength;
-        for (let b = 0; b < len; b++) binary += String.fromCharCode(bytes[b]);
-        const base64 = btoa(binary);
+        // L-13: 逐字串接 binary 字串在大檔上極慢；改用 FileReader.readAsDataURL
         const mime = f.type || "application/octet-stream";
-        const dataUri = `data:${mime};base64,${base64}`;
+        let dataUri = await new Promise<string>((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(String(r.result));
+          r.onerror = () => rej(new Error("檔案讀取失敗"));
+          r.readAsDataURL(f);
+        });
+        if (dataUri.startsWith("data:;base64,")) dataUri = dataUri.replace("data:;base64,", `data:${mime};base64,`);
         outs.push({ name: `${baseName(f.name)}_base64.txt`, blob: new Blob([dataUri], { type: "text/plain;charset=utf-8" }) });
       } else {
         const text = (await f.text()).trim();

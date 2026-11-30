@@ -6,6 +6,17 @@ type FFmpeg = any;
 
 function baseName(name: string) { return name.replace(/\.[^.]+$/, ""); }
 
+// M-2: atempo 只接受 0.5–2.0；把倍率拆成多個合法因子相乘（0.25x = 0.5 × 0.5，4x = 2 × 2）
+export function atempoChain(speed: number): string {
+  if (!Number.isFinite(speed) || speed <= 0) throw new Error("速度倍率無效");
+  const factors: number[] = [];
+  let s = speed;
+  while (s > 2) { factors.push(2); s /= 2; }
+  while (s < 0.5) { factors.push(0.5); s /= 0.5; }
+  factors.push(Number(s.toFixed(3)));
+  return factors.map((f) => `atempo=${f}`).join(",");
+}
+
 async function runSingle(ff: FFmpeg, file: File, args: string[], outName: string, mime: string): Promise<OutFile> {
   const inputName = "input" + (file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : ".mp4");
   await ff.writeFile(inputName, await fetchFile(file));
@@ -18,6 +29,20 @@ async function runSingle(ff: FFmpeg, file: File, args: string[], outName: string
 }
 
 export async function processVideoTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
+  // M-10: 影片資訊只用瀏覽器 metadata，不需載入 FFmpeg；誠實標示引擎與欄位限制
+  if (toolId === "vid-info") {
+    const outs: OutFile[] = [];
+    for (const f of files) {
+      const url = URL.createObjectURL(f);
+      const meta = await new Promise<{ duration: number; videoWidth: number; videoHeight: number }>((res) => {
+        const v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => res({ duration: v.duration, videoWidth: v.videoWidth, videoHeight: v.videoHeight }); v.onerror = () => res({ duration: 0, videoWidth: 0, videoHeight: 0 }); v.src = url;
+      });
+      URL.revokeObjectURL(url);
+      const data = { fileName: f.name, size: f.size, type: f.type, durationSeconds: meta.duration, width: meta.videoWidth, height: meta.videoHeight, engine: "HTMLVideoElement (browser metadata)", note: "僅含檔名、大小、時長與解析度；不含編碼格式、FPS 與碼率" };
+      outs.push({ name: baseName(f.name) + "_video_info.json", blob: new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }) });
+    }
+    return outs;
+  }
   const ff = await getFFmpeg(onProgress);
   const outs: OutFile[] = [];
   const fmt = String(params.format ?? "mp4");
@@ -26,24 +51,6 @@ export async function processVideoTool(toolId: string, files: File[], params: Re
   const vbitrate = Number(params.vbitrate ?? 0), abitrate = Number(params.abitrate ?? 128);
   const scaleFilter = width > 0 ? `scale=${width}:-2` : "scale=-2:-2";
   const fpsFilter = fps > 0 ? `fps=${fps},` : "";
-
-  if (toolId === "vid-info") {
-    for (const f of files) {
-      const inputName = "probe" + (f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".")) : ".mp4");
-      await ff.writeFile(inputName, await fetchFile(f));
-      // ffprobe via ffmpeg -i prints to stderr; use exec with -hide_banner and capture via log? FFmpeg class doesn't expose stderr easily.
-      // Fallback: use HTMLVideoElement metadata + file info
-      const url = URL.createObjectURL(f);
-      const meta = await new Promise<{ duration: number; videoWidth: number; videoHeight: number }>((res) => {
-        const v = document.createElement("video"); v.preload = "metadata"; v.onloadedmetadata = () => res({ duration: v.duration, videoWidth: v.videoWidth, videoHeight: v.videoHeight }); v.onerror = () => res({ duration: 0, videoWidth: 0, videoHeight: 0 }); v.src = url;
-      });
-      URL.revokeObjectURL(url);
-      await ff.deleteFile(inputName).catch(() => {});
-      const data = { fileName: f.name, size: f.size, type: f.type, durationSeconds: meta.duration, width: meta.videoWidth, height: meta.videoHeight, engine: "HTMLVideoElement + FFmpeg.wasm" };
-      outs.push({ name: baseName(f.name) + "_video_info.json", blob: new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }) });
-    }
-    return outs;
-  }
 
   if (toolId === "vid-merge") {
     const names: string[] = [];
@@ -78,13 +85,16 @@ export async function processVideoTool(toolId: string, files: File[], params: Re
       outs.push(await runSingle(ff, f, ["-ss", start, "-t", dur, "-c:v", "libx264", "-preset", preset, "-crf", crf, "-c:a", "aac"], `trimmed.${fmt}`, fmt === "webm" ? "video/webm" : "video/mp4"));
     } else if (toolId === "vid-rotate") {
       const angle = Number(params.angle ?? 90), flip = String(params.flip ?? "none");
+      // M-3: 只支援 90/180/270；任意角度以前會用 "null" 濾鏡靜默輸出「未旋轉」的影片還照常扣點
+      if (![90, 180, 270].includes(angle)) throw new Error("影片旋轉僅支援 90° / 180° / 270°");
       let vf = "";
       if (angle === 90) vf = "transpose=1"; else if (angle === 180) vf = "hflip,vflip"; else if (angle === 270) vf = "transpose=2";
       if (flip === "h") vf = vf ? vf + ",hflip" : "hflip"; if (flip === "v") vf = vf ? vf + ",vflip" : "vflip";
-      outs.push(await runSingle(ff, f, ["-vf", vf || "null", "-c:v", "libx264", "-crf", crf, "-c:a", "copy"], "rotated.mp4", "video/mp4"));
+      outs.push(await runSingle(ff, f, ["-vf", vf, "-c:v", "libx264", "-crf", crf, "-c:a", "copy"], "rotated.mp4", "video/mp4"));
     } else if (toolId === "vid-gif") {
       const start = String(params.start ?? 0), dur = String(params.duration ?? 5), w = String(params.width ?? 480), gf = String(params.fps ?? 15);
-      outs.push(await runSingle(ff, f, ["-ss", start, "-t", dur, "-vf", `fps=${gf},scale=${w}:-1:flags=lanczos`, "out.gif"], "out.gif", "image/gif"));
+      // L-7: 兩階段調色盤（palettegen/paletteuse）提升 GIF 色彩品質，避免直接編碼的色帶與抖動
+      outs.push(await runSingle(ff, f, ["-ss", start, "-t", dur, "-filter_complex", `[0:v]fps=${gf},scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse`, "out.gif"], "out.gif", "image/gif"));
     } else if (toolId === "vid-audio") {
       const mode = String(params.mode ?? "extract");
       if (mode === "mute") outs.push(await runSingle(ff, f, ["-an", "-c:v", "libx264", "-crf", crf], "muted.mp4", "video/mp4"));
@@ -96,7 +106,7 @@ export async function processVideoTool(toolId: string, files: File[], params: Re
       outs.push(await runSingle(ff, f, ["-ss", t, "-frames:v", "1", "-vf", vf, `shot.${of}`], `shot.${of}`, of === "png" ? "image/png" : "image/jpeg"));
     } else if (toolId === "vid-speed") {
       const speed = Number(params.speed ?? 2);
-      const atempo = speed > 2 ? "atempo=2.0,atempo=" + (speed / 2).toFixed(3) : `atempo=${speed}`;
+      const atempo = atempoChain(speed);
       outs.push(await runSingle(ff, f, ["-filter_complex", `[0:v]setpts=PTS/${speed}[v];[0:a]${atempo}[a]`, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", crf], "speed.mp4", "video/mp4"));
     } else if (toolId === "vid-4k") {
       const resMode = String(params.resolution ?? "4k");

@@ -94,7 +94,7 @@ export default function HomePage() {
                 custom={2}
                 className="mt-5 max-w-xl text-lg leading-relaxed text-[#334155] font-medium"
               >
-                圖片、影片、文件與音訊，一個平台完成所有處理。內建 <b>50+ 真實處理工具</b> 與 <b>AI 4K 超高清修復</b>，全在瀏覽器端安全運算 — 私人檔案絕不上傳第三方。
+                圖片、影片、文件與音訊，一個平台完成所有處理。內建 <b>50+ 真實處理工具</b>，包含圖片插值升頻與 4K 影片處理，全在瀏覽器端安全運算 — 私人檔案絕不上傳第三方。
               </motion.p>
 
               <motion.div
@@ -215,7 +215,7 @@ export default function HomePage() {
                 <p className="flex items-center gap-1.5 text-xs font-black text-emerald-700">
                   <CheckCircle2 className="h-4 w-4 text-emerald-500" /> 4K 畫質已增強
                 </p>
-                <p className="text-[11px] font-bold text-[#64748B]">無損導出</p>
+                <p className="text-[11px] font-bold text-[#64748B]">高畫質導出</p>
               </div>
             </motion.div>
           </div>
@@ -367,9 +367,9 @@ export default function HomePage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-50">
                 <Sparkles className="h-6 w-6 text-purple-600" />
               </div>
-              <h3 className="mt-5 text-xl font-black text-[#0F172A]">AI 4K 超清畫質增強</h3>
+              <h3 className="mt-5 text-xl font-black text-[#0F172A]">圖片升頻與 4K 影片處理</h3>
               <p className="mt-2 text-sm leading-relaxed text-[#334155] font-medium">
-                照片升頻至 3840px、影片重採樣 4K UHD，一般會員亦可以 10 倍點數免升級直接體驗旗艦效果。
+                照片以插值演算法放大至 3840px、影片以 Lanczos 重採樣 4K UHD，一般會員亦可以 5 倍點數免升級直接體驗旗艦效果。
               </p>
             </div>
           </StaggerItem>

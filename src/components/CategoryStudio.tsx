@@ -29,6 +29,11 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
                 PRO
               </span>
             )}
+            {t.comingSoon && (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[9px] font-black text-amber-700">
+                即將推出
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -44,6 +49,11 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               {tool.requiresPro && (
                 <span className="badge-pro rounded-full px-3 py-1 text-xs font-black tracking-wider">
                   PRO 旗艦功能
+                </span>
+              )}
+              {tool.comingSoon && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black tracking-wider text-amber-700">
+                  即將推出
                 </span>
               )}
             </div>

@@ -1,15 +1,39 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { processingJobs, processingTools, notifications } from "@/db/schema";
-import { eq, desc, and, gte } from "drizzle-orm";
+import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
+
+// H-5: 卡在 processing 超過 30 分鐘的任務（分頁關閉、瀏覽器當機）視為逾時失敗並自動退款。
+// 此處為機會式回收：使用者下次呼叫 GET/POST 時順帶執行（本專案沒有排程器）。
+const STALE_JOB_MS = 30 * 60 * 1000;
+
+async function reapStaleJobs(userId: string) {
+  const cutoff = new Date(Date.now() - STALE_JOB_MS);
+  const stale = await db
+    .select()
+    .from(processingJobs)
+    .where(and(eq(processingJobs.userId, userId), eq(processingJobs.status, "processing"), lt(processingJobs.createdAt, cutoff)));
+  for (const job of stale) {
+    // 原子性狀態轉移：只有仍為 processing 才退款，避免重複退款
+    const updated = await db
+      .update(processingJobs)
+      .set({ status: "failed", errorMessage: "任務逾時未完成（瀏覽器關閉或中斷），已自動退款", completedAt: new Date() })
+      .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
+      .returning();
+    if (updated.length) {
+      await refundCredits(userId, job.creditsCharged, job.id, `任務逾時自動退款：${job.toolName}`);
+    }
+  }
+}
 
 export async function GET() {
   await ensureSeed();
   try {
     const user = await requireUser();
+    await reapStaleJobs(user.id).catch(() => {});
     const jobs = await db.select().from(processingJobs).where(eq(processingJobs.userId, user.id)).orderBy(desc(processingJobs.createdAt)).limit(100);
     return NextResponse.json({ jobs });
   } catch { return NextResponse.json({ error: "未登入" }, { status: 401 }); }
@@ -26,12 +50,14 @@ export async function POST(req: Request) {
   await ensureSeed();
   let user;
   try { user = await requireUser(); } catch { return NextResponse.json({ error: "請先登入" }, { status: 401 }); }
+  await reapStaleJobs(user.id).catch(() => {});
   const maintenance = await getSetting("maintenance_mode", false);
   if (maintenance === true) return NextResponse.json({ error: "系統維護中，請稍後再試" }, { status: 503 });
 
   const { toolId, inputNames, inputSize, params } = await req.json();
   const tool = getTool(toolId);
   if (!tool) return NextResponse.json({ error: "未知工具" }, { status: 400 });
+  if (tool.comingSoon) return NextResponse.json({ error: "此工具尚未開放，敬請期待" }, { status: 503 });
   if (!Array.isArray(inputNames) || !inputNames.length) return NextResponse.json({ error: "請提供輸入檔案" }, { status: 400 });
 
   // 滲透防禦: 檔名淨化，防範 Directory Traversal
@@ -118,16 +144,24 @@ export async function PATCH(req: Request) {
   const rows = await db.select().from(processingJobs).where(eq(processingJobs.id, jobId)).limit(1);
   const job = rows[0];
   if (!job || job.userId !== user.id) return NextResponse.json({ error: "查無任務" }, { status: 404 });
+  // H-5: 原子性狀態轉移——只有仍為 processing 的任務才能結案/退款。
+  // 重複 PATCH（重試、雙擊、並行）時只有第一次會真正轉移狀態，之後的都是 no-op，不再重複退款。
   if (status === "completed") {
-    await db.update(processingJobs).set({ status: "completed", progress: 100, outputNames: outputNames ?? [], outputSize: Number(outputSize) || 0, completedAt: new Date() }).where(eq(processingJobs.id, jobId));
-    await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "任務完成", content: `「${job.toolName}」已處理完成，可至歷史紀錄下載結果。` });
+    const updated = await db.update(processingJobs).set({ status: "completed", progress: 100, outputNames: outputNames ?? [], outputSize: Number(outputSize) || 0, completedAt: new Date() }).where(and(eq(processingJobs.id, jobId), eq(processingJobs.status, "processing"))).returning();
+    if (updated.length) {
+      await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "任務完成", content: `「${job.toolName}」已處理完成，可至歷史紀錄下載結果。` });
+    }
   } else if (status === "failed") {
-    await db.update(processingJobs).set({ status: "failed", errorMessage: String(errorMessage ?? "處理失敗"), completedAt: new Date() }).where(eq(processingJobs.id, jobId));
-    await refundCredits(user.id, job.creditsCharged, job.id, `任務失敗退款：${job.toolName}`);
-    await db.insert(notifications).values({ userId: user.id, type: "job_failed", title: "任務失敗", content: `「${job.toolName}」失敗：${errorMessage}。已退回 ${job.creditsCharged} 點。` });
+    const updated = await db.update(processingJobs).set({ status: "failed", errorMessage: String(errorMessage ?? "處理失敗"), completedAt: new Date() }).where(and(eq(processingJobs.id, jobId), eq(processingJobs.status, "processing"))).returning();
+    if (updated.length) {
+      await refundCredits(user.id, job.creditsCharged, job.id, `任務失敗退款：${job.toolName}`);
+      await db.insert(notifications).values({ userId: user.id, type: "job_failed", title: "任務失敗", content: `「${job.toolName}」失敗：${errorMessage}。已退回 ${job.creditsCharged} 點。` });
+    }
   } else if (status === "cancelled") {
-    await db.update(processingJobs).set({ status: "cancelled", completedAt: new Date() }).where(eq(processingJobs.id, jobId));
-    await refundCredits(user.id, job.creditsCharged, job.id, `任務取消退款：${job.toolName}`);
+    const updated = await db.update(processingJobs).set({ status: "cancelled", completedAt: new Date() }).where(and(eq(processingJobs.id, jobId), eq(processingJobs.status, "processing"))).returning();
+    if (updated.length) {
+      await refundCredits(user.id, job.creditsCharged, job.id, `任務取消退款：${job.toolName}`);
+    }
   }
   return NextResponse.json({ ok: true });
 }

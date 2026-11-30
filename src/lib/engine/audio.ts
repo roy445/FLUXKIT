@@ -23,8 +23,13 @@ export async function processAudioTool(toolId: string, files: File[], params: Re
     for (let i = 0; i < files.length; i++) { const n = `a${i}.mp3`; await ff.writeFile(n, await fetchFile(files[i])); names.push(n); }
     await ff.writeFile("list.txt", new TextEncoder().encode(names.map((n) => `file '${n}'`).join("\n")));
     const fmt = String(params.format ?? "mp3");
-    const exit = await ff.exec(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", `merged.${fmt}`]);
-    if (exit !== 0) throw new Error("合併失敗，請確認音訊格式一致");
+    let exit = await ff.exec(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", `merged.${fmt}`]);
+    if (exit !== 0) {
+      // L-8: 直接串接失敗（編碼參數不一致）時改用重新編碼合併
+      const codec = fmt === "wav" ? ["-c:a", "pcm_s16le"] : ["-c:a", "libmp3lame", "-b:a", "192k"];
+      exit = await ff.exec(["-f", "concat", "-safe", "0", "-i", "list.txt", ...codec, `merged.${fmt}`]);
+      if (exit !== 0) throw new Error("合併失敗，請確認音訊格式一致");
+    }
     const data = await ff.readFile(`merged.${fmt}`);
     outs.push({ name: `merged.${fmt}`, blob: new Blob([data as BlobPart], { type: fmt === "wav" ? "audio/wav" : "audio/mpeg" }) });
     for (const n of names) await ff.deleteFile(n).catch(() => {});
@@ -39,7 +44,9 @@ export async function processAudioTool(toolId: string, files: File[], params: Re
       const filters: string[] = [];
       if (vol !== 1) filters.push(`volume=${vol}`);
       if (fi > 0) filters.push(`afade=t=in:st=0:d=${fi}`);
-      if (fo > 0) filters.push(`afade=t=out:st=0:d=${fo}`);
+      // M-1: afade=t=out 需要音訊總長才能算出 st；改用「反轉→淡入→反轉回來」，
+      // 不需事先知道長度，淡出位置一定落在音訊結尾
+      if (fo > 0) filters.push(`areverse,afade=t=in:st=0:d=${fo},areverse`);
       const args: string[] = ["-i", inputName];
       if (filters.length) args.push("-af", filters.join(","));
       if (fmt === "wav") args.push("-c:a", "pcm_s16le");

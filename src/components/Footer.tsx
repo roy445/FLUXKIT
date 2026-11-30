@@ -38,7 +38,7 @@ export function Footer() {
           <ul className="space-y-2 text-xs font-bold text-[#475569]">
             <li>
               <Link href="/tools/image" className="flex items-center gap-2 hover:text-[#0284C7] transition">
-                <ImageIcon className="h-4 w-4 text-[#0284C7]" /> 圖片工具 (AI 4K)
+                <ImageIcon className="h-4 w-4 text-[#0284C7]" /> 圖片工具（插值升頻）
               </Link>
             </li>
             <li>

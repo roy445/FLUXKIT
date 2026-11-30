@@ -39,6 +39,11 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
                   PRO 旗艦
                 </span>
               )}
+              {tool.comingSoon && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black tracking-wider text-amber-700">
+                  即將推出
+                </span>
+              )}
             </div>
             <h1 className="mt-3 text-2xl font-black text-[#0F172A] sm:text-3xl">{tool.name}</h1>
             <p className="mt-2.5 text-base leading-relaxed text-[#334155] font-medium">{tool.description}</p>

@@ -97,7 +97,7 @@ async function seedDatabase() {
   }
   if (!hadPlans) {
     for (const t of TOOLS) {
-      await db.insert(processingTools).values({ id: t.id, name: t.name, category: t.category, description: t.description, creditCost: t.creditCost, isEnabled: true, isMaintenance: false, maxFileSizeMb: 25 }).onConflictDoNothing();
+      await db.insert(processingTools).values({ id: t.id, name: t.name, category: t.category, description: t.description, creditCost: t.creditCost, isEnabled: true, isMaintenance: t.comingSoon ?? false, maxFileSizeMb: 25 }).onConflictDoNothing();
     }
     await db.insert(systemSettings).values([
       { key: "site_name", value: "FLUXKIT" },

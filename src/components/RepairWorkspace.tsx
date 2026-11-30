@@ -46,8 +46,10 @@ export function RepairWorkspace() {
   const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
 
   function loadFile(f: File) {
-    if (me && f.size > me.maxFileSizeMb * 1024 * 1024) {
-      setError(`檔案超過 ${me.maxFileSizeMb}MB 上限`);
+    // L-15: 訪客也受 25MB 上限（舊版只有登入使用者檢查，訪客可傳任意大小）
+    const maxMb = me?.maxFileSizeMb ?? 25;
+    if (f.size > maxMb * 1024 * 1024) {
+      setError(`檔案超過 ${maxMb}MB 上限`);
       return;
     }
     setFile(f); setResult(null); setError("");
@@ -316,7 +318,7 @@ export function RepairWorkspace() {
             </button>
           </div>
 
-          {!isPro && !isFreeTrial && (
+          {me && !isPro && !isFreeTrial && (
             <div className="rounded-2xl border-2 border-purple-200 bg-purple-50 p-3.5 text-xs text-purple-950 font-medium">
               <div className="flex items-center gap-1.5 font-black text-purple-900">
                 <Sparkles className="h-3.5 w-3.5 text-purple-600" />
@@ -334,7 +336,7 @@ export function RepairWorkspace() {
           <div className="border-t border-[#F1F5F9] pt-3 text-xs space-y-1.5">
             <div className="flex justify-between font-semibold text-[#475569]">
               <span>任務點數</span>
-              <span className="font-black text-[#0284C7]">{cost} 點</span>
+              <span className="font-black text-[#0284C7]">{me ? `${cost} 點` : "免費體驗"}</span>
             </div>
             <div className="flex justify-between font-semibold text-[#475569]">
               <span>目前餘額</span>
@@ -347,7 +349,7 @@ export function RepairWorkspace() {
             disabled={running || !file}
             className="btn-shine w-full rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
-            {running ? "修復運算中…" : `開始修復（消耗 ${cost} 點）`}
+            {running ? "修復運算中…" : !me ? "開始修復（免費體驗）" : cost === 0 ? "開始修復（免費）" : `開始修復（消耗 ${cost} 點）`}
           </button>
         </div>
       </aside>

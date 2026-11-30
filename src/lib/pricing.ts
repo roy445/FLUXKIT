@@ -41,13 +41,13 @@ export function calculateDynamicToolCost(
     const scale = String(params.scale ?? "4k");
     if (scale === "2x") {
       base = 20;
-      notes.push("2x 雙倍清晰 (20 點/檔)");
+      notes.push("2x 雙倍放大 (20 點/檔)");
     } else if (scale === "4x") {
       base = 35;
-      notes.push("4x 四倍升頻 (35 點/檔)");
+      notes.push("4x 四倍放大 (35 點/檔)");
     } else {
       base = 50;
-      notes.push("4K UHD 超解析度重構 (50 點/檔)");
+      notes.push("4K 尺寸插值放大 (50 點/檔)");
     }
   }
 

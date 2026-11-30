@@ -3,6 +3,21 @@ import type { OutFile, ProgressFn } from "./image";
 
 function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
 
+// L-10: 遞迴縮排 XML（2 空格）；混合內容的文字節點會保留為獨立一行，不遺失內容。
+function prettyXml(node: Element, depth: number): string {
+  const indent = "  ".repeat(depth);
+  const attrs = Array.from(node.attributes).map((a) => ` ${a.name}="${a.value}"`).join("");
+  const children = Array.from(node.children);
+  const text = Array.from(node.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join("").trim();
+  if (!children.length) {
+    return text ? `${indent}<${node.tagName}${attrs}>${text}</${node.tagName}>` : `${indent}<${node.tagName}${attrs} />`;
+  }
+  const parts: string[] = [];
+  if (text) parts.push(`${indent}  ${text}`);
+  parts.push(...children.map((c) => prettyXml(c as Element, depth + 1)));
+  return `${indent}<${node.tagName}${attrs}>\n${parts.join("\n")}\n${indent}</${node.tagName}>`;
+}
+
 export async function processDocumentTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
   const outs: OutFile[] = [];
   for (let i = 0; i < files.length; i++) {
@@ -18,6 +33,14 @@ export async function processDocumentTool(toolId: string, files: File[], params:
       } else {
         const text = await f.text();
         const wb = XLSX.read(text, { type: "string" });
+        // L-9: 套用自訂工作表名稱（舊版忽略 sheetName 參數，永遠輸出預設名稱）
+        const sheetName = (String(params.sheetName ?? "Sheet1").replace(/[\[\]:*?/\\]/g, "_").slice(0, 31) || "Sheet1");
+        const first = wb.SheetNames[0];
+        if (first && first !== sheetName) {
+          wb.Sheets[sheetName] = wb.Sheets[first];
+          delete wb.Sheets[first];
+          wb.SheetNames[0] = sheetName;
+        }
         const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
         outs.push({ name: baseName(f.name) + ".xlsx", blob: new Blob([out as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) });
       }
@@ -48,7 +71,8 @@ export async function processDocumentTool(toolId: string, files: File[], params:
       const doc = new DOMParser().parseFromString(text, "text/xml");
       if (doc.querySelector("parsererror")) throw new Error("XML 格式錯誤");
       if (mode === "format") {
-        const formatted = new XMLSerializer().serializeToString(doc).replace(/></g, ">\n<");
+        // L-10: 真正縮排美化（舊版只在 >< 間插換行，沒有縮排）
+        const formatted = prettyXml(doc.documentElement, 0);
         outs.push({ name: baseName(f.name) + "_formatted.xml", blob: new Blob([formatted], { type: "application/xml" }) });
       } else {
         function toObj(node: Element): Record<string, unknown> {

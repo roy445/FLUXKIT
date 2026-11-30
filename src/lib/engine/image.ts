@@ -79,10 +79,14 @@ export async function processImageTool(toolId: string, files: File[], params: Re
   if (toolId === "img-split") {
     const f = files[0]; const img = await loadImage(f);
     const cols = Number(params.cols ?? 2), rows = Number(params.rows ?? 2);
-    const cw = Math.floor(img.naturalWidth / cols), ch = Math.floor(img.naturalHeight / rows);
+    // L-2: 邊緣格取剩餘像素，避免 Math.floor 丟掉邊緣像素
+    const baseCw = Math.floor(img.naturalWidth / cols), baseCh = Math.floor(img.naturalHeight / rows);
+    const colW = (i: number) => (i === cols - 1 ? img.naturalWidth - baseCw * (cols - 1) : baseCw);
+    const rowH = (i: number) => (i === rows - 1 ? img.naturalHeight - baseCh * (rows - 1) : baseCh);
     for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+      const cw = colW(col), ch = rowH(r);
       const c = document.createElement("canvas"); c.width = cw; c.height = ch;
-      c.getContext("2d")!.drawImage(img, col * cw, r * ch, cw, ch, 0, 0, cw, ch);
+      c.getContext("2d")!.drawImage(img, baseCw * col, baseCh * r, cw, ch, 0, 0, cw, ch);
       const o = await encode(c, f, params); outs.push({ name: `${baseName(f.name)}_r${r + 1}c${col + 1}.${extFor(String(params.outputFormat ?? "image/jpeg"))}`, blob: o.blob });
     }
     onProgress(100, "分割完成"); return outs;
@@ -96,15 +100,17 @@ export async function processImageTool(toolId: string, files: File[], params: Re
       const ratio = String(params.ratio ?? "free");
       let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
       if (ratio !== "free") { const [rw, rh] = ratio.split(":").map(Number); const cur = sw / sh, tgt = rw / rh; if (cur > tgt) { sw = Math.round(sh * tgt); sx = Math.round((img.naturalWidth - sw) / 2); } else { sh = Math.round(sw / tgt); sy = Math.round((img.naturalHeight - sh) / 2); } }
-      else { const cx = Number(params.cropX ?? 0) / 100, cy = Number(params.cropY ?? 0) / 100, cw = Number(params.cropW ?? 100) / 100; sx = Math.round(img.naturalWidth * cx); sy = Math.round(img.naturalHeight * cy); sw = Math.round(img.naturalWidth * cw); sh = img.naturalHeight - sy; }
+      else { const cx = Number(params.cropX ?? 0) / 100, cy = Number(params.cropY ?? 0) / 100, cw = Number(params.cropW ?? 100) / 100, ch = Number(params.cropH ?? 100) / 100; sx = Math.round(img.naturalWidth * cx); sy = Math.round(img.naturalHeight * cy); sw = Math.min(Math.round(img.naturalWidth * cw), img.naturalWidth - sx); sh = Math.min(Math.round(img.naturalHeight * ch), img.naturalHeight - sy); }
       canvas = document.createElement("canvas"); canvas.width = sw; canvas.height = sh;
       canvas.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     } else if (toolId === "img-rotate") {
       const angle = Number(params.angle ?? 90), flip = String(params.flip ?? "none");
       const rad = (angle * Math.PI) / 180;
-      const swap = angle % 180 !== 0;
+      // L-1: 任意角度旋轉時畫布取旋轉後的外接矩形，避免邊角被裁切
+      const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+      const iw = img.naturalWidth, ih = img.naturalHeight;
       canvas = document.createElement("canvas");
-      canvas.width = swap ? img.naturalHeight : img.naturalWidth; canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+      canvas.width = Math.ceil(iw * cos + ih * sin); canvas.height = Math.ceil(iw * sin + ih * cos);
       const ctx = canvas.getContext("2d")!;
       ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate(rad);
       if (flip === "h") ctx.scale(-1, 1); if (flip === "v") ctx.scale(1, -1);

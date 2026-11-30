@@ -125,9 +125,18 @@ export async function spendCredits(userId: string, amount: number, jobId: string
 
 export async function refundCredits(userId: string, amount: number, jobId: string, note: string) {
   if (amount <= 0) return;
-  const wallet = await ensureWallet(userId);
-  const newBalance = wallet.balance + amount;
-  await db.update(creditWallets).set({ balance: newBalance, totalSpent: Math.max(0, wallet.totalSpent - amount), updatedAt: new Date() }).where(eq(creditWallets.userId, userId));
+  await ensureWallet(userId);
+  // H-5（次要）：原子性加回點數，避免兩個退款並行時讀到同一餘額而互相覆蓋。
+  const result = await db
+    .update(creditWallets)
+    .set({
+      balance: sql`${creditWallets.balance} + ${amount}`,
+      totalSpent: sql`GREATEST(${creditWallets.totalSpent} - ${amount}, 0)`,
+      updatedAt: new Date(),
+    })
+    .where(eq(creditWallets.userId, userId))
+    .returning({ balance: creditWallets.balance });
+  const newBalance = result[0]?.balance ?? 0;
   await db.insert(creditTransactions).values({ userId, type: "refund", amount, balanceAfter: newBalance, jobId, note });
 }
 

@@ -164,6 +164,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
 
   async function run() {
     if (!files.length) { setError("請先選擇檔案"); return; }
+    if (tool.comingSoon) { setError("此工具尚未開放，敬請期待"); return; }
     if (me && me.balance < cost) {
       setError(`點數不足：本工作需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
@@ -401,7 +402,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
         )}
 
         {/* PRO 旗艦功能提示 */}
-        {tool.requiresPro && !canPro && !campaign.isFreeTrial && (
+        {me && tool.requiresPro && !canPro && !campaign.isFreeTrial && (
           <div className="rounded-3xl border-2 border-purple-300 bg-purple-50 p-5 text-xs text-purple-950">
             <div className="flex items-center gap-2 font-black text-purple-900">
               <Sparkles className="h-4 w-4 text-purple-600" />
@@ -413,6 +414,12 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             <Link href="/pricing" className="mt-2.5 inline-flex items-center gap-1 font-black text-purple-700 underline">
               升級 PRO 會員享受特惠價 ➔
             </Link>
+          </div>
+        )}
+
+        {tool.comingSoon && (
+          <div className="rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 text-xs font-bold leading-relaxed text-amber-900">
+            此工具尚未開放，敬請期待。PDF 加密需要額外部署的 Stirling-PDF 服務，正在準備中。
           </div>
         )}
 
@@ -432,8 +439,8 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             )}
             <div className="flex justify-between font-semibold text-[#334155]">
               <span>預估消耗點數</span>
-              <span className={`font-black text-base ${cost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
-                {cost === 0 ? "免費 (0 點)" : `${cost} 點`}
+              <span className={`font-black text-base ${!me || cost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
+                {!me ? "免費體驗" : cost === 0 ? "免費 (0 點)" : `${cost} 點`}
               </span>
             </div>
             <div className="flex justify-between font-semibold text-[#334155] border-t border-[#F1F5F9] pt-2">
@@ -444,11 +451,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
 
           <button
             onClick={run}
-            disabled={running || !files.length}
+            disabled={running || !files.length || tool.comingSoon}
             className="btn-shine mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
             {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
-            開始處理（消耗 {cost} 點）
+            {tool.comingSoon ? "尚未開放，敬請期待" : !me ? "開始處理（免費體驗）" : cost === 0 ? "開始處理（免費）" : `開始處理（消耗 ${cost} 點）`}
           </button>
           {!me && (
             <p className="mt-2 text-center text-xs font-semibold text-[#475569]">
