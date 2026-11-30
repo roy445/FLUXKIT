@@ -5,6 +5,11 @@ import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw,
 import { inpaintImage } from "@/lib/engine/repair";
 import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
+import { getTool } from "@/lib/tools";
+import { calculateAiToolCost } from "@/lib/pricing";
+import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
+
+const REPAIR_TOOL = getTool("img-repair")!;
 
 interface Me { balance: number; canProMode: boolean; maxFileSizeMb: number; }
 
@@ -44,6 +49,11 @@ export function RepairWorkspace() {
   const isPro = me?.canProMode ?? false;
   const baseCost = 35;
   const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
+  // AI 模式（NVIDIA FLUX.1 Kontext 生成式修復）：本地模式永遠保留
+  const [aiMode, setAiMode] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const aiCost = isFreeTrial ? 0 : calculateAiToolCost(REPAIR_TOOL, REPAIR_TOOL.ai?.cost ?? 50, isPro, { isFreeTrial, discountPercent: 0 }).totalCost;
+  const displayCost = aiMode ? aiCost : cost;
 
   function loadFile(f: File) {
     // L-15: 訪客也受 25MB 上限（舊版只有登入使用者檢查，訪客可傳任意大小）
@@ -102,7 +112,41 @@ export function RepairWorkspace() {
     m.getContext("2d")!.clearRect(0, 0, m.width, m.height);
   }
 
+  async function runAi() {
+    if (!file) { setError("請先上傳圖片"); return; }
+    if (!me) { setError("AI 模式需登入：請先登入帳號（本地模式不需登入）"); return; }
+    if (me.balance < aiCost) {
+      setError(`點數不足：AI 模式需要 ${aiCost} 點，目前餘額 ${me.balance} 點`);
+      return;
+    }
+    setRunning(true); setError(""); setProgress(10);
+    setMsg("AI 雲端修復中（NVIDIA FLUX.1）…");
+    try {
+      // AI 修復：把遮罩以白色疊合到原圖上，連同提示詞送給生成式模型重繪遮罩區域
+      const src = canvasRef.current!;
+      const masked = document.createElement("canvas");
+      masked.width = src.width; masked.height = src.height;
+      const ctx = masked.getContext("2d")!;
+      ctx.drawImage(src, 0, 0);
+      ctx.drawImage(maskRef.current!, 0, 0);
+      const maskedBlob = await new Promise<Blob>((res, rej) => masked.toBlob((b) => (b ? res(b) : rej(new Error("遮罩合成失敗"))), "image/png"));
+      const { base64, mime } = await fileToBase64(maskedBlob);
+      setProgress(30);
+      const prompt = aiPrompt.trim() || "Fill the white masked area naturally with the surrounding content, photorealistic, seamless, keep the rest of the image unchanged.";
+      const data = await runAiTool({ toolId: "img-repair", imageBase64: base64, imageMime: mime, prompt });
+      if (!data.base64) throw new Error("AI 未回傳結果");
+      const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
+      setResult({ blob, url: URL.createObjectURL(blob) });
+      setMe((m) => (m ? { ...m, balance: m.balance - (data.creditsCharged ?? aiCost) } : m));
+      setProgress(100); setMsg("AI 修復完成");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "AI 修復失敗";
+      setError(message);
+    } finally { setRunning(false); }
+  }
+
   async function run() {
+    if (aiMode) { await runAi(); return; }
     if (!file) { setError("請先上傳圖片"); return; }
     if (me && me.balance < cost) {
       setError(`點數不足：需要 ${cost} 點，目前餘額 ${me.balance} 點`);
@@ -251,6 +295,50 @@ export function RepairWorkspace() {
       </div>
 
       <aside className="space-y-5">
+        <div className="rounded-3xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-5 shadow-sm">
+          <div className="mb-3 flex rounded-2xl bg-white p-1 border border-[#E2E8F0]">
+            <button
+              onClick={() => setAiMode(false)}
+              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${!aiMode ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+            >
+              本地模式（免費）
+            </button>
+            <button
+              onClick={() => setAiMode(true)}
+              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+            >
+              AI 模式（NVIDIA）
+            </button>
+          </div>
+          {aiMode ? (
+            <div className="space-y-2 text-xs font-semibold leading-relaxed text-[#0F172A]">
+              <p className="flex items-start gap-1.5">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#7C3AED]" />
+                <span>{REPAIR_TOOL.ai?.note}</span>
+              </p>
+              <p className="text-[#475569]">AI 模式需登入，圖片會傳送至 NVIDIA 雲端運算，僅用於本次處理；失敗會自動退回點數。</p>
+              {!me && (
+                <p className="rounded-xl bg-white p-2.5 text-[#0284C7] border border-[#E2E8F0]">
+                  請先 <Link href="/login" className="underline font-black">登入帳號</Link> 才能使用 AI 模式。
+                </p>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-black text-[#0F172A]">AI 提示詞（選填，留空用預設）</label>
+                <input
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="例如：fill with clean wall texture"
+                  className="w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none focus:border-[#7C3AED]"
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs font-semibold leading-relaxed text-[#475569]">
+              本地模式以鄰近像素擴散填補，在瀏覽器端免費運算，檔案不上傳。想用真正的 AI 生成式修復（NVIDIA FLUX.1），請切換到 AI 模式。
+            </p>
+          )}
+        </div>
+
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm space-y-4">
           <h3 className="flex items-center gap-2 text-base font-black text-[#0F172A]">
             <Brush className="h-4 w-4 text-[#0284C7]" />
@@ -336,7 +424,7 @@ export function RepairWorkspace() {
           <div className="border-t border-[#F1F5F9] pt-3 text-xs space-y-1.5">
             <div className="flex justify-between font-semibold text-[#475569]">
               <span>任務點數</span>
-              <span className="font-black text-[#0284C7]">{me ? `${cost} 點` : "免費體驗"}</span>
+              <span className="font-black text-[#0284C7]">{me ? `${displayCost} 點` : "免費體驗"}</span>
             </div>
             <div className="flex justify-between font-semibold text-[#475569]">
               <span>目前餘額</span>
@@ -349,7 +437,7 @@ export function RepairWorkspace() {
             disabled={running || !file}
             className="btn-shine w-full rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
-            {running ? "修復運算中…" : !me ? "開始修復（免費體驗）" : cost === 0 ? "開始修復（免費）" : `開始修復（消耗 ${cost} 點）`}
+            {running ? "修復運算中…" : !me ? (aiMode ? "AI 模式需先登入" : "開始修復（免費體驗）") : aiMode ? `開始 AI 修復（消耗 ${displayCost} 點）` : displayCost === 0 ? "開始修復（免費）" : `開始修復（消耗 ${displayCost} 點）`}
           </button>
         </div>
       </aside>

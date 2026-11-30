@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   ScrollText,
   Settings,
+  BrainCircuit,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ const NAV = [
   ["點數管理", "/admin/credits", <Coins key="d" className="h-4 w-4 text-[#0284C7]" />],
   ["任務管理", "/admin/jobs", <Briefcase key="e" className="h-4 w-4 text-[#0284C7]" />],
   ["工具管理", "/admin/tools", <Wrench key="f" className="h-4 w-4 text-[#0284C7]" />],
+  ["AI 使用情況", "/admin/ai-usage", <BrainCircuit key="ai" className="h-4 w-4 text-[#7C3AED]" />],
   ["儲存管理", "/admin/storage", <HardDrive key="g" className="h-4 w-4 text-[#0284C7]" />],
   ["回饋管理", "/admin/feedback", <MessageSquare key="h" className="h-4 w-4 text-[#0284C7]" />],
   ["公告管理", "/admin/announcements", <Megaphone key="i" className="h-4 w-4 text-[#0284C7]" />],

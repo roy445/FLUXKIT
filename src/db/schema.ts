@@ -88,6 +88,28 @@ export const processingJobs = pgTable("processing_jobs", {
   completedAt: timestamp("completed_at", { withTimezone: true }),
 }, (t) => [index("idx_jobs_user").on(t.userId), index("idx_jobs_status").on(t.status), index("idx_jobs_created").on(t.createdAt)]);
 
+export const aiUsage = pgTable("ai_usage", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  toolId: text("tool_id").notNull(),
+  model: text("model").notNull(),
+  status: text("status").notNull().default("success"), // success | failed | rate_limited | error
+  latencyMs: integer("latency_ms").notNull().default(0),
+  inputBytes: integer("input_bytes").notNull().default(0),
+  outputBytes: integer("output_bytes").notNull().default(0),
+  creditsCharged: integer("credits_charged").notNull().default(0),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("idx_ai_usage_tool").on(t.toolId), index("idx_ai_usage_model").on(t.model), index("idx_ai_usage_created").on(t.createdAt), index("idx_ai_usage_user").on(t.userId)]);
+
+export const aiModelConfig = pgTable("ai_model_config", {
+  toolId: text("tool_id").primaryKey(),
+  model: text("model").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  creditCost: integer("credit_cost").notNull().default(40),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const userPresets = pgTable("user_presets", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

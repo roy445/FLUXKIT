@@ -22,9 +22,31 @@ export interface ActiveCampaignState {
 }
 
 /**
- * 依據不同輸出規格 (如 2K / 4K / 幀率 / 超清倍率) 動態計算點數消耗
- * 並依照會員身份 (PRO 享原價，一般會員使用 PRO 旗艦功能享 5 倍體驗) 與全站活動結算
+ * AI 模式點數：以 ai_model_config 的 creditCost 為基準，沿用本地工具的計價規則——
+ * PRO 工具非 PRO 會員 5 倍、全站免費試用 0 點、限時折扣。伺服器端重新計算，
+ * 前端顯示的數字僅供參考，實際扣點以此為準。
  */
+export function calculateAiToolCost(
+  tool: ToolDef,
+  aiBaseCost: number,
+  isPro: boolean = false,
+  campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 }
+): { totalCost: number; unitCost: number; multiplier: number; notes: string[] } {
+  const notes: string[] = [`AI 模式（NVIDIA 雲端運算，${aiBaseCost} 點/次）`];
+  const multiplier = tool.requiresPro && !isPro ? 5 : 1;
+  const unitCost = aiBaseCost * multiplier;
+  if (tool.requiresPro && !isPro) notes.push(`PRO 旗艦體驗：${unitCost} 點（升級 PRO 會員僅需 ${aiBaseCost} 點）`);
+  let totalCost = unitCost;
+  if (campaignState.isFreeTrial) {
+    totalCost = 0;
+    notes.push("全站功能免費試用活動進行中（0 點優惠）");
+  } else if (campaignState.discountPercent > 0 && campaignState.discountPercent < 100) {
+    totalCost = Math.max(1, Math.round(totalCost * (1 - campaignState.discountPercent / 100)));
+    notes.push(`限時全站 ${100 - campaignState.discountPercent} 折活動`);
+  }
+  return { totalCost, unitCost, multiplier, notes };
+}
+
 export function calculateDynamicToolCost(
   tool: ToolDef,
   params: Record<string, unknown> = {},

@@ -1,0 +1,116 @@
+// AI 工具設定：哪些工具可用哪個 NVIDIA 模型、是否啟用、收多少點。
+// 預設值寫在程式碼（新安裝直接可用）；管理員可在 /admin/ai-usage 覆寫，
+// 覆寫值存於 ai_model_config 資料表，db:push 同步後由 seed.ts 寫入預設。
+
+import { db } from "@/db";
+import { aiModelConfig } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import type { NvidiaModelId } from "./nvidia";
+
+export type AiToolId = "img-upscale" | "img-repair" | "img-bgremove" | "img-ocr" | "img-generate";
+
+export interface AiToolConfig {
+  toolId: AiToolId;
+  /** 預設模型（管理員可於後台切換為 allowedModels 內的任一模型） */
+  defaultModel: NvidiaModelId;
+  allowedModels: NvidiaModelId[];
+  enabled: boolean;
+  creditCost: number;
+  /** 給使用者的誠實說明（顯示於工具頁） */
+  note: string;
+}
+
+export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
+  "img-upscale": {
+    toolId: "img-upscale",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 60,
+    note: "AI 增強：由 FLUX.1 Kontext 生成式模型重繪細節後再插值放大。細節是 AI 生成的估算，不是無損還原，也不是真正的超解析度（Real-ESRGAN）。",
+  },
+  "img-repair": {
+    toolId: "img-repair",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 50,
+    note: "AI 修復：由 FLUX.1 Kontext 生成式模型依提示重繪遮罩區域。適合小範圍修復；大範圍或複雜場景可能出現不自然的生成內容。",
+  },
+  "img-bgremove": {
+    toolId: "img-bgremove",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 40,
+    note: "AI 輔助去背：由 FLUX.1 Kontext 將主體重繪於純白背景，再以本地色度鍵轉為透明。不是 RMBG 神經網路去背；複雜背景或毛髮邊緣效果有限。",
+  },
+  "img-ocr": {
+    toolId: "img-ocr",
+    defaultModel: "nvidia/nemotron-ocr-v1",
+    allowedModels: ["nvidia/nemotron-ocr-v1"],
+    enabled: true,
+    creditCost: 30,
+    note: "AI OCR：由 NVIDIA Nemotron OCR 模型辨識圖片文字，繁中與英文皆可。手寫字或模糊圖片辨識率會下降。",
+  },
+  "img-generate": {
+    toolId: "img-generate",
+    defaultModel: "black-forest-labs/flux.1-schnell",
+    allowedModels: ["black-forest-labs/flux.1-schnell"],
+    enabled: true,
+    creditCost: 40,
+    note: "AI 文生圖：由 FLUX.1 Schnell 依文字描述生成圖片。生成內容由模型即時產生，請勿用於冒充真實照片或侵權用途。",
+  },
+};
+
+export const AI_TOOL_IDS = Object.keys(AI_TOOL_DEFAULTS) as AiToolId[];
+
+export function isAiToolId(id: string): id is AiToolId {
+  return (AI_TOOL_IDS as string[]).includes(id);
+}
+
+export interface ResolvedAiConfig {
+  toolId: AiToolId;
+  model: NvidiaModelId;
+  enabled: boolean;
+  creditCost: number;
+  note: string;
+  allowedModels: NvidiaModelId[];
+}
+
+/** 讀取工具的 AI 設定：資料表覆寫優先，否則用程式內預設。 */
+export async function getAiConfig(toolId: AiToolId): Promise<ResolvedAiConfig> {
+  const def = AI_TOOL_DEFAULTS[toolId];
+  try {
+    const rows = await db.select().from(aiModelConfig).where(eq(aiModelConfig.toolId, toolId)).limit(1);
+    const row = rows[0];
+    if (row) {
+      const model = (row.model as NvidiaModelId) || def.defaultModel;
+      return {
+        toolId,
+        model: def.allowedModels.includes(model) ? model : def.defaultModel,
+        enabled: row.enabled,
+        creditCost: row.creditCost,
+        note: def.note,
+        allowedModels: def.allowedModels,
+      };
+    }
+  } catch {
+    // 資料表尚未建立（db:push 前）時直接用預設，不讓工具頁面壞掉
+  }
+  return {
+    toolId,
+    model: def.defaultModel,
+    enabled: def.enabled,
+    creditCost: def.creditCost,
+    note: def.note,
+    allowedModels: def.allowedModels,
+  };
+}
+
+/** 全部 AI 工具的設定（供管理後台一次讀取）。 */
+export async function listAiConfigs(): Promise<ResolvedAiConfig[]> {
+  const out: ResolvedAiConfig[] = [];
+  for (const id of AI_TOOL_IDS) out.push(await getAiConfig(id));
+  return out;
+}

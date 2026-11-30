@@ -28,11 +28,35 @@ Everything You Need. One Powerful Workspace.
 - DOCX/PPTX 轉 PDF、Office 資訊
 - Stripe 金流架構：Checkout + Webhook 簽名驗證（需 STRIPE_* 環境變數，未設定時僅手動開通）
 - 安全：Rate Limit、維護模式、法律同意紀錄、稽核日誌
+- 真實 AI 運算（NVIDIA 託管 API，見下方「真實 AI 運算」一節）：AI 增強、AI 修復、AI 輔助去背、AI OCR、AI 文生圖，後台 /admin/ai-usage 可看用量與設定模型
+
+## 真實 AI 運算（NVIDIA 託管 API）
+
+本站的 AI 模式是**真正的雲端模型運算**（不是本地演算法假裝 AI）：
+
+| 工具 | 模型 | 用途 |
+|---|---|---|
+| AI 增強（img-upscale） | FLUX.1 Kontext-dev | 生成式重繪細節後再插值放大；細節為 AI 生成，非無損、非真正超解析度 |
+| AI 修復（img-repair） | FLUX.1 Kontext-dev | 依提示重繪遮罩區域 |
+| AI 輔助去背（img-bgremove） | FLUX.1 Kontext-dev | 主體重繪於純白背景，再以本地色度鍵轉透明；不是 RMBG |
+| AI OCR（img-ocr） | NVIDIA Nemotron OCR | 圖片文字辨識（繁中／英文） |
+| AI 文生圖（img-generate） | FLUX.1 Schnell | 文字描述生成圖片 |
+
+備用編輯模型：Qwen Image Edit（中文文字渲染較強），管理員可於後台切換。本地模式永遠保留為免費備援；AI 模式僅限登入使用者，失敗自動退回點數。
+
+**取得金鑰（免費，僅供原型驗證）：**
+1. 到 https://build.nvidia.com 註冊並點「Generate API Key」產生一組金鑰。
+2. 本機：寫入 `.env.local` 的 `NVIDIA_API_KEY`；Render：加入 Environment 變數 `NVIDIA_API_KEY`。
+3. 金鑰只能放環境變數，**絕對不要寫進程式碼、不要提交到 Git、不要貼進聊天室或 issue**。未設定時 AI 模式會明確提示停用，本地模式不受影響。
+
+**正式量產注意：**免費金鑰有速率限制（約 40 RPM）且不保證服務等級，僅供原型驗證。正式對外服務請改用 NVIDIA AI Enterprise 或合作夥伴端點——以 `NVIDIA_API_BASE_URL` / `NVIDIA_INTEGRATE_BASE_URL` 覆寫端點即可，不需改程式碼。
+
+**用量與設定：**管理後台「AI 使用情況」（/admin/ai-usage）可看總呼叫數、成功率、平均耗時、依模型／工具統計、近 14 日趨勢、最近 50 次呼叫，並可逐工具開關 AI 模式、切換模型、設定點數。每次呼叫都會寫入 `ai_usage` 資料表。
 
 ## 限制
 - DOCX/PPTX 轉 PDF 為文字版（不保留完整版式）；完整版式需 LibreOffice 伺服器端
 - PDF 加密需 Stirling-PDF 服務；瀏覽器端 pdf-lib 不支援加密
-- AI Inpainting 未整合（需授權模型）；目前為傳統擴散修復，不保證完美
+- AI Inpainting：已整合 NVIDIA FLUX.1 Kontext 生成式修復（AI 模式）；本地模式仍為傳統擴散修復，不保證完美
 - 影片合併需相同編碼參數（失敗時自動重編碼重試）；AVIF 編碼視瀏覽器支援
 
 ## Supabase + Render 部署

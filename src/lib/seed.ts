@@ -1,8 +1,9 @@
 import { db } from "@/db";
-import { plans, processingTools, systemSettings, announcements, campaigns, redeemCodes } from "@/db/schema";
+import { plans, processingTools, systemSettings, announcements, campaigns, redeemCodes, aiModelConfig } from "@/db/schema";
 import { FESTIVAL_THEMES, type FestivalThemeKey } from "./festival";
 import { eq } from "drizzle-orm";
 import { TOOLS } from "./tools";
+import { AI_TOOL_DEFAULTS, AI_TOOL_IDS } from "./ai/config";
 
 let seedPromise: Promise<void> | null = null;
 
@@ -36,8 +37,20 @@ async function syncTools() {
   }
 }
 
+async function syncAiModelConfig() {
+  // AI 模型設定預設值（管理員可在 /admin/ai-usage 覆寫；此處只補缺，不覆寫管理員改過的值）
+  for (const toolId of AI_TOOL_IDS) {
+    const def = AI_TOOL_DEFAULTS[toolId];
+    await db
+      .insert(aiModelConfig)
+      .values({ toolId, model: def.defaultModel, enabled: def.enabled, creditCost: def.creditCost })
+      .onConflictDoNothing();
+  }
+}
+
 async function seedDatabase() {
   await syncTools();
+  await syncAiModelConfig();
   const hadPlans = (await db.select({ id: plans.id }).from(plans).limit(1)).length > 0;
   await db.insert(plans).values([
     { slug: "free", name: "Free", price: 0, monthlyCredits: 50, dailyLimit: 20, maxFileSizeMb: 25, maxBatch: 3, canProMode: false, canAdvanced: false, priority: 0, historyDays: 7, isActive: true, sortOrder: 0 },

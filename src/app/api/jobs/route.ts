@@ -57,6 +57,7 @@ export async function POST(req: Request) {
   const { toolId, inputNames, inputSize, params } = await req.json();
   const tool = getTool(toolId);
   if (!tool) return NextResponse.json({ error: "未知工具" }, { status: 400 });
+  if (tool.noFileInput) return NextResponse.json({ error: "此工具請使用 AI 模式（不需上傳檔案）" }, { status: 400 });
   if (tool.comingSoon) return NextResponse.json({ error: "此工具尚未開放，敬請期待" }, { status: 503 });
   if (!Array.isArray(inputNames) || !inputNames.length) return NextResponse.json({ error: "請提供輸入檔案" }, { status: 400 });
 

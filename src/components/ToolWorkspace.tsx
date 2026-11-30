@@ -4,8 +4,11 @@ import Link from "next/link";
 import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, Save, Trash2, Crown, Sparkles } from "lucide-react";
 import { getTool, type ProParam } from "@/lib/tools";
 import { processTool, formatBytes, type OutFile } from "@/lib/engine";
+import { removeBackground } from "@/lib/engine/repair";
+import { processUpscaleImage } from "@/lib/engine/upscale";
+import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
 import { downloadBlob } from "@/lib/download";
-import { calculateDynamicToolCost, type ActiveCampaignState } from "@/lib/pricing";
+import { calculateDynamicToolCost, calculateAiToolCost, type ActiveCampaignState } from "@/lib/pricing";
 
 interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
 interface Preset { id: string; name: string; toolId: string; params: Record<string, unknown>; isDefault: boolean; }
@@ -110,6 +113,9 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const [dragOver, setDragOver] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<ActiveCampaignState>({ isFreeTrial: false, discountPercent: 0 });
+  // AI 模式（NVIDIA 雲端運算）：僅 tool.ai 存在的工具有；本地模式永遠保留
+  const [aiMode, setAiMode] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -147,6 +153,14 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const cost = pricing.totalCost;
   const baseCost = pricing.baseCost * Math.max(1, files.length);
 
+  // AI 模式點數（伺服器端會再以 ai_model_config 重新計算，此處僅為預估顯示）
+  const aiPricing = useMemo(() => {
+    if (!tool.ai) return null;
+    return calculateAiToolCost(tool, tool.ai.cost, canPro, campaign);
+  }, [tool, canPro, campaign]);
+  const aiCost = aiPricing?.totalCost ?? 0;
+  const displayCost = aiMode ? aiCost : cost;
+
   function addFiles(list: FileList | File[]) {
     const arr = Array.from(list);
     const valid: File[] = [];
@@ -162,7 +176,64 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     setError("");
   }
 
+  async function runAi() {
+    if (!me) { setError("AI 模式需登入：請先登入帳號（本地模式不需登入）"); return; }
+    if (toolId === "img-generate") {
+      const prompt = String(params.prompt ?? "").trim();
+      if (!prompt) { setError("請輸入圖片描述"); return; }
+    } else if (!files.length) {
+      setError("請先選擇檔案");
+      return;
+    }
+    if (me.balance < aiCost) {
+      setError(`點數不足：AI 模式需要 ${aiCost} 點，目前餘額 ${me.balance} 點`);
+      return;
+    }
+    setRunning(true); setError(""); setResults([]); setProgress(10);
+    setMsg("AI 雲端運算中（NVIDIA）…");
+    try {
+      const prompt = aiPrompt.trim() || String(params.prompt ?? "").trim() || undefined;
+      let data: Awaited<ReturnType<typeof runAiTool>>;
+      if (toolId === "img-generate") {
+        data = await runAiTool({ toolId, prompt, aspectRatio: String(params.aspectRatio ?? "1:1") });
+      } else {
+        const { base64, mime } = await fileToBase64(files[0]);
+        setProgress(30);
+        data = await runAiTool({ toolId, imageBase64: base64, imageMime: mime, prompt });
+      }
+      setProgress(80);
+      setMsg("AI 回傳處理中…");
+      const outs: OutFile[] = [];
+      if (data.kind === "text" && data.text !== undefined) {
+        outs.push({ name: "ai_ocr_result.txt", blob: new Blob([data.text], { type: "text/plain" }) });
+      } else if (data.base64) {
+        const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
+        const outName = data.name ?? "ai_result.png";
+        if (toolId === "img-bgremove") {
+          // AI 輔助去背：AI 先把主體重繪於純白背景，再以本地色度鍵轉為透明
+          const aiFile = new File([blob], outName, { type: blob.type });
+          outs.push(await removeBackground(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }));
+        } else if (toolId === "img-upscale") {
+          // AI 增強：AI 先重繪細節，再以本地插值放大到目標尺寸
+          const aiFile = new File([blob], outName, { type: blob.type });
+          outs.push(await processUpscaleImage(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }));
+        } else {
+          outs.push({ name: outName, blob });
+        }
+      } else {
+        throw new Error("AI 未回傳結果");
+      }
+      setResults(outs);
+      setMe((m) => (m ? { ...m, balance: m.balance - (data.creditsCharged ?? aiCost) } : m));
+      setProgress(100); setMsg("AI 處理完成");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "AI 處理失敗";
+      setError(message);
+    } finally { setRunning(false); }
+  }
+
   async function run() {
+    if (aiMode) { await runAi(); return; }
     if (!files.length) { setError("請先選擇檔案"); return; }
     if (tool.comingSoon) { setError("此工具尚未開放，敬請期待"); return; }
     if (me && me.balance < cost) {
@@ -225,6 +296,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-5">
+        {!tool.noFileInput ? (
         <div
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
@@ -245,8 +317,19 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             選擇檔案
           </button>
           <input ref={inputRef} type="file" multiple={tool.multiFile} accept={tool.accept} className="hidden" onChange={(e) => e.target.files && addFiles(e.target.files)} />
-          <p className="mt-3 text-xs font-medium text-[#64748B]">檔案在您的瀏覽器端安全運算，不上傳第三方伺服器。</p>
+          <p className="mt-3 text-xs font-medium text-[#64748B]">
+            {aiMode
+              ? "AI 模式：圖片會傳送至 NVIDIA 雲端 API 進行運算（僅用於本次處理），完成後即丟棄；本地模式則完全不上傳。"
+              : "檔案在您的瀏覽器端安全運算，不上傳第三方伺服器。"}
+          </p>
         </div>
+        ) : (
+        <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 text-center shadow-sm">
+          <Sparkles className="mx-auto h-10 w-10 text-[#0284C7]" />
+          <p className="mt-3 text-base font-black text-[#0F172A]">AI 文生圖不需上傳檔案</p>
+          <p className="mt-1 text-xs font-semibold text-[#475569]">在右側輸入圖片描述，AI 會依描述生成圖片（NVIDIA FLUX.1 Schnell）。</p>
+        </div>
+        )}
 
         {files.length > 0 && (
           <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
@@ -360,6 +443,54 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       </div>
 
       <aside className="space-y-5">
+        {tool.ai && (
+          <div className="rounded-3xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-5 shadow-sm">
+            <div className="mb-3 flex rounded-2xl bg-white p-1 border border-[#E2E8F0]">
+              <button
+                onClick={() => setAiMode(false)}
+                className={`flex-1 rounded-xl py-2 text-xs font-black transition ${!aiMode ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+              >
+                本地模式（免費）
+              </button>
+              <button
+                onClick={() => setAiMode(true)}
+                className={`flex-1 rounded-xl py-2 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+              >
+                AI 模式（NVIDIA）
+              </button>
+            </div>
+            {aiMode ? (
+              <div className="space-y-2 text-xs font-semibold leading-relaxed text-[#0F172A]">
+                <p className="flex items-start gap-1.5">
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#7C3AED]" />
+                  <span>{tool.ai.note}</span>
+                </p>
+                <p className="text-[#475569]">AI 模式需登入，圖片會傳送至 NVIDIA 雲端運算，僅用於本次處理；失敗會自動退回點數。</p>
+                {!me && (
+                  <p className="rounded-xl bg-white p-2.5 text-[#0284C7] border border-[#E2E8F0]">
+                    請先 <Link href="/login" className="underline font-black">登入帳號</Link> 才能使用 AI 模式。
+                  </p>
+                )}
+                {toolId !== "img-generate" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-black text-[#0F172A]">AI 提示詞（選填，留空用預設）</label>
+                    <input
+                      value={aiPrompt}
+                      onChange={(e) => setAiPrompt(e.target.value)}
+                      placeholder="例如：enhance details, keep colors natural"
+                      className="w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none focus:border-[#7C3AED]"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs font-semibold leading-relaxed text-[#475569]">
+                本地模式在瀏覽器端免費運算，檔案不上傳。想用真正的 AI 模型（NVIDIA FLUX.1 / Nemotron OCR），請切換到 AI 模式。
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
           <div className="mb-4 flex rounded-2xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
             <button
@@ -430,17 +561,24 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
               <span>工具項目</span>
               <span className="font-bold text-[#0F172A]">{tool.name}</span>
             </div>
-            {pricing.notes.length > 0 && (
+            {pricing.notes.length > 0 && !aiMode && (
               <div className="rounded-xl bg-[#F8FAFC] p-2.5 text-xs font-semibold text-[#0284C7] space-y-0.5 border border-[#E2E8F0]">
                 {pricing.notes.map((note, idx) => (
                   <p key={idx}>• {note}</p>
                 ))}
               </div>
             )}
+            {aiMode && aiPricing && (
+              <div className="rounded-xl bg-[#F5F3FF] p-2.5 text-xs font-semibold text-[#7C3AED] space-y-0.5 border border-[#EDE9FE]">
+                {aiPricing.notes.map((note, idx) => (
+                  <p key={idx}>• {note}</p>
+                ))}
+              </div>
+            )}
             <div className="flex justify-between font-semibold text-[#334155]">
               <span>預估消耗點數</span>
-              <span className={`font-black text-base ${!me || cost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
-                {!me ? "免費體驗" : cost === 0 ? "免費 (0 點)" : `${cost} 點`}
+              <span className={`font-black text-base ${!me || displayCost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
+                {!me ? "免費體驗" : displayCost === 0 ? "免費 (0 點)" : `${displayCost} 點`}
               </span>
             </div>
             <div className="flex justify-between font-semibold text-[#334155] border-t border-[#F1F5F9] pt-2">
@@ -451,11 +589,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
 
           <button
             onClick={run}
-            disabled={running || !files.length || tool.comingSoon}
+            disabled={running || (!tool.noFileInput && !files.length) || tool.comingSoon}
             className="btn-shine mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
             {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
-            {tool.comingSoon ? "尚未開放，敬請期待" : !me ? "開始處理（免費體驗）" : cost === 0 ? "開始處理（免費）" : `開始處理（消耗 ${cost} 點）`}
+            {tool.comingSoon ? "尚未開放，敬請期待" : !me ? (aiMode ? "AI 模式需先登入" : "開始處理（免費體驗）") : aiMode ? `開始 AI 處理（消耗 ${displayCost} 點）` : displayCost === 0 ? "開始處理（免費）" : `開始處理（消耗 ${displayCost} 點）`}
           </button>
           {!me && (
             <p className="mt-2 text-center text-xs font-semibold text-[#475569]">
