@@ -1,6 +1,7 @@
 import type { OutFile, ProgressFn } from "./image";
+import { cropFileToMask } from "./region";
 function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
-export async function processOcrTool(files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
+export async function processOcrTool(files: File[], params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile[]> {
   const lang = String(params.lang ?? "chi_tra+eng");
   onProgress(5, "載入 OCR 引擎…");
   // L-16: Tesseract 改由兩個 CDN 依序嘗試（unpkg 失敗時改用 jsDelivr）
@@ -22,10 +23,14 @@ export async function processOcrTool(files: File[], params: Record<string, unkno
   });
   const Tesseract = (window as unknown as { Tesseract: { createWorker: (lang: string) => Promise<{ recognize: (f: File) => Promise<{ data: { text: string; confidence: number } }>; terminate: () => Promise<void> }> } }).Tesseract;
   const worker = await Tesseract.createWorker(lang);
+  // 區域 OCR：先把每張圖裁到遮罩外接矩形再辨識（檔名仍用原檔名）。
+  const srcFiles = regionMask
+    ? await Promise.all(files.map((f) => cropFileToMask(f, regionMask)))
+    : files;
   const outs: OutFile[] = [];
-  for (let i = 0; i < files.length; i++) {
-    onProgress(Math.round((i / files.length) * 80), `OCR ${files[i].name}…`);
-    const { data } = await worker.recognize(files[i]);
+  for (let i = 0; i < srcFiles.length; i++) {
+    onProgress(Math.round((i / srcFiles.length) * 80), `OCR ${files[i].name}…`);
+    const { data } = await worker.recognize(srcFiles[i]);
     outs.push({ name: baseName(files[i].name) + "_ocr.txt", blob: new Blob([`檔案：${files[i].name}\n信心：${Math.round(data.confidence)}%\n\n${data.text}`], { type: "text/plain;charset=utf-8" }) });
   }
   await worker.terminate();

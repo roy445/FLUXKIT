@@ -8,17 +8,13 @@ export type FestivalThemeKey =
   | "double_11"
   | "new_year";
 
-// ---- Visitor-facing theme choice (header picker, localStorage) ----
-// The admin-set server theme (via /api/festival) drives the campaign
-// banner and promos; the visitor choice below drives only the
-// decorations, the timed code layer and the app-chrome palette.
-export type FestivalThemeChoice = "auto" | "christmas" | "halloween" | "default";
+// 主題由管理員決定（後台 → 活動管理 → /api/festival），訪客不能切換。
+// 2026-12-01 起移除訪客選擇器：舊版存在 localStorage 的選擇一律忽略，
+// 避免殘留選擇蓋過管理員設定。解析順序：管理員設定的伺服器主題 →
+// 日期自動排程（萬聖節 10/1–10/31、聖誕節 12/1–12/26）→ 預設主題。
+// 舊選擇的 localStorage 鍵（fluxkit-festival-choice）由 provider 在
+// 掛載時清除，見 FestivalThemeProvider。
 export const FESTIVAL_CHOICE_STORAGE_KEY = "fluxkit-festival-choice";
-export const FESTIVAL_CHOICES: FestivalThemeChoice[] = ["auto", "christmas", "halloween", "default"];
-
-export function parseFestivalChoice(raw: unknown): FestivalThemeChoice {
-  return raw === "christmas" || raw === "halloween" || raw === "default" || raw === "auto" ? raw : "auto";
-}
 
 // Date-based auto schedule, mirroring WEIYUEN.DEV: Halloween Oct 1–31,
 // Christmas Dec 1–26, otherwise the default theme.
@@ -30,17 +26,14 @@ export function autoFestivalTheme(d: Date): FestivalThemeKey {
   return "default";
 }
 
-// Resolve the effective theme: an explicit visitor choice wins; "auto"
-// follows the admin-set server theme when it is a festival, otherwise
-// the date-based schedule. `serverTheme` is null until /api/festival
-// answers (or when the request fails) — the date rule fills that gap so
-// decorations still render without a database.
+// Resolve the effective theme: the admin-set server theme wins when it
+// is a festival; otherwise the date-based schedule. `serverTheme` is
+// null until /api/festival answers (or when the request fails) — the
+// date rule fills that gap so decorations still render without a database.
 export function resolveFestivalTheme(
-  choice: FestivalThemeChoice,
   serverTheme: FestivalThemeKey | null,
   d: Date,
 ): FestivalThemeKey {
-  if (choice !== "auto") return choice;
   if (serverTheme && serverTheme !== "default") return serverTheme;
   return autoFestivalTheme(d);
 }

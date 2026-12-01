@@ -1,4 +1,5 @@
 import type { OutFile, ProgressFn } from "./image";
+import { compositeRegionCanvases, loadMaskCanvas } from "./region";
 
 // 授權素材修復：擴散式影像修復（Diffusion Inpainting）
 // 演算法：邊界 BFS 擴散填補 + 羽化遮罩，適用於使用者擁有處理權限之素材的小範圍瑕疵修復
@@ -83,7 +84,7 @@ export async function inpaintImage(imageFile: File, maskFile: File, params: Reco
   return { name: imageFile.name.replace(/\.[^.]+$/, "") + "_repaired.png", blob };
 }
 
-export async function removeBackground(imageFile: File, params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile> {
+export async function removeBackground(imageFile: File, params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile> {
   const url = URL.createObjectURL(imageFile);
   const img = new Image();
   await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = rej; img.src = url; });
@@ -111,6 +112,14 @@ export async function removeBackground(imageFile: File, params: Record<string, u
   }
   ctx.putImageData(imgData, 0, 0);
   onProgress(90, "去背完成");
-  const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("編碼失敗"))), "image/png"));
+  let finalCanvas = canvas;
+  if (regionMask) {
+    // 區域去背：以原圖為底，只在遮罩範圍內貼上透明結果。
+    const base = document.createElement("canvas");
+    base.width = W; base.height = H;
+    base.getContext("2d")!.drawImage(img, 0, 0);
+    finalCanvas = compositeRegionCanvases(base, canvas, await loadMaskCanvas(regionMask), 2);
+  }
+  const blob = await new Promise<Blob>((res, rej) => finalCanvas.toBlob((b) => (b ? res(b) : rej(new Error("編碼失敗"))), "image/png"));
   return { name: imageFile.name.replace(/\.[^.]+$/, "") + "_nobg.png", blob };
 }

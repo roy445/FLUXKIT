@@ -123,7 +123,9 @@ export default function HomePage() {
                 initial="hidden"
                 animate="show"
                 custom={4}
-                className="mt-8 flex flex-wrap gap-6 text-sm font-bold text-[#475569]"
+                // md:ml-40：節慶角落裝飾（聖誕樹/南瓜）固定在視窗左下角，
+                // 寬約 128–176px；此列與下方數據列向右縮排，免得第一項被遮住。
+                className="mt-8 flex flex-wrap gap-6 text-sm font-bold text-[#475569] md:ml-40"
               >
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-[#0284C7]" />
@@ -144,7 +146,8 @@ export default function HomePage() {
                 initial="hidden"
                 animate="show"
                 custom={5}
-                className="mt-9 grid max-w-md grid-cols-3 gap-4 border-t-2 border-[#F1F5F9] pt-6"
+                // md:ml-40：與上方信任列同理，避開左下角節慶裝飾遮住「52+」。
+                className="mt-9 grid max-w-md grid-cols-3 gap-4 border-t-2 border-[#F1F5F9] pt-6 md:ml-40"
               >
                 <div>
                   <p className="text-3xl font-black text-[#0284C7]">
@@ -211,7 +214,7 @@ export default function HomePage() {
                 <p className="text-[11px] font-bold text-[#64748B]">支援全主流格式</p>
               </div>
 
-              <div className="animate-float2 absolute -right-6 bottom-8 hidden rounded-2xl border-2 border-emerald-200 bg-white px-4 py-2.5 shadow-lg sm:block">
+              <div className="animate-float2 absolute -right-4 -top-5 hidden rounded-2xl border-2 border-emerald-200 bg-white px-4 py-2.5 shadow-lg sm:block">
                 <p className="flex items-center gap-1.5 text-xs font-black text-emerald-700">
                   <CheckCircle2 className="h-4 w-4 text-emerald-500" /> 4K 畫質已增強
                 </p>

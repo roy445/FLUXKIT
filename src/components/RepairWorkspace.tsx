@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Eye, Brush, Sparkles } from "lucide-react";
+import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Brush, Sparkles } from "lucide-react";
+import { BeforeAfter } from "./BeforeAfter";
 import { inpaintImage } from "@/lib/engine/repair";
 import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
@@ -23,7 +24,7 @@ export function RepairWorkspace() {
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
-  const [compare, setCompare] = useState(false);
+  const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const maskRef = useRef<HTMLCanvasElement>(null);
@@ -64,6 +65,7 @@ export function RepairWorkspace() {
     }
     setFile(f); setResult(null); setError("");
     const url = URL.createObjectURL(f);
+    setOriginalUrl(url);
     const img = new Image();
     img.onload = () => {
       const c = canvasRef.current!, m = maskRef.current!;
@@ -210,8 +212,7 @@ export function RepairWorkspace() {
             </label>
           ) : (
             <div className="relative mt-4 select-none overflow-hidden rounded-2xl bg-slate-900 border border-slate-700 shadow-inner">
-              <canvas ref={canvasRef} className="block w-full" style={{ display: compare ? "none" : "block" }} />
-              {result && compare && <img src={result.url} alt="修復結果" className="block w-full" />}
+              <canvas ref={canvasRef} className="block w-full" />
               <canvas
                 ref={maskRef}
                 className="absolute inset-0 h-full w-full cursor-crosshair opacity-70"
@@ -276,18 +277,17 @@ export function RepairWorkspace() {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               修復完成（{formatBytes(result.blob.size)}）
             </div>
+            {originalUrl && (
+              <div className="mt-3.5">
+                <BeforeAfter beforeUrl={originalUrl} afterUrl={result.url} beforeLabel="原圖" afterLabel="修復後" />
+              </div>
+            )}
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
                 onClick={() => downloadBlob(result.blob, file!.name.replace(/\.[^.]+$/, "") + "_repaired.png")}
                 className="flex items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載修復成果
-              </button>
-              <button
-                onClick={() => setCompare(!compare)}
-                className="flex items-center gap-1.5 rounded-xl border-2 border-[#CBD5E1] bg-white px-4 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <Eye className="h-4 w-4" /> {compare ? "查看原圖遮罩" : "預覽修復後成品"}
               </button>
             </div>
           </div>

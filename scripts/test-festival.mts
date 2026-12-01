@@ -5,7 +5,6 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import {
   autoFestivalTheme,
-  parseFestivalChoice,
   resolveFestivalTheme,
 } from "../src/lib/festival";
 import {
@@ -41,33 +40,19 @@ check("auto: 其他日期是預設主題", () => {
   assert.equal(autoFestivalTheme(new Date(2027, 0, 1)), "default");
 });
 
-// ---------- 主題解析 ----------
-check("resolve: 明確選擇優先於一切", () => {
-  assert.equal(resolveFestivalTheme("christmas", "halloween", new Date(2026, 9, 15)), "christmas");
-  assert.equal(resolveFestivalTheme("halloween", "christmas", new Date(2026, 11, 10)), "halloween");
-  assert.equal(resolveFestivalTheme("default", "christmas", new Date(2026, 11, 10)), "default");
+// ---------- 主題解析（管理員限定，無訪客選擇） ----------
+// 解析順序：管理員設定的伺服器主題 → 日期自動排程 → 預設主題。
+check("resolve: 管理員設定的伺服器主題優先", () => {
+  assert.equal(resolveFestivalTheme("lunar_new_year", new Date(2026, 5, 1)), "lunar_new_year");
+  assert.equal(resolveFestivalTheme("halloween", new Date(2026, 5, 1)), "halloween");
+  assert.equal(resolveFestivalTheme("black_friday", new Date(2026, 5, 1)), "black_friday");
+  assert.equal(resolveFestivalTheme("christmas", new Date(2026, 9, 15)), "christmas");
 });
-check("resolve: auto 跟隨管理員設定的伺服器主題", () => {
-  assert.equal(resolveFestivalTheme("auto", "lunar_new_year", new Date(2026, 5, 1)), "lunar_new_year");
-  assert.equal(resolveFestivalTheme("auto", "halloween", new Date(2026, 5, 1)), "halloween");
-  assert.equal(resolveFestivalTheme("auto", "black_friday", new Date(2026, 5, 1)), "black_friday");
-});
-check("resolve: auto 在伺服器是預設（或未回應）時退回日期排程", () => {
-  assert.equal(resolveFestivalTheme("auto", "default", new Date(2026, 11, 10)), "christmas");
-  assert.equal(resolveFestivalTheme("auto", null, new Date(2026, 11, 10)), "christmas");
-  assert.equal(resolveFestivalTheme("auto", "default", new Date(2026, 5, 1)), "default");
-  assert.equal(resolveFestivalTheme("auto", null, new Date(2026, 9, 20)), "halloween");
-});
-
-// ---------- 選擇解析 ----------
-check("parseFestivalChoice: 未知值退回 auto", () => {
-  assert.equal(parseFestivalChoice("bogus"), "auto");
-  assert.equal(parseFestivalChoice(null), "auto");
-  assert.equal(parseFestivalChoice(undefined), "auto");
-  assert.equal(parseFestivalChoice("christmas"), "christmas");
-  assert.equal(parseFestivalChoice("halloween"), "halloween");
-  assert.equal(parseFestivalChoice("default"), "default");
-  assert.equal(parseFestivalChoice("auto"), "auto");
+check("resolve: 伺服器是預設（或未回應）時退回日期排程", () => {
+  assert.equal(resolveFestivalTheme("default", new Date(2026, 11, 10)), "christmas");
+  assert.equal(resolveFestivalTheme(null, new Date(2026, 11, 10)), "christmas");
+  assert.equal(resolveFestivalTheme("default", new Date(2026, 5, 1)), "default");
+  assert.equal(resolveFestivalTheme(null, new Date(2026, 9, 20)), "halloween");
 });
 
 // ---------- 神秘代碼 ----------
@@ -140,10 +125,43 @@ check("layout 接上 provider、裝飾、代碼層", () => {
 });
 
 const header = readFileSync("src/components/Header.tsx", "utf-8");
-check("header 渲染節慶選擇器（桌面＋手機選單）", () => {
-  assert.ok(header.includes("FestivalPicker"));
-  assert.ok(header.includes("FESTIVAL_PICKER_OPTIONS"));
-  assert.ok(header.includes("節慶主題"));
+check("header 沒有任何節慶主題控制（管理員限定）", () => {
+  assert.ok(!header.includes("FestivalPicker"), "desktop picker must be gone");
+  assert.ok(!header.includes("FESTIVAL_PICKER_OPTIONS"), "mobile picker options must be gone");
+  assert.ok(!header.includes("節慶主題"), "mobile picker section must be gone");
+  assert.ok(!header.includes("useFestivalTheme"), "header must not read the theme context");
+});
+check("選擇器元件已刪除，provider 清除舊 localStorage 選擇", () => {
+  assert.throws(() => readFileSync("src/components/FestivalPicker.tsx", "utf-8"));
+  const provider = readFileSync("src/components/FestivalThemeProvider.tsx", "utf-8");
+  assert.ok(provider.includes("removeItem(FESTIVAL_CHOICE_STORAGE_KEY)"));
+  assert.ok(!provider.includes("setChoice"), "provider must not expose a choice setter");
+});
+
+// ---------- 主題 CSS 回歸（2026-12-01 實機驗出：background 簡寫會重置 background-clip: text） ----------
+check("CSS: text-shimmer 節慶覆寫必須用 background-image（不得用 background 簡寫）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('[data-festival="christmas"] .text-shimmer { background-image: linear-gradient('));
+  assert.ok(css.includes('[data-festival="halloween"] .text-shimmer { background-image: linear-gradient('));
+  assert.ok(!css.includes('[data-festival="christmas"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
+  assert.ok(!css.includes('[data-festival="halloween"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
+});
+check("CSS: 整頁背景跟隨主題（body + 白色區塊 + 點陣格 + 頁首）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('html[data-festival="christmas"] body { background-color: #E7F3EC; }'));
+  assert.ok(css.includes('html[data-festival="halloween"] body { background-color: #FBF0E4; }'));
+  assert.ok(css.includes('[data-festival="christmas"] [class~="bg-white"]:not([class*="rounded-"])'));
+  assert.ok(css.includes('[data-festival="christmas"] .bg-grid { background-image: radial-gradient(#B7D9C2'));
+  assert.ok(css.includes('[data-festival="halloween"] .bg-grid { background-image: radial-gradient(#F0C391'));
+  assert.ok(css.includes('[data-festival="christmas"] header[class~="bg-white/95"]'));
+});
+check("CSS: ULTIMATE 深藍/青色識別跟隨主題（聖誕常綠＋金、萬聖橘＋琥珀）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('[data-festival="christmas"] [class~="from-slate-900"] { --tw-gradient-from: #14532D; }'));
+  assert.ok(css.includes('[data-festival="christmas"] [class~="bg-cyan-400"] { background-color: #D4AF37; }'));
+  assert.ok(css.includes('[data-festival="halloween"] [class~="from-slate-900"] { --tw-gradient-from: #7C2D12; }'));
+  assert.ok(css.includes('[data-festival="halloween"] [class~="bg-cyan-400"] { background-color: #F59E0B; }'));
+  assert.ok(css.includes('[data-festival="christmas"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #D4AF37; }'), "活動橫幅浮動按鈕的紫色端點也要跟主題");
 });
 
 const decorations = readFileSync("src/components/FestivalDecorations.tsx", "utf-8");

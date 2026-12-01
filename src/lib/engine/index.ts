@@ -17,7 +17,7 @@ export { formatBytes } from "@/lib/format";
 const PDF2_TOOLS = new Set(["pdf-reorder", "pdf-compress", "pdf-to-image", "pdf-extract-images", "pdf-annotate", "pdf-sign", "pdf-ocr", "pdf-encrypt"]);
 const OFFICE_TOOLS = new Set(["doc-docx-pdf", "doc-pptx-pdf", "doc-office-info"]);
 
-export async function processTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
+export async function processTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile[]> {
   const tool = getTool(toolId);
   if (!tool) throw new Error("未知工具：" + toolId);
   if (toolId === "img-repair") {
@@ -27,14 +27,14 @@ export async function processTool(toolId: string, files: File[], params: Record<
   }
   if (toolId === "img-bgremove") {
     const outs: OutFile[] = [];
-    for (let i = 0; i < files.length; i++) { outs.push(await removeBackground(files[i], params, onProgress)); onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${files[i].name}`); }
+    for (let i = 0; i < files.length; i++) { outs.push(await removeBackground(files[i], params, onProgress, regionMask)); onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${files[i].name}`); }
     return outs;
   }
-  if (toolId === "img-ocr") return processOcrTool(files, params, onProgress);
+  if (toolId === "img-ocr") return processOcrTool(files, params, onProgress, regionMask);
   if (toolId === "img-upscale") {
     const outs: OutFile[] = [];
     for (let i = 0; i < files.length; i++) {
-      outs.push(await processUpscaleImage(files[i], params, onProgress));
+      outs.push(await processUpscaleImage(files[i], params, onProgress, regionMask));
     }
     return outs;
   }
@@ -48,7 +48,7 @@ export async function processTool(toolId: string, files: File[], params: Record<
   }
   if (OFFICE_TOOLS.has(toolId)) return processOfficeTool(toolId, files, params, onProgress);
   switch (tool.category) {
-    case "image": return processImageTool(toolId, files, params, onProgress);
+    case "image": return processImageTool(toolId, files, params, onProgress, regionMask);
     case "video": return processVideoTool(toolId, files, params, onProgress);
     case "pdf": return processPdfTool(toolId, files, params, onProgress);
     case "audio": return processAudioTool(toolId, files, params, onProgress);

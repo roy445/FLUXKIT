@@ -10,7 +10,8 @@
     "db:push": "drizzle-kit push",
     "test:ai": "node scripts/test-ai.mjs",
     "test:subtitles": "tsx scripts/test-subtitles.mts",
-    "test:festival": "tsx scripts/test-festival.mts"
+    "test:festival": "tsx scripts/test-festival.mts",
+    "test:region": "tsx scripts/test-region.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

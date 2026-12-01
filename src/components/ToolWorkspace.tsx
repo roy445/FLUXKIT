@@ -6,6 +6,9 @@ import { getTool, type ProParam } from "@/lib/tools";
 import { processTool, formatBytes, type OutFile } from "@/lib/engine";
 import { removeBackground } from "@/lib/engine/repair";
 import { processUpscaleImage } from "@/lib/engine/upscale";
+import { RegionSelector } from "./RegionSelector";
+import { BeforeAfter } from "./BeforeAfter";
+import { cropFileToMask, maskCanvasToFile } from "@/lib/engine/region";
 import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
 import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, calculateAiToolCost, type ActiveCampaignState } from "@/lib/pricing";
@@ -116,6 +119,17 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   // AI 模式（NVIDIA 雲端運算）：僅 tool.ai 存在的工具有；本地模式永遠保留
   const [aiMode, setAiMode] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
+  // 區域選取遮罩（僅支援區域的圖片工具、單張圖片時顯示；遮罩屬於目前那張圖，換檔即清除）
+  const [regionMask, setRegionMask] = useState<File | null>(null);
+  // RegionSelector 回傳遮罩畫布（放開時才 commit）：有選取才轉成 PNG File 供引擎使用
+  const handleRegionMask = useCallback(async (maskCanvas: HTMLCanvasElement | null, hasMask: boolean) => {
+    if (!maskCanvas || !hasMask) { setRegionMask(null); return; }
+    try {
+      setRegionMask(await maskCanvasToFile(maskCanvas));
+    } catch {
+      setRegionMask(null);
+    }
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -141,6 +155,15 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
 
   const activeParams = mode === "pro" ? tool.proParams : tool.basicParams;
   const totalSize = useMemo(() => files.reduce((a, f) => a + f.size, 0), [files]);
+  // 前後對照用的圖片網址（僅圖片類 1:1 工具：輸出數 = 輸入數且全為圖片）
+  const originalUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
+  const resultUrls = useMemo(() => results.map((r) => URL.createObjectURL(r.blob)), [results]);
+  const showCompare =
+    tool.category === "image" &&
+    files.length > 0 &&
+    results.length === files.length &&
+    files.every((f) => f.type.startsWith("image/")) &&
+    results.every((r) => r.blob.type.startsWith("image/"));
   const maxMb = me?.maxFileSizeMb ?? 25;
   const maxBatch = me?.maxBatch ?? 3;
   const canPro = me?.canProMode ?? false;
@@ -173,6 +196,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     }
     setFiles((prev) => [...prev, ...valid].slice(0, Math.max(maxBatch, tool.multiFile ? maxBatch : 1)));
     if (!tool.multiFile && valid.length) setFiles(valid.slice(0, 1));
+    setRegionMask(null);
     setError("");
   }
 
@@ -197,7 +221,9 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       if (toolId === "img-generate") {
         data = await runAiTool({ toolId, prompt, aspectRatio: String(params.aspectRatio ?? "1:1") });
       } else {
-        const { base64, mime } = await fileToBase64(files[0]);
+        // 區域 OCR：先裁到遮罩範圍再上傳辨識
+        const srcFile = regionMask && tool.supportsRegion ? await cropFileToMask(files[0], regionMask) : files[0];
+        const { base64, mime } = await fileToBase64(srcFile);
         setProgress(30);
         data = await runAiTool({ toolId, imageBase64: base64, imageMime: mime, prompt });
       }
@@ -210,13 +236,13 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
         const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
         const outName = data.name ?? "ai_result.png";
         if (toolId === "img-bgremove") {
-          // AI 輔助去背：AI 先把主體重繪於純白背景，再以本地色度鍵轉為透明
+          // AI 輔助去背：AI 先把主體重繪於純白背景，再以本地色度鍵轉為透明（有遮罩時只在遮罩範圍內去背）
           const aiFile = new File([blob], outName, { type: blob.type });
-          outs.push(await removeBackground(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }));
+          outs.push(await removeBackground(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }, regionMask));
         } else if (toolId === "img-upscale") {
-          // AI 增強：AI 先重繪細節，再以本地插值放大到目標尺寸
+          // AI 增強：AI 先重繪細節，再以本地插值放大到目標尺寸（有遮罩時只在遮罩範圍內增強）
           const aiFile = new File([blob], outName, { type: blob.type });
-          outs.push(await processUpscaleImage(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }));
+          outs.push(await processUpscaleImage(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }, regionMask));
         } else {
           outs.push({ name: outName, blob });
         }
@@ -253,7 +279,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
         if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
         jid = data.job.id; setJobId(jid);
       }
-      const outs = await processTool(toolId, files, params, (pct, m) => { setProgress(pct); setMsg(m); });
+      const outs = await processTool(toolId, files, params, (pct, m) => { setProgress(pct); setMsg(m); }, regionMask);
       setResults(outs);
       if (jid) {
         await fetch("/api/jobs", {
@@ -335,7 +361,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-black text-[#0F172A]">已選擇檔案（{files.length}）</h3>
-              <button onClick={() => setFiles([])} className="text-xs font-bold text-[#64748B] hover:text-red-500">
+              <button onClick={() => { setFiles([]); setRegionMask(null); }} className="text-xs font-bold text-[#64748B] hover:text-red-500">
                 全部清除
               </button>
             </div>
@@ -353,11 +379,23 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                     <p className="truncate text-sm font-bold text-[#0F172A]">{f.name}</p>
                     <p className="text-xs font-medium text-[#475569]">{formatBytes(f.size)}</p>
                   </div>
-                  <button onClick={() => setFiles(files.filter((_, x) => x !== i))} className="p-1.5 text-[#64748B] hover:text-red-500">
+                  <button onClick={() => { setFiles(files.filter((_, x) => x !== i)); setRegionMask(null); }} className="p-1.5 text-[#64748B] hover:text-red-500">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {tool.supportsRegion && files.length === 1 && files[0].type.startsWith("image/") && (
+          <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
+            <h3 className="font-black text-[#0F172A]">區域選取（可選）</h3>
+            <p className="mt-1 text-xs font-medium text-[#64748B]">
+              用畫筆塗抹或框選要處理的區域：效果只套用在選取範圍內，其餘部分保持原圖。不選取時處理整張圖片。
+            </p>
+            <div className="mt-3">
+              <RegionSelector file={files[0]} onMaskChange={handleRegionMask} />
             </div>
           </div>
         )}
@@ -412,6 +450,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               處理完成，共 {results.length} 個輸出檔案
             </div>
+            {showCompare && results.map((r, i) => (
+              <div key={`cmp-${i}`} className="mt-3.5">
+                <BeforeAfter beforeUrl={originalUrls[i]} afterUrl={resultUrls[i]} beforeLabel="原圖" afterLabel="處理後" checkerboard={toolId === "img-bgremove"} />
+              </div>
+            ))}
             <div className="mt-3.5 space-y-2">
               {results.map((r, i) => (
                 <div key={i} className="flex items-center justify-between rounded-2xl bg-white p-3.5 text-sm font-bold text-[#0F172A] border border-emerald-200 shadow-xs">

@@ -1,4 +1,5 @@
 import type { OutFile, ProgressFn } from "./image";
+import { compositeRegionCanvases, loadMaskCanvas } from "./region";
 
 function baseName(name: string) { return name.replace(/\.[^.]+$/, ""); }
 
@@ -10,7 +11,7 @@ function baseName(name: string) { return name.replace(/\.[^.]+$/, ""); }
  * 3. 模糊副本同時提供去噪平滑效果
  * 注意：細節由插值與銳化演算估算，無法還原原圖沒有的細節；「無損」不成立。
  */
-export async function processUpscaleImage(file: File, params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile> {
+export async function processUpscaleImage(file: File, params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile> {
   onProgress(10, "讀取原始影像…");
   const imgUrl = URL.createObjectURL(file);
   const img = new Image();
@@ -88,9 +89,22 @@ export async function processUpscaleImage(file: File, params: Record<string, unk
 
   ctx.putImageData(imgData, 0, 0);
 
+  let finalCanvas = stepCanvas;
+  if (regionMask) {
+    // 區域升頻：原圖先以一般插值放大到同一尺寸為底，只在遮罩範圍內
+    // 貼上升頻銳化結果，遮罩外保持原圖。
+    const base = document.createElement("canvas");
+    base.width = W; base.height = H;
+    const bctx = base.getContext("2d")!;
+    bctx.imageSmoothingEnabled = true;
+    bctx.imageSmoothingQuality = "high";
+    bctx.drawImage(img, 0, 0, W, H);
+    finalCanvas = compositeRegionCanvases(base, stepCanvas, await loadMaskCanvas(regionMask), 2);
+  }
+
   onProgress(90, "編碼輸出放大後的檔案…");
   const blob = await new Promise<Blob>((resolve, reject) => {
-    stepCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error("編碼失敗"))), "image/png", 0.95);
+    finalCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error("編碼失敗"))), "image/png", 0.95);
   });
 
   URL.revokeObjectURL(imgUrl);

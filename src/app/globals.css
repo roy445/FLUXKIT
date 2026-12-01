@@ -192,7 +192,7 @@ body {
 [data-festival="christmas"] [class~="to-[#00D2FF]"] { --tw-gradient-to: #D4AF37; }
 [data-festival="christmas"] ::selection { background: #1E7A4C; color: #FFFFFF; }
 [data-festival="christmas"] .card-hover:hover { border-color: #1E7A4C; box-shadow: 0 20px 40px -10px rgba(30, 122, 76, 0.25); }
-[data-festival="christmas"] .text-shimmer { background: linear-gradient(110deg, #1E7A4C 20%, #D4AF37 40%, #166534 60%, #1E7A4C 80%); }
+[data-festival="christmas"] .text-shimmer { background-image: linear-gradient(110deg, #1E7A4C 20%, #D4AF37 40%, #166534 60%, #1E7A4C 80%); }
 
 /* Halloween: warm orange replaces sky blue, amber replaces cyan. */
 [data-festival="halloween"] [class~="bg-[#0284C7]"] { background-color: #EA580C; }
@@ -222,7 +222,62 @@ body {
 [data-festival="halloween"] [class~="to-[#00D2FF]"] { --tw-gradient-to: #F59E0B; }
 [data-festival="halloween"] ::selection { background: #EA580C; color: #FFFFFF; }
 [data-festival="halloween"] .card-hover:hover { border-color: #EA580C; box-shadow: 0 20px 40px -10px rgba(234, 88, 12, 0.25); }
-[data-festival="halloween"] .text-shimmer { background: linear-gradient(110deg, #EA580C 20%, #F59E0B 40%, #7C3AED 60%, #EA580C 80%); }
+[data-festival="halloween"] .text-shimmer { background-image: linear-gradient(110deg, #EA580C 20%, #F59E0B 40%, #7C3AED 60%, #EA580C 80%); }
+
+/* Whole-page background follows the theme (2026-12-01): the page body
+   and full-width white section bands take a soft theme tint; rounded
+   cards/panels keep their white surface so text stays readable and
+   tool workspaces stay usable. The dotted grid and the sticky header
+   tint with it — no mismatched blue-grey grid on a green page.
+   NOTE: the body rules need the attribute on <html> (the provider sets
+   documentElement.dataset.festival after mount) because the wrapper
+   div's data-festival cannot select its ancestor <body>. */
+html[data-festival="christmas"] { background-color: #E7F3EC; }
+html[data-festival="christmas"] body { background-color: #E7F3EC; }
+html[data-festival="halloween"] { background-color: #FBF0E4; }
+html[data-festival="halloween"] body { background-color: #FBF0E4; }
+[data-festival="christmas"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #E7F3EC; }
+[data-festival="halloween"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #FBF0E4; }
+[data-festival="christmas"] header[class~="bg-white/95"] { background-color: rgb(231 243 236 / 0.95); }
+[data-festival="halloween"] header[class~="bg-white/95"] { background-color: rgb(251 240 228 / 0.95); }
+[data-festival="christmas"] .bg-grid { background-image: radial-gradient(#B7D9C2 1.8px, transparent 1.8px); }
+[data-festival="halloween"] .bg-grid { background-image: radial-gradient(#F0C391 1.8px, transparent 1.8px); }
+/* Hero glow blobs follow the theme too (blue → evergreen / orange). */
+[data-festival="christmas"] [class~="bg-[#2563EB]/10"] { background-color: rgb(30 122 76 / 0.1); }
+[data-festival="halloween"] [class~="bg-[#2563EB]/10"] { background-color: rgb(234 88 12 / 0.1); }
+
+/* Buttons: the ULTIMATE navy/cyan identity (header points pill, avatar
+   gradient, dashboard + pricing ULTIMATE accents, campaign floating
+   button) follows the theme. Christmas: deep evergreen gradient + gold
+   text/badges. Halloween: warm brown-orange gradient + amber
+   text/badges. Violet AI accents (badge-pro, AI mode buttons) are
+   semantic and stay violet. */
+[data-festival="christmas"] [class~="from-slate-900"] { --tw-gradient-from: #14532D; }
+[data-festival="christmas"] [class~="to-slate-800"] { --tw-gradient-to: #1E7A4C; }
+[data-festival="christmas"] [class~="bg-cyan-400"] { background-color: #D4AF37; }
+[data-festival="christmas"] [class~="text-cyan-300"] { color: #FDE68A; }
+[data-festival="christmas"] [class~="text-cyan-200"] { color: #FDE68A; }
+[data-festival="christmas"] [class~="border-cyan-300"] { border-color: #D4AF37; }
+[data-festival="christmas"] [class~="border-cyan-400"] { border-color: #D4AF37; }
+[data-festival="christmas"] [class~="ring-cyan-400/20"] { --tw-ring-color: rgb(212 175 55 / 0.2); }
+[data-festival="christmas"] [class~="from-cyan-400"] { --tw-gradient-from: #D4AF37; }
+[data-festival="christmas"] [class~="via-blue-500"] { --tw-gradient-via: #1E7A4C; }
+[data-festival="christmas"] [class~="to-blue-600"] { --tw-gradient-to: #166534; }
+[data-festival="christmas"] [class~="to-indigo-600"] { --tw-gradient-to: #166534; }
+[data-festival="christmas"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #D4AF37; }
+[data-festival="halloween"] [class~="from-slate-900"] { --tw-gradient-from: #7C2D12; }
+[data-festival="halloween"] [class~="to-slate-800"] { --tw-gradient-to: #EA580C; }
+[data-festival="halloween"] [class~="bg-cyan-400"] { background-color: #F59E0B; }
+[data-festival="halloween"] [class~="text-cyan-300"] { color: #FED7AA; }
+[data-festival="halloween"] [class~="text-cyan-200"] { color: #FED7AA; }
+[data-festival="halloween"] [class~="border-cyan-300"] { border-color: #F59E0B; }
+[data-festival="halloween"] [class~="border-cyan-400"] { border-color: #F59E0B; }
+[data-festival="halloween"] [class~="ring-cyan-400/20"] { --tw-ring-color: rgb(245 158 11 / 0.2); }
+[data-festival="halloween"] [class~="from-cyan-400"] { --tw-gradient-from: #F59E0B; }
+[data-festival="halloween"] [class~="via-blue-500"] { --tw-gradient-via: #EA580C; }
+[data-festival="halloween"] [class~="to-blue-600"] { --tw-gradient-to: #9A3412; }
+[data-festival="halloween"] [class~="to-indigo-600"] { --tw-gradient-to: #9A3412; }
+[data-festival="halloween"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #F59E0B; }
 
 .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }

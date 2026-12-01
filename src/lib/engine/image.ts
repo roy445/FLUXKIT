@@ -1,4 +1,5 @@
 import * as exifr from "exifr";
+import { compositeRegionCanvases, loadMaskCanvas } from "./region";
 
 export interface OutFile { name: string; blob: Blob; }
 export type ProgressFn = (pct: number, msg: string) => void;
@@ -48,7 +49,21 @@ async function encode(canvas: HTMLCanvasElement, file: File, params: Record<stri
   return { name, blob };
 }
 
-export async function processImageTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn): Promise<OutFile[]> {
+const REGION_EFFECT_TOOLS = new Set(["img-effects", "img-tint", "img-threshold"]);
+
+/** 區域合成：以原圖（同輸出尺寸）為底，只在遮罩範圍內貼上處理結果。 */
+async function applyRegionMask(
+  img: HTMLImageElement,
+  processed: HTMLCanvasElement,
+  maskFile: File,
+  params: Record<string, unknown>,
+): Promise<HTMLCanvasElement> {
+  const base = await drawImage(img, params);
+  const maskCanvas = await loadMaskCanvas(maskFile);
+  return compositeRegionCanvases(base, processed, maskCanvas, 2);
+}
+
+export async function processImageTool(toolId: string, files: File[], params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile[]> {
   const outs: OutFile[] = [];
   if (toolId === "img-info") {
     for (let i = 0; i < files.length; i++) {
@@ -172,6 +187,9 @@ export async function processImageTool(toolId: string, files: File[], params: Re
       ctx.putImageData(data, 0, 0);
     } else {
       canvas = await drawImage(img, params);
+    }
+    if (regionMask && REGION_EFFECT_TOOLS.has(toolId)) {
+      canvas = await applyRegionMask(img, canvas, regionMask, params);
     }
     outs.push(await encode(canvas, f, params));
     onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${f.name}`);
