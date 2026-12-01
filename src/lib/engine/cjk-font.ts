@@ -15,6 +15,12 @@ const FONT_URLS = [
 
 let fontBytesPromise: Promise<ArrayBuffer> | null = null;
 
+/** 供 FFmpeg 字幕燒錄使用：取得 Noto Sans TC 400 的原始位元組（會快取）。 */
+export async function fetchCjkFontBytes(): Promise<Uint8Array> {
+  const buf = await loadCjkFontBytes();
+  return new Uint8Array(buf);
+}
+
 export function hasCjk(text: string): boolean {
   return /[㐀-䶿一-鿿豈-﫿]/.test(text);
 }

@@ -8,7 +8,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push",
-    "test:ai": "node scripts/test-ai.mjs"
+    "test:ai": "node scripts/test-ai.mjs",
+    "test:subtitles": "tsx scripts/test-subtitles.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

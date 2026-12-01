@@ -3,6 +3,7 @@ import { useState } from "react";
 import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 import { ToolWorkspace } from "./ToolWorkspace";
 import { RepairWorkspace } from "./RepairWorkspace";
+import { SubtitleWorkspace } from "./SubtitleWorkspace";
 import { Sparkles } from "lucide-react";
 
 export function CategoryStudio({ category }: { category: ToolCategory }) {
@@ -64,6 +65,8 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
 
           {tool.id === "img-repair" ? (
             <RepairWorkspace key={tool.id} />
+          ) : tool.id === "vid-subtitles" ? (
+            <SubtitleWorkspace key={tool.id} />
           ) : (
             <ToolWorkspace key={tool.id} toolId={tool.id} />
           )}

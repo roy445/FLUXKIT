@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getTool, toolsByCategory, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 import { ToolWorkspace } from "@/components/ToolWorkspace";
 import { RepairWorkspace } from "@/components/RepairWorkspace";
+import { SubtitleWorkspace } from "@/components/SubtitleWorkspace";
 import { ChevronRight, Sparkles, ArrowLeft } from "lucide-react";
 
 const VALID_CATS = ["image", "video", "pdf", "audio", "document", "converter", "file"];
@@ -58,7 +59,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
         </div>
       </div>
 
-      {tool.id === "img-repair" ? <RepairWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+      {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : <ToolWorkspace toolId={tool.id} />}
 
       {related.length > 0 && (
         <div className="mt-14">

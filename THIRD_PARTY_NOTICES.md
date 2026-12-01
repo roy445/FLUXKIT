@@ -13,3 +13,5 @@
 - jsPDF: MIT License. https://github.com/parallax/jsPDF
 - Stirling-PDF（可選外部服務）: Open-Core，請依官方授權部署。https://github.com/Stirling-Tools/Stirling-PDF
 - Stripe API: 依 Stripe 服務條款使用（需自備商戶資格）。
+- OpenAI Whisper（語音辨識模型）: MIT License；經 Transformers.js（Apache-2.0，https://github.com/huggingface/transformers.js）在瀏覽器端執行，模型由 Hugging Face Hub 提供（onnx-community/whisper-tiny、whisper-base）。https://github.com/openai/whisper
+- Noto Sans TC（字幕燒錄字體）: SIL Open Font License 1.1。https://github.com/googlefonts/noto-cjk
