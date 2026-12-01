@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push",
     "test:ai": "node scripts/test-ai.mjs",
-    "test:subtitles": "tsx scripts/test-subtitles.mts"
+    "test:subtitles": "tsx scripts/test-subtitles.mts",
+    "test:festival": "tsx scripts/test-festival.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

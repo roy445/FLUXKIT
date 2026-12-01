@@ -8,6 +8,43 @@ export type FestivalThemeKey =
   | "double_11"
   | "new_year";
 
+// ---- Visitor-facing theme choice (header picker, localStorage) ----
+// The admin-set server theme (via /api/festival) drives the campaign
+// banner and promos; the visitor choice below drives only the
+// decorations, the timed code layer and the app-chrome palette.
+export type FestivalThemeChoice = "auto" | "christmas" | "halloween" | "default";
+export const FESTIVAL_CHOICE_STORAGE_KEY = "fluxkit-festival-choice";
+export const FESTIVAL_CHOICES: FestivalThemeChoice[] = ["auto", "christmas", "halloween", "default"];
+
+export function parseFestivalChoice(raw: unknown): FestivalThemeChoice {
+  return raw === "christmas" || raw === "halloween" || raw === "default" || raw === "auto" ? raw : "auto";
+}
+
+// Date-based auto schedule, mirroring WEIYUEN.DEV: Halloween Oct 1–31,
+// Christmas Dec 1–26, otherwise the default theme.
+export function autoFestivalTheme(d: Date): FestivalThemeKey {
+  const month = d.getMonth() + 1;
+  const day = d.getDate();
+  if (month === 10) return "halloween";
+  if (month === 12 && day <= 26) return "christmas";
+  return "default";
+}
+
+// Resolve the effective theme: an explicit visitor choice wins; "auto"
+// follows the admin-set server theme when it is a festival, otherwise
+// the date-based schedule. `serverTheme` is null until /api/festival
+// answers (or when the request fails) — the date rule fills that gap so
+// decorations still render without a database.
+export function resolveFestivalTheme(
+  choice: FestivalThemeChoice,
+  serverTheme: FestivalThemeKey | null,
+  d: Date,
+): FestivalThemeKey {
+  if (choice !== "auto") return choice;
+  if (serverTheme && serverTheme !== "default") return serverTheme;
+  return autoFestivalTheme(d);
+}
+
 export interface FestivalThemeConfig {
   key: FestivalThemeKey;
   name: string;

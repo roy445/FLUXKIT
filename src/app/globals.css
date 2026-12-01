@@ -116,12 +116,113 @@ body {
   box-shadow: 0 2px 8px -1px rgba(124, 58, 237, 0.45);
 }
 
+@keyframes wiggle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.animate-wiggle { animation: wiggle 2.4s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee, .animate-float, .animate-float2, .animate-spin-slow, .animate-glow, .animate-bounce-soft, .animate-twinkle, .text-shimmer {
+  .animate-marquee, .animate-float, .animate-float2, .animate-spin-slow, .animate-glow, .animate-bounce-soft, .animate-twinkle, .animate-wiggle, .text-shimmer {
     animation: none !important;
   }
   * { transition-duration: 0.01ms !important; }
 }
+
+/* ---------- Festival themes (Christmas / Halloween) ----------
+   Same treatment as WEIYUEN.DEV: inline-SVG trees, CSS snow, twinkling
+   string lights, moon/bats/pumpkins/cobwebs (FestivalDecorations.tsx)
+   plus the timed mystery-code chip (FestivalCodeLayer.tsx).
+   The active theme is set as a `data-festival` attribute by
+   FestivalThemeProvider (visitor picker / admin server theme / date).
+   The whole layer is hidden under prefers-reduced-motion, stronger than
+   the global rule above, which would otherwise leave snowflakes parked
+   mid-air. */
+@keyframes fest-snow-fall { from { transform: translate3d(0, -12vh, 0); } to { transform: translate3d(0, 112vh, 0); } }
+@keyframes fest-snow-sway { 0%, 100% { transform: translateX(-10px); } 50% { transform: translateX(10px); } }
+@keyframes fest-twinkle { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+@keyframes fest-bat-fly { 0% { transform: translate3d(0, 0, 0); } 25% { transform: translate3d(-28vw, -16px, 0); } 50% { transform: translate3d(-56vw, 10px, 0); } 75% { transform: translate3d(-84vw, -12px, 0); } 100% { transform: translate3d(-115vw, 0, 0); } }
+@keyframes fest-bat-flap { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.5); } }
+.fest-snow { position: absolute; top: -8vh; animation: fest-snow-fall linear infinite; will-change: transform; }
+/* White flakes with a soft slate shadow so they read on the light theme. */
+.fest-snow-sway { display: block; animation: fest-snow-sway ease-in-out infinite alternate; color: #FFFFFF; text-shadow: 0 1px 4px rgba(100, 116, 139, 0.45); }
+.fest-twinkle { animation: fest-twinkle 1.6s ease-in-out infinite; }
+.fest-bat { position: absolute; animation: fest-bat-fly linear infinite; will-change: transform; }
+.fest-bat-flap { display: block; transform-box: fill-box; transform-origin: center; animation: fest-bat-flap 0.55s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fest-decorations { display: none !important; }
+  .fest-code-layer { display: none !important; }
+}
+
+/* ---------- Festival palettes ----------
+   The app's sky-blue accent is hardcoded as hex classes in ~300 places,
+   so the festival palette remaps those exact class tokens under
+   [data-festival="..."]. This is one contained block: when the theme is
+   "default" no rule matches and nothing changes. Only the tokens that
+   actually occur in the codebase are remapped (see the token inventory
+   in the commit message); shadow/ring tints (10–25% opacity) are left
+   alone. Unlayered rules beat Tailwind's layered utilities, so no
+   !important is needed. */
+/* Theme tokens (the few places that use the @theme colour names). */
+[data-festival="christmas"] { --color-accent: #1E7A4C; --color-accent2: #D4AF37; }
+[data-festival="halloween"] { --color-accent: #EA580C; --color-accent2: #F59E0B; }
+
+/* Christmas: evergreen replaces sky blue, gold replaces cyan. */
+[data-festival="christmas"] [class~="bg-[#0284C7]"] { background-color: #1E7A4C; }
+[data-festival="christmas"] [class~="text-[#0284C7]"] { color: #1E7A4C; }
+[data-festival="christmas"] [class~="border-[#0284C7]"] { border-color: #1E7A4C; }
+[data-festival="christmas"] [class~="hover:border-[#0284C7]"]:hover { border-color: #1E7A4C; }
+[data-festival="christmas"] [class~="hover:text-[#0284C7]"]:hover { color: #1E7A4C; }
+[data-festival="christmas"] .group:hover [class~="group-hover:text-[#0284C7]"] { color: #1E7A4C; }
+[data-festival="christmas"] [class~="focus:border-[#0284C7]"]:focus { border-color: #1E7A4C; }
+[data-festival="christmas"] [class~="accent-[#0284C7]"] { accent-color: #1E7A4C; }
+[data-festival="christmas"] [class~="from-[#0284C7]"] { --tw-gradient-from: #1E7A4C; }
+[data-festival="christmas"] [class~="to-[#0284C7]"] { --tw-gradient-to: #1E7A4C; }
+[data-festival="christmas"] [class~="hover:bg-[#0369A1]"]:hover { background-color: #166534; }
+[data-festival="christmas"] [class~="text-[#0369A1]"] { color: #166534; }
+[data-festival="christmas"] [class~="via-[#0369A1]"] { --tw-gradient-via: #166534; }
+[data-festival="christmas"] [class~="bg-[#E0F2FE]"] { background-color: #DCFCE7; }
+[data-festival="christmas"] [class~="hover:bg-[#E0F2FE]"]:hover { background-color: #DCFCE7; }
+[data-festival="christmas"] [class~="bg-[#F0F9FF]"] { background-color: #F0FDF4; }
+[data-festival="christmas"] [class~="from-[#F0F9FF]"] { --tw-gradient-from: #F0FDF4; }
+[data-festival="christmas"] [class~="border-[#BAE6FD]"] { border-color: #BBF7D0; }
+[data-festival="christmas"] [class~="hover:bg-[#BAE6FD]"]:hover { background-color: #BBF7D0; }
+[data-festival="christmas"] [class~="bg-[#00D2FF]"] { background-color: #D4AF37; }
+[data-festival="christmas"] [class~="bg-[#00D2FF]/10"] { background-color: rgb(212 175 55 / 0.1); }
+[data-festival="christmas"] [class~="text-[#00D2FF]"] { color: #B45309; }
+[data-festival="christmas"] [class~="text-[#00F0FF]"] { color: #B45309; }
+[data-festival="christmas"] [class~="via-[#00D2FF]"] { --tw-gradient-via: #D4AF37; }
+[data-festival="christmas"] [class~="to-[#00D2FF]"] { --tw-gradient-to: #D4AF37; }
+[data-festival="christmas"] ::selection { background: #1E7A4C; color: #FFFFFF; }
+[data-festival="christmas"] .card-hover:hover { border-color: #1E7A4C; box-shadow: 0 20px 40px -10px rgba(30, 122, 76, 0.25); }
+[data-festival="christmas"] .text-shimmer { background: linear-gradient(110deg, #1E7A4C 20%, #D4AF37 40%, #166534 60%, #1E7A4C 80%); }
+
+/* Halloween: warm orange replaces sky blue, amber replaces cyan. */
+[data-festival="halloween"] [class~="bg-[#0284C7]"] { background-color: #EA580C; }
+[data-festival="halloween"] [class~="text-[#0284C7]"] { color: #EA580C; }
+[data-festival="halloween"] [class~="border-[#0284C7]"] { border-color: #EA580C; }
+[data-festival="halloween"] [class~="hover:border-[#0284C7]"]:hover { border-color: #EA580C; }
+[data-festival="halloween"] [class~="hover:text-[#0284C7]"]:hover { color: #EA580C; }
+[data-festival="halloween"] .group:hover [class~="group-hover:text-[#0284C7]"] { color: #EA580C; }
+[data-festival="halloween"] [class~="focus:border-[#0284C7]"]:focus { border-color: #EA580C; }
+[data-festival="halloween"] [class~="accent-[#0284C7]"] { accent-color: #EA580C; }
+[data-festival="halloween"] [class~="from-[#0284C7]"] { --tw-gradient-from: #EA580C; }
+[data-festival="halloween"] [class~="to-[#0284C7]"] { --tw-gradient-to: #EA580C; }
+[data-festival="halloween"] [class~="hover:bg-[#0369A1]"]:hover { background-color: #9A3412; }
+[data-festival="halloween"] [class~="text-[#0369A1]"] { color: #9A3412; }
+[data-festival="halloween"] [class~="via-[#0369A1]"] { --tw-gradient-via: #9A3412; }
+[data-festival="halloween"] [class~="bg-[#E0F2FE]"] { background-color: #FFEDD5; }
+[data-festival="halloween"] [class~="hover:bg-[#E0F2FE]"]:hover { background-color: #FFEDD5; }
+[data-festival="halloween"] [class~="bg-[#F0F9FF]"] { background-color: #FFF7ED; }
+[data-festival="halloween"] [class~="from-[#F0F9FF]"] { --tw-gradient-from: #FFF7ED; }
+[data-festival="halloween"] [class~="border-[#BAE6FD]"] { border-color: #FED7AA; }
+[data-festival="halloween"] [class~="hover:bg-[#BAE6FD]"]:hover { background-color: #FED7AA; }
+[data-festival="halloween"] [class~="bg-[#00D2FF]"] { background-color: #F59E0B; }
+[data-festival="halloween"] [class~="bg-[#00D2FF]/10"] { background-color: rgb(245 158 11 / 0.1); }
+[data-festival="halloween"] [class~="text-[#00D2FF]"] { color: #9A3412; }
+[data-festival="halloween"] [class~="text-[#00F0FF]"] { color: #9A3412; }
+[data-festival="halloween"] [class~="via-[#00D2FF]"] { --tw-gradient-via: #F59E0B; }
+[data-festival="halloween"] [class~="to-[#00D2FF]"] { --tw-gradient-to: #F59E0B; }
+[data-festival="halloween"] ::selection { background: #EA580C; color: #FFFFFF; }
+[data-festival="halloween"] .card-hover:hover { border-color: #EA580C; box-shadow: 0 20px 40px -10px rgba(234, 88, 12, 0.25); }
+[data-festival="halloween"] .text-shimmer { background: linear-gradient(110deg, #EA580C 20%, #F59E0B 40%, #7C3AED 60%, #EA580C 80%); }
 
 .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
