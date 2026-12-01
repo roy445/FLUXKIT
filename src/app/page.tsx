@@ -40,6 +40,7 @@ import { AnimatedCounter } from "@/components/AnimatedCounter";
 import { ToolTabs } from "@/components/ToolTabs";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { CuteMascot, WaveDivider } from "@/components/CuteMascot";
+import GiftHomeBanner from "@/components/GiftHomeBanner";
 import { TOOLS } from "@/lib/tools";
 
 const fadeUp = {
@@ -237,6 +238,8 @@ export default function HomePage() {
         </div>
       </section>
 
+      <GiftHomeBanner />
+
       {/* ===== REWARDS ===== */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-20">
         <Reveal className="text-center">
@@ -281,9 +284,9 @@ export default function HomePage() {
                 <motion.div whileHover={{ scale: 1.1 }} className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50">
                   <CalendarCheck className="h-7 w-7 text-amber-500" />
                 </motion.div>
-                <h3 className="mt-3.5 text-base font-black text-[#0F172A]">每日簽到送 10 點</h3>
+                <h3 className="mt-3.5 text-base font-black text-[#0F172A]">每日簽到領點數</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#475569] font-medium">
-                  每天回到會員總覽打卡一次，點數累積不歸零。
+                  每天回到會員總覽打卡一次：免費 10 點／PRO 20 點／ULTIMATE 50 點。
                 </p>
               </div>
               <Link href="/dashboard" className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">

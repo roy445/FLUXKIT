@@ -93,9 +93,9 @@ export function CampaignBanner() {
           id: "daily-checkin",
           badge: "天天打卡",
           badgeColor: "bg-emerald-400 text-emerald-950 font-black",
-          text: "每天回來會員總覽簽到打卡，即可獲贈 10 點！點數永久有效，天天累積創作資金",
+          text: "每天回來會員總覽簽到打卡，依方案領 10／20／50 點！點數永久有效，天天累積創作資金",
           actionType: "link",
-          actionText: "今日簽到領 10 點",
+          actionText: "今日簽到領點數",
           actionHref: "/dashboard",
         });
 

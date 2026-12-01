@@ -215,6 +215,33 @@ export const dailyCheckins = pgTable("daily_checkins", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [uniqueIndex("uq_daily_checkin").on(t.userId, t.checkinDate)]);
 
+/** 聖誕禮物領取紀錄：每帳號每活動只能領一次（uq_gift_claim 強制） */
+export const giftClaims = pgTable("gift_claims", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  eventKey: text("event_key").notNull().default("christmas-2026"),
+  choice: text("choice").notNull(), // fixed | chance
+  rewardLabel: text("reward_label").notNull(),
+  pointsAwarded: integer("points_awarded").notNull().default(0),
+  planSlug: text("plan_slug"), // professional | ultimate（null = 未送會員）
+  planDays: integer("plan_days"), // null = 永久
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_gift_claim").on(t.userId, t.eventKey), index("idx_gift_claims_created").on(t.createdAt)]);
+
+/**
+ * 限時會員授權：禮物贈送的 PRO / ULTIMATE 以此表疊加在 users.planId 之上，
+ * getCurrentUser 只採計未到期的授權（expiresAt 為 NULL = 永久），到期自動失效，
+ * 不影響使用者原本付費方案。優先順序以 plans.priority 取最高者。
+ */
+export const planGrants = pgTable("plan_grants", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => plans.id),
+  source: text("source").notNull().default("christmas_gift"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }), // NULL = 永久
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("idx_plan_grants_user").on(t.userId)]);
+
 export const referrals = pgTable("referrals", {
   id: uuid("id").defaultRandom().primaryKey(),
   inviterId: uuid("inviter_id").notNull().references(() => users.id, { onDelete: "cascade" }),

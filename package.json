@@ -11,7 +11,8 @@
     "test:ai": "node scripts/test-ai.mjs",
     "test:subtitles": "tsx scripts/test-subtitles.mts",
     "test:festival": "tsx scripts/test-festival.mts",
-    "test:region": "tsx scripts/test-region.mts"
+    "test:region": "tsx scripts/test-region.mts",
+    "test:gift": "tsx scripts/test-gift.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

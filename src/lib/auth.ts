@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { db } from "@/db";
-import { sessions, users, creditWallets, creditTransactions, plans, subscriptions, auditLogs } from "@/db/schema";
-import { eq, and, gt } from "drizzle-orm";
+import { sessions, users, creditWallets, creditTransactions, plans, subscriptions, planGrants, auditLogs } from "@/db/schema";
+import { eq, and, gt, or, isNull } from "drizzle-orm";
 
 export const SESSION_COOKIE = "fluxkit_session";
 
@@ -42,7 +42,7 @@ export async function destroySession() {
   jar.delete(SESSION_COOKIE);
 }
 
-export type CurrentUser = { id: string; email: string; name: string; role: string; status: string; planId: string | null; planSlug: string; planName: string; canProMode: boolean; canAdvanced: boolean; maxFileSizeMb: number; maxBatch: number; dailyLimit: number; balance: number };
+export type CurrentUser = { id: string; email: string; name: string; role: string; status: string; planId: string | null; planSlug: string; planName: string; canProMode: boolean; canAdvanced: boolean; maxFileSizeMb: number; maxBatch: number; dailyLimit: number; balance: number; /** 限時會員授權到期日（ISO 字串；null = 無授權或永久） */ planExpiresAt: string | null };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const jar = await cookies();
@@ -58,7 +58,25 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const planRows = u.planId
     ? await db.select().from(plans).where(eq(plans.id, u.planId)).limit(1)
     : await db.select().from(plans).where(eq(plans.slug, "free")).limit(1);
-  const plan = planRows[0];
+  let plan = planRows[0];
+  // 限時會員授權（例如聖誕禮物）：只採計未到期的授權，取優先順序最高者；
+  // 到期自動失效、回到原本方案，絕不覆蓋或降級使用者的付費方案。
+  let planExpiresAt: string | null = null;
+  try {
+    const grantRows = await db
+      .select({ plan: plans, expiresAt: planGrants.expiresAt })
+      .from(planGrants)
+      .innerJoin(plans, eq(planGrants.planId, plans.id))
+      .where(and(eq(planGrants.userId, u.id), or(isNull(planGrants.expiresAt), gt(planGrants.expiresAt, new Date()))));
+    for (const g of grantRows) {
+      if ((g.plan.priority ?? 0) > (plan?.priority ?? 0)) {
+        plan = g.plan;
+        planExpiresAt = g.expiresAt ? g.expiresAt.toISOString() : null;
+      }
+    }
+  } catch {
+    // plan_grants 表尚未建立（舊資料庫未跑 db:push）時，退回原本方案，不讓登入壞掉
+  }
   const walletRows = await db.select().from(creditWallets).where(eq(creditWallets.userId, u.id)).limit(1);
   return {
     id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, planId: u.planId,
@@ -66,6 +84,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     canProMode: plan?.canProMode ?? false, canAdvanced: plan?.canAdvanced ?? false,
     maxFileSizeMb: plan?.maxFileSizeMb ?? 25, maxBatch: plan?.maxBatch ?? 3, dailyLimit: plan?.dailyLimit ?? 20,
     balance: walletRows[0]?.balance ?? 0,
+    planExpiresAt,
   };
 }
 

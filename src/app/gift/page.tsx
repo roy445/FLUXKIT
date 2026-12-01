@@ -1,0 +1,96 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Gift, Lock } from "lucide-react";
+import GiftClaim from "@/components/GiftClaim";
+
+interface GiftStatus {
+  active: boolean;
+  message1: string;
+  message2: string;
+  loggedIn: boolean;
+  claimed: boolean;
+  claim: {
+    choice: string;
+    rewardLabel: string;
+    pointsAwarded: number;
+    planSlug: string | null;
+    planDays: number | null;
+    createdAt: string;
+  } | null;
+}
+
+export default function GiftPage() {
+  const [status, setStatus] = useState<GiftStatus | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/gift")
+      .then((r) => r.json())
+      .then(setStatus)
+      .catch(() => setError("載入失敗，請重新整理頁面再試"));
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+      <div className="text-center">
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3.5 py-1 text-xs font-black tracking-widest text-[#DC2626]">
+          <Gift className="h-4 w-4" /> CHRISTMAS GIFT
+        </p>
+        <h1 className="mt-3 text-3xl font-black text-[#0F172A]">聖誕禮物</h1>
+        <p className="mt-2 text-sm font-medium text-[#475569]">Wei 送給大家的聖誕禮物，登入帳號即可領取，每個帳號限領一次。</p>
+      </div>
+
+      <div className="mt-8">
+        {error && (
+          <p className="rounded-2xl bg-[#FEE2E2] px-4 py-3 text-center text-sm font-bold text-[#B91C1C]">{error}</p>
+        )}
+        {!status && !error && (
+          <p className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-10 text-center text-sm font-bold text-[#64748B]">
+            載入中…
+          </p>
+        )}
+        {status && !status.loggedIn && (
+          <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
+            <Lock className="mx-auto h-10 w-10 text-[#D97706]" />
+            <h2 className="mt-4 text-xl font-black text-[#0F172A]">請先登入才能領禮物</h2>
+            <p className="mt-2 text-sm font-medium text-[#64748B]">聖誕禮物只送給登入的會員，登入後回到這裡領取。</p>
+            <Link
+              href="/login"
+              className="mt-6 inline-block rounded-2xl bg-[#0284C7] px-8 py-3 text-sm font-black text-white transition hover:bg-[#0369A1]"
+            >
+              前往登入
+            </Link>
+          </div>
+        )}
+        {status && status.loggedIn && !status.active && (
+          <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
+            <p className="text-5xl" aria-hidden>🎄</p>
+            <h2 className="mt-4 text-xl font-black text-[#0F172A]">聖誕禮物還沒發送</h2>
+            <p className="mt-2 text-sm font-medium text-[#64748B]">Wei 還在準備禮物，發送後這裡就會出現領取動畫，敬請期待！</p>
+          </div>
+        )}
+        {status && status.loggedIn && status.active && status.claimed && status.claim && (
+          <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
+            <p className="text-5xl" aria-hidden>🎁</p>
+            <h2 className="mt-4 text-xl font-black text-[#0F172A]">你已經領過聖誕禮物了</h2>
+            <p className="mt-2 text-lg font-black text-[#B45309]">{status.claim.rewardLabel}</p>
+            <p className="mt-1 text-sm font-medium text-[#64748B]">
+              {status.claim.choice === "fixed" ? "固定禮物" : "拚機率"} ·{" "}
+              {new Date(status.claim.createdAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })} 領取
+            </p>
+            <Link
+              href="/dashboard"
+              className="mt-6 inline-block rounded-2xl bg-[#0284C7] px-8 py-3 text-sm font-black text-white transition hover:bg-[#0369A1]"
+            >
+              前往會員總覽查看
+            </Link>
+          </div>
+        )}
+        {status && status.loggedIn && status.active && !status.claimed && (
+          <GiftClaim message1={status.message1} message2={status.message2} />
+        )}
+      </div>
+    </div>
+  );
+}
