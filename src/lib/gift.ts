@@ -1,4 +1,4 @@
-// 聖誕禮物活動 + 每日簽到：純邏輯（無 DB、無 React），可單元測試。
+// 節慶禮物活動 + 每日簽到：純邏輯（無 DB、無 React），可單元測試。
 // 機率一律用「萬分比」整數（basis points）表示，避免浮點誤差：
 // 顯示的 % 與實際抽獎權重共用同一份數字，絕不分開寫兩份。
 
@@ -99,7 +99,7 @@ export interface GiftConfig {
 }
 
 export const DEFAULT_GIFT_CONFIG: GiftConfig = {
-  message1: "聖誕快樂！謝謝你一直陪著 FLUXKIT 走到今天 🎄",
-  message2: "今年的聖誕禮物，已經為你準備好了——選一個，把它帶回家吧！",
+  message1: "節慶快樂！謝謝你一直陪著 FLUXKIT 走到今天 🎉",
+  message2: "今年的節慶禮物，已經為你準備好了——選一個，把它帶回家吧！",
   isActive: false,
 };

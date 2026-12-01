@@ -10,7 +10,7 @@ import { GIFT_EVENT_KEY } from "@/lib/gift";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-/** 聖誕禮物活動狀態：是否開放、兩段話、使用者是否已領過 */
+/** 節慶禮物活動狀態：是否開放、兩段話、使用者是否已領過 */
 export async function GET() {
   await ensureSeed();
   const config = await getGiftConfig();

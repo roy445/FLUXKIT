@@ -10,15 +10,19 @@
 // here can widen the page). CSS/SVG only, no new images, no new
 // dependencies; animations use transform/opacity only. The whole layer
 // is hidden under prefers-reduced-motion (see globals.css).
-// The decorations sit at z-30, under the sticky header (z-50) — they
-// never cover tool workspaces, buttons, inputs or results. The string
-// lights are the one exception: they drape across the very top edge at
-// z-[60], above the header like a garland, exactly as on WEIYUEN.DEV.
+// The decorations sit at z-30, under the sticky header (z-50) and under
+// the announcement banner (relative z-40, opaque gradient) — they never
+// cover banner text, header text, tool workspaces, buttons, inputs or
+// results. The string lights are NOT fixed over the top of the viewport
+// any more (that draped them across the banner): they now hang below the
+// sticky header, rendered by FestivalBelowHeader in the root layout.
 // No text of any kind is rendered here.
 //
-// Timed mystery-code layer: lives next to the announcement
-// (CampaignBanner) in the root layout, NOT in this container — see
-// FestivalCodeLayer.tsx and src/lib/festival-code.ts.
+// NOTE: there used to be a timed "mystery code" chip (FestivalCodeLayer.tsx
+// + src/lib/festival-code.ts). Removed 2026-12-01: the mystery code was
+// never meant to be decorative fake lines — the real limited-time redeem
+// code now shows inside the campaign banner itself (CampaignBanner +
+// src/lib/redeem.ts). Do not re-add a decorative chip.
 "use client";
 import { useFestivalTheme } from "./FestivalThemeProvider";
 import type { FestivalThemeConfig } from "@/lib/festival";
@@ -144,7 +148,13 @@ function ChristmasDecor() {
   );
 }
 
-function ChristmasLights() {
+// String lights + garland swag. Rendered BELOW the sticky header by
+// FestivalBelowHeader (root layout), inside a zero-height relative
+// wrapper — the garland hangs over the top of the page content without
+// shifting layout, and never crosses the announcement banner or header.
+// Previously this was fixed top-0 z-[60], which draped it across the
+// banner text; that placement is gone.
+export function ChristmasLights() {
   const bulbs = [
     { x: 60, y: 26, c: "#C0392B" },
     { x: 180, y: 40, c: "#D4AF37" },
@@ -160,11 +170,10 @@ function ChristmasLights() {
     { x: 1380, y: 40, c: "#1E7A4C" },
   ];
   return (
-    // String lights + garland swag across the top edge. z-[60] sits above
-    // the sticky header (z-50) so the garland is visible over it, like a
-    // garland hung on the header; the shallow swag keeps bulbs mostly
-    // clear of the logo and nav links.
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] overflow-hidden" aria-hidden="true">
+    // Garland swag hanging from the header's bottom edge. In-flow
+    // (absolute inside FestivalBelowHeader's zero-height wrapper), so it
+    // scrolls away with the page instead of floating over the banner.
+    <div className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden" aria-hidden="true">
       <svg viewBox="0 0 1440 56" preserveAspectRatio="none" className="h-12 w-full sm:h-14">
         <path d="M0 2 Q 180 44 360 2 T 720 2 T 1080 2 T 1440 2" fill="none" stroke="#1E7A4C" strokeWidth="5" />
         {bulbs.map((b, i) => (
@@ -340,7 +349,10 @@ export function FestivalDecorations() {
   if (themeKey === "default") return null;
   return (
     <>
-      {/* Main layer: under the sticky header (z-50). */}
+      {/* Main layer: under the sticky header (z-50) and under the
+          announcement banner (relative z-40, opaque gradient). The
+          Christmas string lights live below the header instead — see
+          FestivalBelowHeader. */}
       <div className="fest-decorations pointer-events-none fixed inset-0 z-30 overflow-hidden" aria-hidden="true">
         {themeKey === "christmas" ? (
           <ChristmasDecor />
@@ -350,7 +362,6 @@ export function FestivalDecorations() {
           <LegacyFestivalDecor config={config} />
         )}
       </div>
-      {themeKey === "christmas" ? <ChristmasLights /> : null}
     </>
   );
 }

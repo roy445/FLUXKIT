@@ -4,6 +4,8 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles, Dices, ShieldCheck, PartyPopper, RotateCcw } from "lucide-react";
 import { FIXED_GIFT, GIFT_CHANCE_TIERS, formatOdds } from "@/lib/gift";
+import { giftVisualForTheme } from "@/lib/gift-variant";
+import { useFestivalTheme } from "./FestivalThemeProvider";
 import { playDing, playPop, playThud, playWhoosh } from "@/lib/gift-sound";
 
 type Stage = "start" | "msg1" | "msg2" | "falling" | "revealed" | "choose" | "claiming" | "result";
@@ -31,6 +33,10 @@ function planText(planSlug: string | null, planDays: number | null): string {
 
 export default function GiftClaim({ message1, message2, preview = false }: Props) {
   const reduceMotion = useReducedMotion();
+  // 掉落物品依已解析的節慶主題而定（聖誕禮物盒／萬聖南瓜／新春紅包），
+  // 獎勵表與兩段話不受節慶影響。
+  const { themeKey } = useFestivalTheme();
+  const v = giftVisualForTheme(themeKey);
   const [stage, setStage] = useState<Stage>("start");
   const [choice, setChoice] = useState<"fixed" | "chance" | null>(null);
   const [reward, setReward] = useState<GiftReward | null>(null);
@@ -88,16 +94,16 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
   return (
     <div className="mx-auto max-w-2xl">
       {stage === "start" && (
-        <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
+        <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-8 text-center shadow-sm`}>
           <motion.div
             animate={reduceMotion ? undefined : { y: [0, -10, 0], rotate: [0, -3, 3, 0] }}
             transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-            className="mx-auto flex h-24 w-24 items-center justify-center rounded-3xl bg-[#FEF3C7] text-6xl"
+            className={`mx-auto flex h-24 w-24 items-center justify-center rounded-3xl ${v.cardTint} text-6xl`}
             aria-hidden
           >
-            🎁
+            {v.itemEmoji}
           </motion.div>
-          <h2 className="mt-5 text-2xl font-black text-[#0F172A]">聖誕禮物來了！</h2>
+          <h2 className="mt-5 text-2xl font-black text-[#0F172A]">{v.title}來了！</h2>
           <p className="mt-2 text-sm font-medium text-[#64748B]">
             {preview ? "這是後台預覽：完整動畫，不會真的發放禮物。" : "登入帳號即可領取，每個帳號限領一次。"}
           </p>
@@ -106,7 +112,7 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
               playPop();
               setStage("msg1");
             }}
-            className="mt-6 w-full rounded-2xl bg-[#DC2626] py-3 text-base font-black text-white shadow-sm transition hover:bg-[#B91C1C]"
+            className={`mt-6 w-full rounded-2xl ${v.accentButton} py-3 text-base font-black text-white shadow-sm transition`}
           >
             開始領取
           </button>
@@ -114,14 +120,14 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
       )}
 
       {(stage === "msg1" || stage === "msg2") && (
-        <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
+        <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-8 text-center shadow-sm`}>
           <motion.div
             key={stage}
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            <span className="inline-block rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-black text-[#B45309]">
+            <span className={`inline-block rounded-full ${v.labelChip} px-3 py-1 text-xs font-black`}>
               {stage === "msg1" ? "第一段話" : "第二段話"}
             </span>
             <p className="mt-5 text-xl font-black leading-relaxed text-[#0F172A]">
@@ -133,21 +139,21 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
                 if (stage === "msg1") setStage("msg2");
                 else startFall();
               }}
-              className="mt-8 w-full rounded-2xl bg-[#DC2626] py-3 text-base font-black text-white shadow-sm transition hover:bg-[#B91C1C]"
+              className={`mt-8 w-full rounded-2xl ${v.accentButton} py-3 text-base font-black text-white shadow-sm transition`}
             >
-              {stage === "msg1" ? "繼續" : "看看我的禮物"}
+              {stage === "msg1" ? "繼續" : `看看我的${v.itemName}`}
             </button>
           </motion.div>
         </div>
       )}
 
       {(stage === "falling" || stage === "revealed") && (
-        <div className="relative overflow-hidden rounded-3xl border-2 border-[#FDE68A] bg-gradient-to-b from-[#0F172A] via-[#14532D] to-[#14532D] p-8 text-center shadow-sm">
+        <div className={`relative overflow-hidden rounded-3xl border-2 ${v.cardBorder} ${v.stageGradient} p-8 text-center shadow-sm`}>
           {/* 光：漸漸變大 */}
           <motion.div
             aria-hidden
             className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full"
-            style={{ background: "radial-gradient(circle, rgba(253,230,138,0.95) 0%, rgba(253,230,138,0.35) 45%, transparent 70%)" }}
+            style={{ background: v.glow }}
             initial={{ scale: 0.2, opacity: 0 }}
             animate={stage === "revealed" ? { scale: 1.8, opacity: 1 } : { scale: 0.4, opacity: 0.4 }}
             transition={{ duration: reduceMotion ? 0.2 : 1.8, ease: "easeOut" }}
@@ -160,10 +166,10 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
             animate={{ y: 0, rotate: 0 }}
             transition={reduceMotion ? { duration: 0.1 } : { type: "spring", stiffness: 120, damping: 11 }}
           >
-            🎁
+            {v.itemEmoji}
           </motion.div>
           <p className="relative mt-6 text-lg font-black text-white">
-            {stage === "falling" ? "禮物從天上掉下來了…" : "叮！禮物出現了 ✨"}
+            {stage === "falling" ? v.fallingText : v.revealedText}
           </p>
           <p className="relative mt-1 text-sm font-medium text-[#FDE68A]">
             {stage === "falling" ? "接好囉！" : "打開它，選一個帶回家"}
@@ -173,7 +179,7 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
 
       {stage === "choose" && (
         <div>
-          <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-6 shadow-sm sm:p-8">
+          <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-6 shadow-sm sm:p-8`}>
             <h2 className="text-center text-xl font-black text-[#0F172A]">二選一，你要哪一個？</h2>
             <p className="mt-1 text-center text-sm font-medium text-[#64748B]">選下去就不能改了，選好再按。</p>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -203,7 +209,7 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
               </button>
             </div>
             {preview && (
-              <p className="mt-4 rounded-xl bg-[#FEF3C7] px-4 py-2.5 text-center text-sm font-bold text-[#92400E]">
+              <p className={`mt-4 rounded-xl ${v.cardTint} px-4 py-2.5 text-center text-sm font-bold text-[#92400E]`}>
                 預覽模式：選擇按鈕僅供查看，不會真的發放。
               </p>
             )}
@@ -225,26 +231,26 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
       )}
 
       {stage === "claiming" && (
-        <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-10 text-center shadow-sm">
+        <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-10 text-center shadow-sm`}>
           <motion.div
             animate={reduceMotion ? undefined : { rotate: [0, 360] }}
             transition={{ duration: 1.2, repeat: Infinity, ease: "linear" }}
             className="mx-auto h-12 w-12 text-5xl"
             aria-hidden
           >
-            🎁
+            {v.itemEmoji}
           </motion.div>
           <p className="mt-4 text-lg font-black text-[#0F172A]">正在打開禮物…</p>
         </div>
       )}
 
       {stage === "result" && reward && (
-        <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
+        <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-8 text-center shadow-sm`}>
           <motion.div
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", stiffness: 200, damping: 14 }}
-            className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#FEF3C7]"
+            className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full ${v.cardTint}`}
             aria-hidden
           >
             <PartyPopper className="h-10 w-10 text-[#D97706]" />

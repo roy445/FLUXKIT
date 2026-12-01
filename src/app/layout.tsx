@@ -1,35 +1,51 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import Script from "next/script";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { PwaRegister } from "@/components/PwaRegister";
+import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
 import { CampaignBanner } from "@/components/CampaignBanner";
+import { FestivalBelowHeader } from "@/components/FestivalBelowHeader";
 import { FestivalDecorations } from "@/components/FestivalDecorations";
 import { FestivalThemeProvider } from "@/components/FestivalThemeProvider";
-import { FestivalCodeLayer } from "@/components/FestivalCodeLayer";
 
 export const metadata: Metadata = {
   title: "FLUXKIT — Everything You Need. One Powerful Workspace.",
   description: "圖片、影片、文件與音訊，一個平台完成所有處理。ALL-IN-ONE FILE & MEDIA STUDIO",
-  icons: { icon: "/favicon.svg" },
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/favicon.svg", apple: "/icons/icon-192.png" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0284C7",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-Hant">
       <body className="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased">
+        {/* Capture beforeinstallprompt before React hydrates — otherwise
+            the event can fire before InstallButton mounts its listener
+            and the install button would never appear on that visit. */}
+        <Script id="pwa-install-capture" strategy="beforeInteractive">
+          {INSTALL_PROMPT_CAPTURE_SCRIPT}
+        </Script>
+        <PwaRegister />
         <FestivalThemeProvider>
           <FestivalDecorations />
-          {/* Announcement strip + timed mystery code: the code layer is a
-              sibling of the banner (never inside it), positioned just
-              below the strip; when the banner is dismissed or
-              unconfigured the wrapper collapses and the chip pops out at
-              the same top strip on its own. */}
+          {/* Announcement strip (its own relative wrapper; the banner is
+              relative z-40 with an opaque gradient, so the z-30 decor
+              layer can never paint over its text). */}
           <div className="relative">
             <CampaignBanner />
-            <FestivalCodeLayer />
           </div>
           <Header />
+          {/* Festive extras that hang below the sticky header — garland +
+              timed mystery-code chip — in a zero-height wrapper that takes
+              no space and never touches the banner or header. */}
+          <FestivalBelowHeader />
           <main>{children}</main>
           <Footer />
         </FestivalThemeProvider>

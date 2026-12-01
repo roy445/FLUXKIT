@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Gift, Lock } from "lucide-react";
 import GiftClaim from "@/components/GiftClaim";
+import { giftVisualForTheme } from "@/lib/gift-variant";
+import { useFestivalTheme } from "@/components/FestivalThemeProvider";
 
 interface GiftStatus {
   active: boolean;
@@ -23,6 +25,9 @@ interface GiftStatus {
 export default function GiftPage() {
   const [status, setStatus] = useState<GiftStatus | null>(null);
   const [error, setError] = useState("");
+  // 標題與物品依已解析的節慶主題而定（聖誕禮物／萬聖節禮物／新春紅包）。
+  const { themeKey } = useFestivalTheme();
+  const v = giftVisualForTheme(themeKey);
 
   useEffect(() => {
     fetch("/api/gift")
@@ -34,11 +39,11 @@ export default function GiftPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="text-center">
-        <p className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE2E2] px-3.5 py-1 text-xs font-black tracking-widest text-[#DC2626]">
-          <Gift className="h-4 w-4" /> CHRISTMAS GIFT
+        <p className={`inline-flex items-center gap-1.5 rounded-full ${v.eyebrowClass} px-3.5 py-1 text-xs font-black tracking-widest`}>
+          <Gift className="h-4 w-4" /> {v.eyebrow}
         </p>
-        <h1 className="mt-3 text-3xl font-black text-[#0F172A]">聖誕禮物</h1>
-        <p className="mt-2 text-sm font-medium text-[#475569]">Wei 送給大家的聖誕禮物，登入帳號即可領取，每個帳號限領一次。</p>
+        <h1 className="mt-3 text-3xl font-black text-[#0F172A]">{v.title}</h1>
+        <p className="mt-2 text-sm font-medium text-[#475569]">Wei 送給大家的{v.title}，登入帳號即可領取，每個帳號限領一次。</p>
       </div>
 
       <div className="mt-8">
@@ -54,7 +59,7 @@ export default function GiftPage() {
           <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
             <Lock className="mx-auto h-10 w-10 text-[#D97706]" />
             <h2 className="mt-4 text-xl font-black text-[#0F172A]">請先登入才能領禮物</h2>
-            <p className="mt-2 text-sm font-medium text-[#64748B]">聖誕禮物只送給登入的會員，登入後回到這裡領取。</p>
+            <p className="mt-2 text-sm font-medium text-[#64748B]">{v.title}只送給登入的會員，登入後回到這裡領取。</p>
             <Link
               href="/login"
               className="mt-6 inline-block rounded-2xl bg-[#0284C7] px-8 py-3 text-sm font-black text-white transition hover:bg-[#0369A1]"
@@ -64,16 +69,16 @@ export default function GiftPage() {
           </div>
         )}
         {status && status.loggedIn && !status.active && (
-          <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
-            <p className="text-5xl" aria-hidden>🎄</p>
-            <h2 className="mt-4 text-xl font-black text-[#0F172A]">聖誕禮物還沒發送</h2>
-            <p className="mt-2 text-sm font-medium text-[#64748B]">Wei 還在準備禮物，發送後這裡就會出現領取動畫，敬請期待！</p>
+          <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-8 text-center shadow-sm`}>
+            <p className="text-5xl" aria-hidden>{v.itemEmoji}</p>
+            <h2 className="mt-4 text-xl font-black text-[#0F172A]">{v.title}還沒發送</h2>
+            <p className="mt-2 text-sm font-medium text-[#64748B]">Wei 還在準備{v.itemName}，發送後這裡就會出現領取動畫，敬請期待！</p>
           </div>
         )}
         {status && status.loggedIn && status.active && status.claimed && status.claim && (
-          <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-8 text-center shadow-sm">
-            <p className="text-5xl" aria-hidden>🎁</p>
-            <h2 className="mt-4 text-xl font-black text-[#0F172A]">你已經領過聖誕禮物了</h2>
+          <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-8 text-center shadow-sm`}>
+            <p className="text-5xl" aria-hidden>{v.itemEmoji}</p>
+            <h2 className="mt-4 text-xl font-black text-[#0F172A]">你已經領過{v.title}了</h2>
             <p className="mt-2 text-lg font-black text-[#B45309]">{status.claim.rewardLabel}</p>
             <p className="mt-1 text-sm font-medium text-[#64748B]">
               {status.claim.choice === "fixed" ? "固定禮物" : "拚機率"} ·{" "}

@@ -10,6 +10,10 @@ import {
   grantExpiry,
   taipeiDateString,
 } from "../src/lib/gift";
+import {
+  giftVariantForTheme,
+  giftVisualForTheme,
+} from "../src/lib/gift-variant";
 
 let passed = 0;
 let failed = 0;
@@ -93,6 +97,32 @@ check("2026-12-01T15:59:59Z → 12-01（台北 23:59）", taipeiDateString(new D
 check("2026-12-01T16:00:00Z → 12-02（台北 00:00）", taipeiDateString(new Date("2026-12-01T16:00:00Z")) === "2026-12-02");
 check("2026-06-01T00:00:00Z → 06-01（台北 08:00）", taipeiDateString(new Date("2026-06-01T00:00:00Z")) === "2026-06-01");
 check("2025-12-31T16:30:00Z → 2026-01-01（跨年）", taipeiDateString(new Date("2025-12-31T16:30:00Z")) === "2026-01-01");
+
+console.log("== 節慶禮物外觀（只換視覺，不換獎勵） ==");
+check("聖誕節 → 禮物盒 🎁", giftVariantForTheme("christmas") === "gift");
+check("萬聖節 → 南瓜 🎃", giftVariantForTheme("halloween") === "pumpkin");
+check("農曆新年 → 紅包 🧧", giftVariantForTheme("lunar_new_year") === "envelope");
+check("預設主題 → 禮物盒（fallback）", giftVariantForTheme("default") === "gift");
+check("其他節慶 → 禮物盒（fallback）", giftVariantForTheme("black_friday") === "gift" && giftVariantForTheme("double_11") === "gift" && giftVariantForTheme("new_year") === "gift");
+check("未知主題／null → 禮物盒（fallback）", giftVariantForTheme("unknown-theme") === "gift" && giftVariantForTheme(null) === "gift" && giftVariantForTheme(undefined) === "gift");
+check("南瓜版：標題＋物品＋掉落文案", (() => {
+  const v = giftVisualForTheme("halloween");
+  return v.title === "萬聖節禮物" && v.itemEmoji === "🎃" && v.itemName === "南瓜" && v.fallingText.includes("南瓜");
+})());
+check("紅包版：標題＋物品＋掉落文案", (() => {
+  const v = giftVisualForTheme("lunar_new_year");
+  return v.title === "新春紅包" && v.itemEmoji === "🧧" && v.itemName === "紅包" && v.fallingText.includes("紅包");
+})());
+check("聖誕版：標題＋物品不變（回歸）", (() => {
+  const v = giftVisualForTheme("christmas");
+  return v.title === "聖誕禮物" && v.itemEmoji === "🎁" && v.fallingText.includes("禮物");
+})());
+check("三種外觀的光暈與漸層各不相同", (() => {
+  const g = giftVisualForTheme("christmas");
+  const p = giftVisualForTheme("halloween");
+  const e = giftVisualForTheme("lunar_new_year");
+  return g.glow !== p.glow && p.glow !== e.glow && g.stageGradient !== p.stageGradient && p.stageGradient !== e.stageGradient;
+})());
 
 console.log(`\n${passed} 通過，${failed} 失敗`);
 if (failed > 0) process.exit(1);

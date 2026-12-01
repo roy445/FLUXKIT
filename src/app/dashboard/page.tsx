@@ -24,7 +24,7 @@ export default function OverviewPage() {
       {gift?.active && !gift.claimed && (
         <Link href="/gift" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border-2 border-[#FECACA] bg-gradient-to-r from-[#FEF2F2] to-[#FFFBEB] px-5 py-4 shadow-sm transition hover:shadow-md">
           <span>
-            <span className="text-lg font-black text-[#DC2626]">🎁 聖誕禮物來了！</span>
+            <span className="text-lg font-black text-[#DC2626]">🎁 節慶禮物來了！</span>
             <span className="mt-0.5 block text-sm font-medium text-[#64748B]">二選一：固定禮物 100 點＋PRO 3 天，或拚機率抽永久 ULTIMATE 會員。</span>
           </span>
           <span className="shrink-0 rounded-xl bg-[#DC2626] px-4 py-2 text-sm font-black text-white">去領取</span>
@@ -32,7 +32,7 @@ export default function OverviewPage() {
       )}
       {gift?.active && gift.claimed && gift.claim && (
         <p className="mt-4 rounded-2xl border-2 border-[#FDE68A] bg-[#FFFBEB] px-5 py-3 text-sm font-bold text-[#92400E]">
-          🎁 聖誕禮物已領取：{gift.claim.rewardLabel}
+          🎁 節慶禮物已領取：{gift.claim.rewardLabel}
         </p>
       )}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

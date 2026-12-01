@@ -2,20 +2,15 @@
 // 執行：npm run test:festival
 // 純函式測試不需要瀏覽器；CSS/接線檢查讀原始檔確認關鍵規則與元件存在。
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   autoFestivalTheme,
   resolveFestivalTheme,
 } from "../src/lib/festival";
 import {
-  CODE_SNIPPETS,
-  FIRST_DELAY_MS,
-  MAX_INTERVAL_MS,
-  MAX_VISIBLE_MS,
-  MIN_INTERVAL_MS,
-  MIN_VISIBLE_MS,
-  snippetsFor,
-} from "../src/lib/festival-code";
+  FEATURED_REDEEM_CODE_SETTING_KEY,
+  isRedeemCodeUsable,
+} from "../src/lib/redeem-rules";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -34,6 +29,18 @@ check("auto: 聖誕節 12/1–12/26", () => {
   assert.equal(autoFestivalTheme(new Date(2026, 11, 1)), "christmas");
   assert.equal(autoFestivalTheme(new Date(2026, 11, 26)), "christmas");
   assert.equal(autoFestivalTheme(new Date(2026, 11, 27)), "default");
+});
+check("auto: 2027 農曆新年 2/1–2/20（除夕 2/5、初一 2/6、元宵 2/20）", () => {
+  assert.equal(autoFestivalTheme(new Date(2027, 1, 1)), "lunar_new_year");
+  assert.equal(autoFestivalTheme(new Date(2027, 1, 5)), "lunar_new_year");
+  assert.equal(autoFestivalTheme(new Date(2027, 1, 6)), "lunar_new_year");
+  assert.equal(autoFestivalTheme(new Date(2027, 1, 20)), "lunar_new_year");
+  assert.equal(autoFestivalTheme(new Date(2027, 1, 21)), "default");
+  assert.equal(autoFestivalTheme(new Date(2027, 0, 31)), "default");
+});
+check("auto: 農曆新年窗口只認 2027（2026 年 2 月不是自動春節）", () => {
+  assert.equal(autoFestivalTheme(new Date(2026, 1, 17)), "default");
+  assert.equal(autoFestivalTheme(new Date(2028, 1, 6)), "default");
 });
 check("auto: 其他日期是預設主題", () => {
   assert.equal(autoFestivalTheme(new Date(2026, 5, 15)), "default");
@@ -55,30 +62,37 @@ check("resolve: 伺服器是預設（或未回應）時退回日期排程", () =
   assert.equal(resolveFestivalTheme(null, new Date(2026, 9, 20)), "halloween");
 });
 
-// ---------- 神秘代碼 ----------
-check("code snippets 是全英文、非空、長度合理", () => {
-  for (const [theme, lines] of Object.entries(CODE_SNIPPETS)) {
-    assert.ok(lines.length >= 3, theme);
-    for (const line of lines) {
-      assert.ok(line.trim().length > 0, line);
-      assert.ok(line.length <= 60, line);
-      assert.ok(!/[^\x00-\x7F]/.test(line), `non-ASCII in: ${line}`);
-    }
+// ---------- 橫幅限時代碼（2026-12-01：裝飾用神秘代碼已移除，代碼只
+// 出現在公告橫幅，且必須是真的能兌換的代碼） ----------
+check("裝飾用神秘代碼已完全移除（不得再出現假代碼行）", () => {
+  assert.ok(!existsSync("src/components/FestivalCodeLayer.tsx"), "FestivalCodeLayer.tsx must be deleted");
+  assert.ok(!existsSync("src/lib/festival-code.ts"), "festival-code.ts must be deleted");
+  const below = readFileSync("src/components/FestivalBelowHeader.tsx", "utf-8");
+  assert.ok(!below.includes("FestivalCodeLayer"), "below-header wrapper must not render the chip");
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(!css.includes(".fest-code-layer"), "no .fest-code-layer CSS left");
+  for (const fake of ["npm run believe", "npm run trick-or-treat", "const gift = await wrap(idea);", "const boo = true;"]) {
+    assert.ok(!below.includes(fake) && !css.includes(fake), `fake code line must be gone: ${fake}`);
   }
 });
-check("snippetsFor 回傳對應主題的句子", () => {
-  assert.deepEqual(snippetsFor("halloween"), CODE_SNIPPETS.halloween);
-  assert.deepEqual(snippetsFor("christmas"), CODE_SNIPPETS.christmas);
-  assert.deepEqual(snippetsFor("default"), CODE_SNIPPETS.christmas);
+check("isRedeemCodeUsable 與 /api/redeem 相同的可用性規則", () => {
+  const base = { isActive: true, expiresAt: null, maxUses: 0, usedCount: 0 };
+  const now = new Date("2026-12-01T12:00:00Z");
+  assert.equal(isRedeemCodeUsable(base, now), true);
+  assert.equal(isRedeemCodeUsable({ ...base, isActive: false }, now), false, "停用不可兌換");
+  assert.equal(isRedeemCodeUsable({ ...base, expiresAt: new Date("2026-11-30T12:00:00Z") }, now), false, "過期不可兌換");
+  assert.equal(isRedeemCodeUsable({ ...base, expiresAt: new Date("2026-12-02T12:00:00Z") }, now), true, "未過期可兌換");
+  assert.equal(isRedeemCodeUsable({ ...base, maxUses: 10, usedCount: 10 }, now), false, "達上限不可兌換");
+  assert.equal(isRedeemCodeUsable({ ...base, maxUses: 10, usedCount: 9 }, now), true, "未達上限可兌換");
+  assert.equal(isRedeemCodeUsable({ ...base, maxUses: 0, usedCount: 999 }, now), true, "無上限不受 usedCount 影響");
 });
-check("code timing 常數合理", () => {
-  assert.equal(FIRST_DELAY_MS, 9000);
-  assert.equal(MIN_INTERVAL_MS, 25000);
-  assert.equal(MAX_INTERVAL_MS, 40000);
-  assert.equal(MIN_VISIBLE_MS, 4000);
-  assert.equal(MAX_VISIBLE_MS, 6000);
-  assert.ok(MIN_INTERVAL_MS < MAX_INTERVAL_MS);
-  assert.ok(MIN_VISIBLE_MS < MAX_VISIBLE_MS);
+check("限時代碼指定存在 systemSettings（不改 redeem_codes 表）", () => {
+  assert.equal(FEATURED_REDEEM_CODE_SETTING_KEY, "featured_redeem_code_id");
+  const api = readFileSync("src/app/api/campaigns/route.ts", "utf-8");
+  assert.ok(api.includes("getFeaturedRedeemCode"), "campaigns API must expose the featured code");
+  assert.ok(api.includes("featuredCode"), "campaigns API must return featuredCode");
+  const lib = readFileSync("src/lib/redeem.ts", "utf-8");
+  assert.ok(lib.includes("isRedeemCodeUsable"), "usability check shared with /api/redeem rules");
 });
 
 // ---------- CSS / 接線（原始檔檢查） ----------
@@ -92,36 +106,59 @@ check("globals.css 有節慶 keyframes 與 class", () => {
     "@keyframes fest-bat-flap",
     ".fest-snow",
     ".fest-bat",
-    ".fest-code-layer",
     "@keyframes wiggle",
     ".animate-wiggle",
   ]) {
     assert.ok(css.includes(token), token);
   }
 });
-check("globals.css 有聖誕與萬聖調色板覆寫", () => {
+check("globals.css 有聖誕、萬聖與新春調色板覆寫", () => {
   for (const token of [
     '[data-festival="christmas"]',
     '[data-festival="halloween"]',
+    '[data-festival="lunar_new_year"]',
     '[class~="bg-[#0284C7]"]',
     '[class~="text-[#0284C7]"]',
     "#1E7A4C",
     "#EA580C",
+    "#B91C1C",
     "#D4AF37",
+    "#D97706",
   ]) {
     assert.ok(css.includes(token), token);
   }
 });
 check("reduced-motion 隱藏節慶圖層", () => {
   assert.match(css, /prefers-reduced-motion[\s\S]*\.fest-decorations[\s\S]*display: none/);
-  assert.match(css, /prefers-reduced-motion[\s\S]*\.fest-code-layer[\s\S]*display: none/);
+  assert.ok(!css.includes(".fest-code-layer"), "decorative code chip is gone, no rule for it");
 });
 
 const layout = readFileSync("src/app/layout.tsx", "utf-8");
 check("layout 接上 provider、裝飾、代碼層", () => {
-  for (const token of ["FestivalThemeProvider", "FestivalDecorations", "FestivalCodeLayer", "CampaignBanner"]) {
+  for (const token of ["FestivalThemeProvider", "FestivalDecorations", "FestivalBelowHeader", "CampaignBanner"]) {
     assert.ok(layout.includes(token), token);
   }
+  // 裝飾用神秘代碼已移除：layout 裡沒有 FestivalCodeLayer。
+  assert.ok(!layout.includes("FestivalCodeLayer"), "decorative code chip is gone from the layout");
+});
+check("layout：橫幅上方沒有會蓋住橫幅文字的裝飾，代碼只在橫幅內", () => {
+  // 彩燈掛在 Header 下方（FestivalBelowHeader），橫幅本身是
+  // relative z-40 不透明漸層，z-30 裝飾層畫不到它上面。
+  const below = readFileSync("src/components/FestivalBelowHeader.tsx", "utf-8");
+  assert.ok(below.includes('className="relative z-40 h-0"'), "below-header wrapper must be zero-height, z-40");
+  assert.ok(below.includes("<ChristmasLights />"), "garland hangs below the header");
+  assert.ok(!below.includes("FestivalCodeLayer"), "no decorative code chip any more");
+  const lights = readFileSync("src/components/FestivalDecorations.tsx", "utf-8");
+  assert.ok(!lights.includes("fixed inset-x-0 top-0 z-[60]"), "garland must not be fixed over the viewport top (it draped across the banner)");
+  assert.ok(lights.includes("absolute inset-x-0 top-0"), "garland is in-flow below the header");
+  // 真的限時代碼只出現在公告橫幅內（CampaignBanner），格式固定。
+  const banner = readFileSync("src/components/CampaignBanner.tsx", "utf-8");
+  assert.ok(banner.includes("限時代碼：${featured.code}，趕緊把握機會輸入來領取禮物"), "banner shows the real featured code in the exact format");
+  assert.ok(banner.includes("featuredCode"), "banner reads the featured code from /api/campaigns");
+  assert.ok(banner.includes('initialCode={featuredCode?.code ?? ""}'), "redeem modal prefills the featured code");
+  assert.ok(banner.includes('key={featuredCode?.code ?? ""}'), "modal remounts when the featured code loads, so the prefill actually applies");
+  const modal = readFileSync("src/components/RedeemModal.tsx", "utf-8");
+  assert.ok(!modal.includes("setCode(initialCode)"), "modal must not sync initialCode in an effect (react-hooks/set-state-in-effect)");
 });
 
 const header = readFileSync("src/components/Header.tsx", "utf-8");
@@ -143,25 +180,35 @@ check("CSS: text-shimmer 節慶覆寫必須用 background-image（不得用 back
   const css = readFileSync("src/app/globals.css", "utf-8");
   assert.ok(css.includes('[data-festival="christmas"] .text-shimmer { background-image: linear-gradient('));
   assert.ok(css.includes('[data-festival="halloween"] .text-shimmer { background-image: linear-gradient('));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] .text-shimmer { background-image: linear-gradient('));
   assert.ok(!css.includes('[data-festival="christmas"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
   assert.ok(!css.includes('[data-festival="halloween"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
+  assert.ok(!css.includes('[data-festival="lunar_new_year"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
 });
 check("CSS: 整頁背景跟隨主題（body + 白色區塊 + 點陣格 + 頁首）", () => {
   const css = readFileSync("src/app/globals.css", "utf-8");
   assert.ok(css.includes('html[data-festival="christmas"] body { background-color: #E7F3EC; }'));
   assert.ok(css.includes('html[data-festival="halloween"] body { background-color: #FBF0E4; }'));
+  assert.ok(css.includes('html[data-festival="lunar_new_year"] body { background-color: #FCEEE4; }'));
   assert.ok(css.includes('[data-festival="christmas"] [class~="bg-white"]:not([class*="rounded-"])'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="bg-white"]:not([class*="rounded-"])'));
   assert.ok(css.includes('[data-festival="christmas"] .bg-grid { background-image: radial-gradient(#B7D9C2'));
   assert.ok(css.includes('[data-festival="halloween"] .bg-grid { background-image: radial-gradient(#F0C391'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] .bg-grid { background-image: radial-gradient(#EFC08F'));
   assert.ok(css.includes('[data-festival="christmas"] header[class~="bg-white/95"]'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] header[class~="bg-white/95"]'));
 });
-check("CSS: ULTIMATE 深藍/青色識別跟隨主題（聖誕常綠＋金、萬聖橘＋琥珀）", () => {
+check("CSS: ULTIMATE 深藍/青色識別跟隨主題（聖誕常綠＋金、萬聖橘＋琥珀、新春紅＋金）", () => {
   const css = readFileSync("src/app/globals.css", "utf-8");
   assert.ok(css.includes('[data-festival="christmas"] [class~="from-slate-900"] { --tw-gradient-from: #14532D; }'));
   assert.ok(css.includes('[data-festival="christmas"] [class~="bg-cyan-400"] { background-color: #D4AF37; }'));
   assert.ok(css.includes('[data-festival="halloween"] [class~="from-slate-900"] { --tw-gradient-from: #7C2D12; }'));
   assert.ok(css.includes('[data-festival="halloween"] [class~="bg-cyan-400"] { background-color: #F59E0B; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="from-slate-900"] { --tw-gradient-from: #7F1D1D; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="bg-cyan-400"] { background-color: #D97706; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="text-cyan-300"] { color: #FDE68A; }'));
   assert.ok(css.includes('[data-festival="christmas"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #D4AF37; }'), "活動橫幅浮動按鈕的紫色端點也要跟主題");
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #D97706; }'), "活動橫幅浮動按鈕的紫色端點也要跟主題");
 });
 
 const decorations = readFileSync("src/components/FestivalDecorations.tsx", "utf-8");

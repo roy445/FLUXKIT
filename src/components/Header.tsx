@@ -27,6 +27,7 @@ import {
   Bell,
 } from "lucide-react";
 import { FluxLogo } from "./Logo";
+import { InstallButton } from "./InstallButton";
 import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 
 interface Me {
@@ -249,6 +250,7 @@ export function Header() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2.5">
+          <InstallButton />
           <div className="relative hidden md:block">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
             <input

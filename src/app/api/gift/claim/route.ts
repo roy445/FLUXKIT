@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * 領取聖誕禮物（須登入，每帳號限領一次）。
+ * 領取節慶禮物（須登入，每帳號限領一次）。
  * 抽獎在伺服器端進行：crypto.randomInt 產生 [0, 10000)，權重與顯示的機率同一份。
  * 領取紀錄＋點數＋會員授權包在同一筆交易內，失敗則全部不寫入。
  */
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   try {
     user = await requireUser();
   } catch {
-    return NextResponse.json({ error: "請先登入才能領取聖誕禮物" }, { status: 401 });
+    return NextResponse.json({ error: "請先登入才能領取節慶禮物" }, { status: 401 });
   }
 
   let choice: string;
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
 
   const config = await getGiftConfig();
   if (!config.isActive) {
-    return NextResponse.json({ error: "聖誕禮物活動尚未開始" }, { status: 403 });
+    return NextResponse.json({ error: "節慶禮物活動尚未開始" }, { status: 403 });
   }
 
   // 伺服器端抽獎（固定禮物不需要抽）
@@ -50,13 +50,13 @@ export async function POST(req: Request) {
         tx,
         user.id,
         reward,
-        choice === "fixed" ? `聖誕禮物（固定）：${reward.label}` : `聖誕禮物（拚機率）：${reward.label}`,
+        choice === "fixed" ? `節慶禮物（固定）：${reward.label}` : `節慶禮物（拚機率）：${reward.label}`,
       );
       return { claim, balance: granted.balance, planExpiresAt: granted.planExpiresAt?.toISOString() ?? null };
     });
 
     if (!result) {
-      return NextResponse.json({ error: "你已經領過聖誕禮物了，每個帳號只能領一次" }, { status: 409 });
+      return NextResponse.json({ error: "你已經領過節慶禮物了，每個帳號只能領一次" }, { status: 409 });
     }
 
     return NextResponse.json({

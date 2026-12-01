@@ -215,7 +215,7 @@ export const dailyCheckins = pgTable("daily_checkins", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [uniqueIndex("uq_daily_checkin").on(t.userId, t.checkinDate)]);
 
-/** 聖誕禮物領取紀錄：每帳號每活動只能領一次（uq_gift_claim 強制） */
+/** 節慶禮物領取紀錄：每帳號每活動只能領一次（uq_gift_claim 強制） */
 export const giftClaims = pgTable("gift_claims", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

@@ -14,6 +14,10 @@ export function RedeemModal({
   initialCode?: string;
   onSuccess?: (newBalance: number) => void;
 }) {
+  // initialCode 只在掛載時吃一次（useState 初始化）。呼叫端（橫幅）在
+  // fetch 到限時代碼後才拿到 code，所以橫幅用 key={code} 讓 modal 在
+  // code 變化時重新掛載，輸入框才會正確預填 — 不要用 effect 同步，
+  // 那會踩 react-hooks/set-state-in-effect。
   const [code, setCode] = useState(initialCode);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ type: "success" | "error"; text: string } | null>(null);

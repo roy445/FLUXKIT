@@ -11,18 +11,24 @@ export type FestivalThemeKey =
 // 主題由管理員決定（後台 → 活動管理 → /api/festival），訪客不能切換。
 // 2026-12-01 起移除訪客選擇器：舊版存在 localStorage 的選擇一律忽略，
 // 避免殘留選擇蓋過管理員設定。解析順序：管理員設定的伺服器主題 →
-// 日期自動排程（萬聖節 10/1–10/31、聖誕節 12/1–12/26）→ 預設主題。
-// 舊選擇的 localStorage 鍵（fluxkit-festival-choice）由 provider 在
+// 日期自動排程（萬聖節 10/1–10/31、聖誕節 12/1–12/26、2027 農曆新年
+// 2/1–2/20）→ 預設主題。舊選擇的 localStorage 鍵（fluxkit-festival-choice）由 provider 在
 // 掛載時清除，見 FestivalThemeProvider。
 export const FESTIVAL_CHOICE_STORAGE_KEY = "fluxkit-festival-choice";
 
 // Date-based auto schedule, mirroring WEIYUEN.DEV: Halloween Oct 1–31,
-// Christmas Dec 1–26, otherwise the default theme.
+// Christmas Dec 1–26, Lunar New Year 2027 Feb 1–20 (New Year's Eve
+// 2027-02-05, New Year's Day 2027-02-06, Lantern Festival 2027-02-20 —
+// verified dates), otherwise the default theme. Lunar New Year moves
+// every year, so the 2028 window must be added separately when it comes;
+// the admin can always set any festival manually.
 export function autoFestivalTheme(d: Date): FestivalThemeKey {
+  const year = d.getFullYear();
   const month = d.getMonth() + 1;
   const day = d.getDate();
   if (month === 10) return "halloween";
   if (month === 12 && day <= 26) return "christmas";
+  if (year === 2027 && month === 2 && day >= 1 && day <= 20) return "lunar_new_year";
   return "default";
 }
 

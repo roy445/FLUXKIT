@@ -95,6 +95,12 @@ async function seedDatabase() {
   const initialCirculationCodes = [
     { code: "VIP888", credits: 100, description: "管理員官方流通 VIP 特惠碼" },
     { code: "FLUXKIT2026", credits: 50, description: "官方宣傳專屬兌換碼" },
+    // 節慶特惠代碼（點數與 src/lib/festival.ts 各節慶 promoCredits 一致）：
+    // 管理員在「活動管理 → 兌換代碼管理」把其中一個設為「橫幅限時代碼」
+    // 後，首頁公告橫幅會直接顯示該代碼供大家輸入兌換。
+    { code: "XMAS2026", credits: 150, description: "聖誕節慶特惠代碼" },
+    { code: "LNY888", credits: 168, description: "新春迎福特惠代碼" },
+    { code: "SPOOKY", credits: 120, description: "萬聖節慶特惠代碼" },
   ];
   for (const c of initialCirculationCodes) {
     await db

@@ -32,6 +32,8 @@ export function CampaignBanner() {
   const [isPaused, setIsPaused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);
+  // 管理員指定的橫幅限時代碼（真的能兌換的才有值，否則為 null）。
+  const [featuredCode, setFeaturedCode] = useState<{ code: string; credits: number } | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -41,6 +43,10 @@ export function CampaignBanner() {
       .then(([festData, campData]) => {
         const festConfig = festData?.config || FESTIVAL_THEMES.default;
         setFestival(festConfig);
+        // 橫幅限時代碼：只顯示管理員指定且目前真的能兌換的代碼；
+        // 沒有代碼時為 null，該行隱藏，橫幅顯示一般節慶文案。
+        const featured = campData?.featuredCode ?? null;
+        setFeaturedCode(featured);
 
         const list: BannerItem[] = [];
 
@@ -55,12 +61,16 @@ export function CampaignBanner() {
           actionHref: "/pricing",
         });
 
-        // 2. 當前節慶特惠廣宣（只宣傳節慶好康，不洩漏代碼字串）
+        // 2. 當前節慶特惠廣宣：有橫幅限時代碼時，直接顯示真的能兌換的
+        // 代碼「限時代碼：XXX，趕緊把握機會輸入來領取禮物」；沒有代碼
+        // 時顯示一般節慶文案，不顯示假代碼。
         list.push({
           id: "festival-promo",
-          badge: festConfig.tag || "節慶特惠",
+          badge: featured ? "限時代碼" : festConfig.tag || "節慶特惠",
           badgeColor: "bg-amber-300 text-amber-950 font-black",
-          text: `🎉【${festConfig.name}】大促狂歡進行中！持有專屬兌換代碼即可兌換活動贈點！`,
+          text: featured
+            ? `限時代碼：${featured.code}，趕緊把握機會輸入來領取禮物`
+            : `🎉【${festConfig.name}】大促狂歡進行中！持有專屬兌換代碼即可兌換活動贈點！`,
           actionType: "redeem",
           actionText: "輸入流通代碼兌換",
         });
@@ -153,8 +163,10 @@ export function CampaignBanner() {
         </button>
 
         <RedeemModal
+          key={featuredCode?.code ?? ""}
           isOpen={redeemOpen}
           onClose={() => setRedeemOpen(false)}
+          initialCode={featuredCode?.code ?? ""}
         />
       </>
     );
@@ -254,8 +266,10 @@ export function CampaignBanner() {
       </div>
 
       <RedeemModal
+        key={featuredCode?.code ?? ""}
         isOpen={redeemOpen}
         onClose={() => setRedeemOpen(false)}
+        initialCode={featuredCode?.code ?? ""}
       />
     </>
   );

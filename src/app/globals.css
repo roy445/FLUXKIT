@@ -126,10 +126,12 @@ body {
   * { transition-duration: 0.01ms !important; }
 }
 
-/* ---------- Festival themes (Christmas / Halloween) ----------
+/* ---------- Festival themes (Christmas / Halloween / Lunar New Year) ----------
    Same treatment as WEIYUEN.DEV: inline-SVG trees, CSS snow, twinkling
-   string lights, moon/bats/pumpkins/cobwebs (FestivalDecorations.tsx)
-   plus the timed mystery-code chip (FestivalCodeLayer.tsx).
+   string lights, moon/bats/pumpkins/cobwebs (FestivalDecorations.tsx).
+   The real limited-time redeem code shows inside the campaign banner
+   itself (CampaignBanner + src/lib/redeem.ts) — there is no decorative
+   code chip any more (removed 2026-12-01).
    The active theme is set as a `data-festival` attribute by
    FestivalThemeProvider (visitor picker / admin server theme / date).
    The whole layer is hidden under prefers-reduced-motion, stronger than
@@ -148,7 +150,6 @@ body {
 .fest-bat-flap { display: block; transform-box: fill-box; transform-origin: center; animation: fest-bat-flap 0.55s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .fest-decorations { display: none !important; }
-  .fest-code-layer { display: none !important; }
 }
 
 /* ---------- Festival palettes ----------
@@ -163,6 +164,7 @@ body {
 /* Theme tokens (the few places that use the @theme colour names). */
 [data-festival="christmas"] { --color-accent: #1E7A4C; --color-accent2: #D4AF37; }
 [data-festival="halloween"] { --color-accent: #EA580C; --color-accent2: #F59E0B; }
+[data-festival="lunar_new_year"] { --color-accent: #B91C1C; --color-accent2: #D97706; }
 
 /* Christmas: evergreen replaces sky blue, gold replaces cyan. */
 [data-festival="christmas"] [class~="bg-[#0284C7]"] { background-color: #1E7A4C; }
@@ -224,6 +226,38 @@ body {
 [data-festival="halloween"] .card-hover:hover { border-color: #EA580C; box-shadow: 0 20px 40px -10px rgba(234, 88, 12, 0.25); }
 [data-festival="halloween"] .text-shimmer { background-image: linear-gradient(110deg, #EA580C 20%, #F59E0B 40%, #7C3AED 60%, #EA580C 80%); }
 
+/* Lunar New Year: festive red replaces sky blue, gold replaces cyan.
+   Same token set as Christmas/Halloween so the whole page (background,
+   grid, buttons, accents) follows the red-gold banner. Light only. */
+[data-festival="lunar_new_year"] [class~="bg-[#0284C7]"] { background-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="text-[#0284C7]"] { color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="border-[#0284C7]"] { border-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="hover:border-[#0284C7]"]:hover { border-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="hover:text-[#0284C7]"]:hover { color: #B91C1C; }
+[data-festival="lunar_new_year"] .group:hover [class~="group-hover:text-[#0284C7]"] { color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="focus:border-[#0284C7]"]:focus { border-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="accent-[#0284C7]"] { accent-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="from-[#0284C7]"] { --tw-gradient-from: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="to-[#0284C7]"] { --tw-gradient-to: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="hover:bg-[#0369A1]"]:hover { background-color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="text-[#0369A1]"] { color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="via-[#0369A1]"] { --tw-gradient-via: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="bg-[#E0F2FE]"] { background-color: #FEF2F2; }
+[data-festival="lunar_new_year"] [class~="hover:bg-[#E0F2FE]"]:hover { background-color: #FEF2F2; }
+[data-festival="lunar_new_year"] [class~="bg-[#F0F9FF]"] { background-color: #FFFBEB; }
+[data-festival="lunar_new_year"] [class~="from-[#F0F9FF]"] { --tw-gradient-from: #FFFBEB; }
+[data-festival="lunar_new_year"] [class~="border-[#BAE6FD]"] { border-color: #FECACA; }
+[data-festival="lunar_new_year"] [class~="hover:bg-[#BAE6FD]"]:hover { background-color: #FECACA; }
+[data-festival="lunar_new_year"] [class~="bg-[#00D2FF]"] { background-color: #D97706; }
+[data-festival="lunar_new_year"] [class~="bg-[#00D2FF]/10"] { background-color: rgb(217 119 6 / 0.1); }
+[data-festival="lunar_new_year"] [class~="text-[#00D2FF]"] { color: #92400E; }
+[data-festival="lunar_new_year"] [class~="text-[#00F0FF]"] { color: #92400E; }
+[data-festival="lunar_new_year"] [class~="via-[#00D2FF]"] { --tw-gradient-via: #D97706; }
+[data-festival="lunar_new_year"] [class~="to-[#00D2FF]"] { --tw-gradient-to: #D97706; }
+[data-festival="lunar_new_year"] ::selection { background: #B91C1C; color: #FFFFFF; }
+[data-festival="lunar_new_year"] .card-hover:hover { border-color: #B91C1C; box-shadow: 0 20px 40px -10px rgba(185, 28, 28, 0.25); }
+[data-festival="lunar_new_year"] .text-shimmer { background-image: linear-gradient(110deg, #B91C1C 20%, #D97706 40%, #7F1D1D 60%, #B91C1C 80%); }
+
 /* Whole-page background follows the theme (2026-12-01): the page body
    and full-width white section bands take a soft theme tint; rounded
    cards/panels keep their white surface so text stays readable and
@@ -236,21 +270,28 @@ html[data-festival="christmas"] { background-color: #E7F3EC; }
 html[data-festival="christmas"] body { background-color: #E7F3EC; }
 html[data-festival="halloween"] { background-color: #FBF0E4; }
 html[data-festival="halloween"] body { background-color: #FBF0E4; }
+html[data-festival="lunar_new_year"] { background-color: #FCEEE4; }
+html[data-festival="lunar_new_year"] body { background-color: #FCEEE4; }
 [data-festival="christmas"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #E7F3EC; }
 [data-festival="halloween"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #FBF0E4; }
+[data-festival="lunar_new_year"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #FCEEE4; }
 [data-festival="christmas"] header[class~="bg-white/95"] { background-color: rgb(231 243 236 / 0.95); }
 [data-festival="halloween"] header[class~="bg-white/95"] { background-color: rgb(251 240 228 / 0.95); }
+[data-festival="lunar_new_year"] header[class~="bg-white/95"] { background-color: rgb(252 238 228 / 0.95); }
 [data-festival="christmas"] .bg-grid { background-image: radial-gradient(#B7D9C2 1.8px, transparent 1.8px); }
 [data-festival="halloween"] .bg-grid { background-image: radial-gradient(#F0C391 1.8px, transparent 1.8px); }
-/* Hero glow blobs follow the theme too (blue → evergreen / orange). */
+[data-festival="lunar_new_year"] .bg-grid { background-image: radial-gradient(#EFC08F 1.8px, transparent 1.8px); }
+/* Hero glow blobs follow the theme too (blue → evergreen / orange / red). */
 [data-festival="christmas"] [class~="bg-[#2563EB]/10"] { background-color: rgb(30 122 76 / 0.1); }
 [data-festival="halloween"] [class~="bg-[#2563EB]/10"] { background-color: rgb(234 88 12 / 0.1); }
+[data-festival="lunar_new_year"] [class~="bg-[#2563EB]/10"] { background-color: rgb(185 28 28 / 0.1); }
 
 /* Buttons: the ULTIMATE navy/cyan identity (header points pill, avatar
    gradient, dashboard + pricing ULTIMATE accents, campaign floating
    button) follows the theme. Christmas: deep evergreen gradient + gold
    text/badges. Halloween: warm brown-orange gradient + amber
-   text/badges. Violet AI accents (badge-pro, AI mode buttons) are
+   text/badges. Lunar New Year: deep red gradient + gold text/badges.
+   Violet AI accents (badge-pro, AI mode buttons) are
    semantic and stay violet. */
 [data-festival="christmas"] [class~="from-slate-900"] { --tw-gradient-from: #14532D; }
 [data-festival="christmas"] [class~="to-slate-800"] { --tw-gradient-to: #1E7A4C; }
@@ -278,6 +319,19 @@ html[data-festival="halloween"] body { background-color: #FBF0E4; }
 [data-festival="halloween"] [class~="to-blue-600"] { --tw-gradient-to: #9A3412; }
 [data-festival="halloween"] [class~="to-indigo-600"] { --tw-gradient-to: #9A3412; }
 [data-festival="halloween"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #F59E0B; }
+[data-festival="lunar_new_year"] [class~="from-slate-900"] { --tw-gradient-from: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="to-slate-800"] { --tw-gradient-to: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="bg-cyan-400"] { background-color: #D97706; }
+[data-festival="lunar_new_year"] [class~="text-cyan-300"] { color: #FDE68A; }
+[data-festival="lunar_new_year"] [class~="text-cyan-200"] { color: #FDE68A; }
+[data-festival="lunar_new_year"] [class~="border-cyan-300"] { border-color: #D97706; }
+[data-festival="lunar_new_year"] [class~="border-cyan-400"] { border-color: #D97706; }
+[data-festival="lunar_new_year"] [class~="ring-cyan-400/20"] { --tw-ring-color: rgb(217 119 6 / 0.2); }
+[data-festival="lunar_new_year"] [class~="from-cyan-400"] { --tw-gradient-from: #D97706; }
+[data-festival="lunar_new_year"] [class~="via-blue-500"] { --tw-gradient-via: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="to-blue-600"] { --tw-gradient-to: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="to-indigo-600"] { --tw-gradient-to: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="to-[#7C3AED]"] { --tw-gradient-to: #D97706; }
 
 .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }

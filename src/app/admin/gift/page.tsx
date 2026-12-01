@@ -71,10 +71,10 @@ export default function AdminGiftPage() {
     <div className="space-y-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-black text-[#0F172A]">
-          <Gift className="h-6 w-6 text-[#DC2626]" /> 聖誕禮物
+          <Gift className="h-6 w-6 text-[#DC2626]" /> 節慶禮物
         </h1>
         <p className="mt-1 text-sm font-medium text-[#64748B]">
-          設定兩段話、按發送後，大家就能在「聖誕禮物」頁面看到動畫並領取。發送前可以用預覽完整看一次動畫。
+          設定兩段話、按發送後，大家就能在「節慶禮物」頁面看到動畫並領取。發送前可以用預覽完整看一次動畫（預覽會依目前的節慶主題顯示禮物盒／南瓜／紅包）。
         </p>
       </div>
 

@@ -54,6 +54,7 @@ export default function AdminCampaignsPage() {
 
   // 兌換代碼列表
   const [redeemCodes, setRedeemCodes] = useState<RedeemCode[]>([]);
+  const [featuredCodeId, setFeaturedCodeId] = useState<string | null>(null);
   const [showCreateCode, setShowCreateCode] = useState(false);
   const [newCodeName, setNewCodeName] = useState("");
   const [newCodeCredits, setNewCodeCredits] = useState(100);
@@ -96,6 +97,7 @@ export default function AdminCampaignsPage() {
       if (codeRes.ok) {
         const d = await codeRes.json();
         setRedeemCodes(d.codes || []);
+        setFeaturedCodeId(d.featuredCodeId ?? null);
       }
     } catch {
       setMessage({ text: "載入資料失敗", type: "error" });
@@ -186,6 +188,32 @@ export default function AdminCampaignsPage() {
       }
     } catch {
       setMessage({ text: "更新失敗", type: "error" });
+    }
+  };
+
+  // 設為 / 取消「橫幅限時代碼」：全站同時只有一個。設為顯示後，首頁
+  // 公告橫幅會顯示「限時代碼：XXX，趕緊把握機會輸入來領取禮物」。
+  const featureCode = async (code: RedeemCode, featured: boolean) => {
+    try {
+      const res = await fetch("/api/admin/redeem-codes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: code.id, featured }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setMessage({
+          text: featured
+            ? `代碼【${code.code}】已設為橫幅限時代碼，公告橫幅會顯示它`
+            : `已取消代碼【${code.code}】的橫幅限時代碼顯示`,
+          type: "success",
+        });
+        loadData();
+      } else {
+        setMessage({ text: d.error || "設定失敗", type: "error" });
+      }
+    } catch {
+      setMessage({ text: "連線異常", type: "error" });
     }
   };
 
@@ -415,6 +443,7 @@ export default function AdminCampaignsPage() {
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B] font-medium">
               建立宣傳禮券代碼供會員於前台直接兌換點數，點數永久有效累積無期限。
+              把某個代碼設為「橫幅限時代碼」後，首頁公告橫幅會顯示「限時代碼：XXX，趕緊把握機會輸入來領取禮物」，全站同時只顯示一個。
             </p>
           </div>
           <button
@@ -488,6 +517,7 @@ export default function AdminCampaignsPage() {
                 <th className="py-2.5 px-3">使用狀況</th>
                 <th className="py-2.5 px-3">說明</th>
                 <th className="py-2.5 px-3">狀態</th>
+                <th className="py-2.5 px-3">橫幅限時代碼</th>
                 <th className="py-2.5 px-3 text-right">操作</th>
               </tr>
             </thead>
@@ -511,7 +541,31 @@ export default function AdminCampaignsPage() {
                       {rc.isActive ? "使用中" : "已停用"}
                     </span>
                   </td>
+                  <td className="py-2.5 px-3">
+                    {featuredCodeId === rc.id ? (
+                      <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                        橫幅顯示中
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => featureCode(rc, true)}
+                        disabled={!rc.isActive}
+                        title={rc.isActive ? "設為橫幅限時代碼" : "請先啟用此代碼"}
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-40"
+                      >
+                        設為橫幅限時代碼
+                      </button>
+                    )}
+                  </td>
                   <td className="py-2.5 px-3 text-right space-x-1">
+                    {featuredCodeId === rc.id && (
+                      <button
+                        onClick={() => featureCode(rc, false)}
+                        className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#334155] hover:border-[#0284C7]"
+                      >
+                        取消橫幅顯示
+                      </button>
+                    )}
                     <button
                       onClick={() => toggleCode(rc)}
                       className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#334155] hover:border-[#0284C7]"

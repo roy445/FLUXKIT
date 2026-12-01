@@ -110,8 +110,8 @@ export async function POST(req: Request) {
     "system",
     "christmas-gift",
     config.isActive
-      ? `發送聖誕禮物給大家（兩段話已更新）`
-      : `更新聖誕禮物內容（未發送）`,
+      ? `發送節慶禮物給大家（兩段話已更新）`
+      : `更新節慶禮物內容（未發送）`,
   );
-  return NextResponse.json({ ok: true, config, message: config.isActive ? "聖誕禮物已發送，大家可以開始領取了！" : "已儲存，尚未發送。" });
+  return NextResponse.json({ ok: true, config, message: config.isActive ? "節慶禮物已發送，大家可以開始領取了！" : "已儲存，尚未發送。" });
 }
