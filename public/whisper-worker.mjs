@@ -5,7 +5,9 @@
 //
 // 重要：Transformers.js 沒有 Whisper 語言自動偵測。不指定語言時預設為英文，
 // 非英文語音可能被翻成英文或辨識錯誤。因此主執行緒「必須」傳入明確語言
-// （zh/en/ja/ko/yue），這裡不接受 "auto"，收到 auto 一律視為程式錯誤並回報。
+// （zh-TW/zh-CN/en/ja/ko/yue/fr/de/es/it/pt/ru），這裡不接受 "auto"。
+// 介面語言 → Whisper 語言碼：Whisper 只有一個中文碼 "zh"，繁體與簡體共用它
+// （繁簡差異在辨識後由主執行緒轉換）；其餘皆為 Whisper 支援的語言碼。
 //
 // 通訊協定（postMessage）：
 //   收到 { type: "transcribe", model: "tiny"|"base", language: "zh"|..., samples: Float32Array, jobId }
@@ -26,6 +28,15 @@ const MODEL_IDS = {
 const SAMPLE_RATE = 16000;
 const BLOCK_SECONDS = 90;
 
+// 進度正規化：Transformers.js 的 progress_callback 給的是 0–100 的百分比
+// （例如 85.75），不是 0–1 小數。舊版在這裡又乘 100，得到 8575%。
+// 一律在源頭轉成 0–100 整數；message 只寫純文字，絕不帶百分比數字。
+function toPct(v) {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 0;
+  const pct = v > 1 ? v : v * 100;
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
+
 let transformersPromise = null;
 let transcriberPromise = null;
 let transcriberModel = null;
@@ -33,15 +44,15 @@ let transcriberModel = null;
 async function loadTransformers() {
   if (!transformersPromise) {
     transformersPromise = (async () => {
-      let lastErr = null;
       for (const url of TRANSFORMERS_URLS) {
         try {
           return await import(/* @vite-ignore */ url);
-        } catch (e) {
-          lastErr = e;
+        } catch {
+          // 換下一個 CDN
         }
       }
-      throw lastErr instanceof Error ? lastErr : new Error("Transformers.js 載入失敗（CDN 無法連線）");
+      // 錯誤訊息會直接顯示給使用者，只寫白話，不帶技術細節
+      throw new Error("下載失敗，請檢查網路後重試");
     })();
   }
   return transformersPromise;
@@ -69,7 +80,7 @@ async function getTranscriber(model, onProgress) {
         device,
         progress_callback: (p) => {
           if (p && p.status === "progress" && typeof p.progress === "number") {
-            onProgress({ stage: "loading-model", progress: p.progress, message: `下載 Whisper 模型中… ${Math.round(p.progress * 100)}%` });
+            onProgress({ stage: "loading-model", progress: toPct(p.progress), message: "下載中…" });
           }
         },
       });
@@ -79,7 +90,7 @@ async function getTranscriber(model, onProgress) {
           device: "wasm",
           progress_callback: (p) => {
             if (p && p.status === "progress" && typeof p.progress === "number") {
-              onProgress({ stage: "loading-model", progress: p.progress, message: `下載 Whisper 模型中… ${Math.round(p.progress * 100)}%` });
+              onProgress({ stage: "loading-model", progress: toPct(p.progress), message: "下載中…" });
             }
           },
         });
@@ -110,16 +121,20 @@ self.onmessage = async (event) => {
   try {
     if (data.type !== "transcribe") return;
     const model = data.model === "tiny" ? "tiny" : "base";
-    const language = String(data.language ?? "");
-    if (!["zh", "en", "ja", "ko", "yue"].includes(language)) {
-      throw new Error("未指定辨識語言：請選擇影片說話的語言（中文/英文/日文/韓文/廣東話）");
+    const WHISPER_LANGUAGE_MAP = {
+      "zh-TW": "zh", "zh-CN": "zh",
+      en: "en", ja: "ja", ko: "ko", yue: "yue",
+      fr: "fr", de: "de", es: "es", it: "it", pt: "pt", ru: "ru",
+    };
+    const language = WHISPER_LANGUAGE_MAP[String(data.language ?? "")];
+    if (!language) {
+      throw new Error("請選擇影片說話的語言");
     }
     const samples = data.samples;
     if (!(samples instanceof Float32Array) || samples.length === 0) {
       throw new Error("沒有可辨識的音訊：影片可能沒有音軌");
     }
     const transcriber = await getTranscriber(model, (p) => post({ type: "status", ...p }));
-    const totalSeconds = samples.length / SAMPLE_RATE;
     const blockSamples = BLOCK_SECONDS * SAMPLE_RATE;
     const allSegments = [];
     const blocks = Math.max(1, Math.ceil(samples.length / blockSamples));
@@ -129,8 +144,8 @@ self.onmessage = async (event) => {
       post({
         type: "status",
         stage: "transcribing",
-        progress: blocks === 1 ? 0 : b / blocks,
-        message: blocks > 1 ? `辨識中：第 ${b + 1}/${blocks} 段（共 ${Math.round(totalSeconds)} 秒）` : "辨識語音中…",
+        progress: toPct(blocks === 1 ? 0 : b / blocks),
+        message: "辨識中…",
       });
       // 語言必須明確傳入（見檔頭說明）；task 固定 transcribe，絕不翻譯。
       const result = await transcriber(slice, {

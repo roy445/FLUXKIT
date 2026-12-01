@@ -109,7 +109,26 @@ export default function AdminAiUsagePage() {
 const [data, setData] = useState<AiUsageData | null>(null);
 const [loading, setLoading] = useState(true);
 const [savingId, setSavingId] = useState<string | null>(null);
+const [testing, setTesting] = useState(false);
 const [msg, setMsg] = useState<{ text: string; type: "success" | "error"} | null>(null);
+
+const testConnection = async () => {
+setTesting(true);
+setMsg(null);
+try {
+const res = await fetch("/api/admin/ai-test", { method: "POST" });
+const d = await res.json().catch(() => ({}));
+if (res.ok) {
+setMsg({ text: `連線正常（耗時 ${fmtLatency(d.latencyMs ?? 0)}）`, type: "success"});
+} else {
+setMsg({ text: d.error ?? "連線測試失敗", type: "error"});
+}
+} catch {
+setMsg({ text: "連線異常", type: "error"});
+} finally {
+setTesting(false);
+}
+};
 
 const loadData = async () => {
 try {
@@ -124,6 +143,8 @@ setLoading(false);
 };
 
 useEffect(() => {
+// 初始載入：loadData 內的 setState 都在 await fetch 之後才執行，不是渲染期間的同步 setState。
+// eslint-disable-next-line react-hooks/set-state-in-effect
 loadData();
 }, []);
 
@@ -172,9 +193,14 @@ const successRate = t.calls > 0? Math.round((t.success / t.calls) * 100): 0;
 return (
 <div className="space-y-6">
 <div>
-<h1 className="flex items-center gap-2 text-2xl font-black text-[#0F172A]">
+<h1 className="flex flex-wrap items-center gap-2 text-2xl font-black text-[#0F172A]">
 <BrainCircuit className="h-6 w-6 text-[#7C3AED]" />
 AI 使用情況
+{data?.keyConfigured && (
+<span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">
+金鑰已設定 ✓
+</span>
+)}
 </h1>
 <p className="mt-1 text-sm font-medium text-[#475569]">
 真實 AI 運算（NVIDIA 託管 API：FLUX.1 Kontext / Schnell、Qwen Image Edit、Nemotron OCR）的呼叫統計與模型設定。
@@ -190,6 +216,20 @@ AI 使用情況
 請到 build.nvidia.com 免費產生一組 API Key，加入 Render 環境變數 NVIDIA_API_KEY（切勿貼進聊天室或寫進程式碼）。
 </p>
 </div>
+</div>
+)}
+
+{data && data.keyConfigured && (
+<div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4">
+<CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+<p className="flex-1 text-sm font-bold text-emerald-900">NVIDIA API 金鑰已設定 ✓（金鑰值不會顯示）</p>
+<button
+onClick={testConnection}
+disabled={testing}
+className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50"
+>
+{testing ? <Loader2 className="h-4 w-4 animate-spin" /> : "測試連線"}
+</button>
 </div>
 )}
 

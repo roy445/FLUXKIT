@@ -25,6 +25,11 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
             }`}
           >
             <span>{t.name}</span>
+            {t.isAi && (
+              <span className="rounded-full bg-violet-100 px-1.5 py-0.2 text-[9px] font-black text-violet-700">
+                AI
+              </span>
+            )}
             {t.requiresPro && (
               <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
                 PRO
@@ -47,6 +52,11 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
                 <Sparkles className="h-5 w-5 text-[#0284C7]" />
                 {tool.name}
               </h2>
+              {tool.isAi && (
+                <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-black tracking-wider text-violet-700">
+                  AI
+                </span>
+              )}
               {tool.requiresPro && (
                 <span className="badge-pro rounded-full px-3 py-1 text-xs font-black tracking-wider">
                   PRO 旗艦功能

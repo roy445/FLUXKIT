@@ -6,6 +6,7 @@ import {
   editImageWithAi,
   generateImageWithAi,
   ocrImageWithAi,
+  testNvidiaConnection,
   isNvidiaConfigured,
   AiError,
   __testResetAiRateLimit,
@@ -79,6 +80,25 @@ async function main() {
   await check("Nemotron OCR 回傳文字", async () => {
     const out = await ocrImageWithAi({ imageBase64: TINY_PNG_B64, imageMime: "image/png" });
     assert(out.text.includes("MOCK OCR"), `應含 mock 文字，實際：${out.text}`);
+  });
+
+  await check("連線測試：輕量聊天模型回傳耗時", async () => {
+    const out = await testNvidiaConnection();
+    assert(out.reply === "OK", `應回 OK，實際：${out.reply}`);
+    assert(out.latencyMs >= 0, "應有耗時");
+  });
+
+  await check("連線測試無效金鑰時拋 KEY_INVALID", async () => {
+    const saved = process.env.NVIDIA_API_KEY;
+    process.env.NVIDIA_API_KEY = "invalid-key";
+    try {
+      await testNvidiaConnection();
+      throw new Error("應拋錯但沒有");
+    } catch (e) {
+      assert(e instanceof AiError && e.code === "KEY_INVALID", `應為 KEY_INVALID，實際：${e instanceof Error ? e.message : e}`);
+    } finally {
+      process.env.NVIDIA_API_KEY = saved;
+    }
   });
 
   await check("429 重試：失敗 2 次後成功（共呼叫 3 次）", async () => {

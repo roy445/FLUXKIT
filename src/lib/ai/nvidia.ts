@@ -247,6 +247,44 @@ export async function generateImageWithAi(opts: {
   return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };
 }
 
+/**
+ * 連線測試專用模型：輕量聊天模型。選它的原因——
+ * - 免費端點現存（/v1/models 有列出），回傳只有幾個 token，是最便宜的真實呼叫；
+ * - 會驗證金鑰（錯誤金鑰回 403），不像 GET /v1/models 沒有金鑰也回 200。
+ * 注意：Nemotron OCR（nvidia/nemotron-ocr-v1）已不在免費端點的 /v1/models
+ * 清單中，呼叫會 404，所以不拿 OCR 當測試。
+ */
+const CONNECTION_TEST_MODEL = "nvidia/nemotron-3.5-bolt-e4b";
+
+export interface AiConnectionTestResult {
+  latencyMs: number;
+  reply: string;
+}
+
+/**
+ * 連線測試：用最輕量的聊天模型發一句極短請求，驗證金鑰有效且服務可達。
+ * 不生成圖片、不扣點、不寫入 ai_usage、不記錄或回傳金鑰。
+ */
+export async function testNvidiaConnection(): Promise<AiConnectionTestResult> {
+  const start = Date.now();
+  const data = await callNvidia(
+    `${integrateBaseUrl()}${NVIDIA_MODELS["nvidia/nemotron-ocr-v1"].endpoint}`,
+    {
+      model: CONNECTION_TEST_MODEL,
+      messages: [{ role: "user", content: "Say OK" }],
+      max_tokens: 5,
+      temperature: 0,
+    },
+    { timeoutMs: 30_000, maxRetries: 0 }
+  );
+  const d = data as Record<string, unknown>;
+  const choices = d?.choices as Array<Record<string, unknown>> | undefined;
+  const content = choices?.[0]?.message as Record<string, unknown> | undefined;
+  const reply = typeof content?.content === "string" ? (content.content as string).trim() : "";
+  if (!reply) throw new AiError("UPSTREAM", "連線測試未收到回應，請稍後再試", 502);
+  return { latencyMs: Date.now() - start, reply };
+}
+
 export interface AiOcrResult {
   text: string;
   latencyMs: number;

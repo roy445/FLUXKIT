@@ -1,23 +1,29 @@
-// 影片自動字幕引擎（瀏覽器端）：解碼音訊 → Whisper 辨識 → FFmpeg 燒錄/內嵌字幕
+// 影片自動字幕引擎（瀏覽器端，vid-subtitles 專用）：解碼音訊 → 辨識 → FFmpeg 燒錄/內嵌字幕
 // 影片與音訊絕不上傳：辨識在瀏覽器端執行，燒錄用 FFmpeg.wasm。
-// 畫質提升是 Lanczos 插值升頻 + hqdn3d 去噪 + unsharp 銳化 + CRF 18，
-// 不是 AI 超解析度（見 src/lib/subtitles.ts 的誠實說明）。
+// 本工具只做字幕：匯出維持原片解析度，不升頻、不去噪、不銳化（畫質提升是
+// 另一個工具 vid-enhance）。重編碼用 libx264 CRF 18，避免畫質損失。
 // 燒錄濾鏡檢查：@ffmpeg/core 0.12.10 的建置設定含 --enable-libass，
 // 且 wasm 內含 subtitles/ass 濾鏡（"Render text subtitles onto input video
 // using the libass library."）。若執行期燒錄仍失敗（例如字體載入問題），
 // 自動退回 mov_text 軟字幕 MP4，絕不假裝燒錄成功；呼叫端以 burnInUsed
 // 判斷並如實告知使用者。
+// 進度一律 0–100：worker 回報已正規化，這裡再以 mapWorkerStageProgress 對應
+// 階段區間並夾限；進度訊息只用純文字，絕不在字串裡放百分比數字。
 
 import { getFFmpeg, fetchFile } from "./ffmpeg-loader";
 import { fetchCjkFontBytes } from "./cjk-font";
 import {
   toASS,
   toSRT,
-  buildEnhanceFilter,
+  clampProgress,
+  mapWorkerStageProgress,
   mergeSegments,
+  resolveWhisperLanguage,
+  needsTraditionalConversion,
+  convertSegmentsToTraditional,
+  subtitleTrackLanguage,
   SUBTITLE_SIZE_PX,
   type SubtitleSegment,
-  type EnhanceResolution,
   type SubtitlePosition,
   type SubtitleSizeKey,
 } from "@/lib/subtitles";
@@ -27,15 +33,41 @@ const SAMPLE_RATE = 16000;
 
 export interface TranscribeOptions {
   model: "tiny" | "base";
-  /** 必須明確指定（zh/en/ja/ko/yue）；Transformers.js 不會自動偵測語言 */
+  /** 介面語言碼（zh-TW/zh-CN/en/ja/ko/yue/fr/de/es/it/pt/ru）；必須明確指定，不會自動偵測語言 */
   language: string;
 }
 
+// 繁體轉換（OpenCC cn → tw，台灣標準）：辨識輸出通常是簡體，選繁體中文時
+// 在顯示前逐句轉換。CDN 動態載入（jsDelivr → unpkg），與 Transformers.js /
+// FFmpeg 相同慣例，不加 npm 依賴。實測驗證：opencc-js@1.4.2 dist/esm/full.js，
+// 預設匯出含 Converter；学习→學習、头发→頭髮、简体中文→簡體中文、已是繁體不變。
+const OPENCC_URLS = [
+  "https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/esm/full.js",
+  "https://unpkg.com/opencc-js@1.4.2/dist/esm/full.js",
+];
+
+let traditionalConverterPromise: Promise<(text: string) => string> | null = null;
+
+export function loadTraditionalConverter(): Promise<(text: string) => string> {
+  if (!traditionalConverterPromise) {
+    traditionalConverterPromise = (async () => {
+      for (const url of OPENCC_URLS) {
+        try {
+          const mod = await (new Function("u", "return import(u)") as (u: string) => Promise<any>)(url);
+          const OpenCC = mod?.default ?? mod;
+          const convert = OpenCC?.Converter?.({ from: "cn", to: "tw" });
+          if (typeof convert === "function") return convert as (text: string) => string;
+        } catch {
+          // 換下一個 CDN
+        }
+      }
+      throw new Error("繁體轉換載入失敗，請重試或先用簡體");
+    })();
+  }
+  return traditionalConverterPromise;
+}
+
 export interface BurnOptions {
-  resolution: EnhanceResolution;
-  denoise: boolean;
-  /** 銳化強度 0–1.5 */
-  sharpen: number;
   subtitleSize: SubtitleSizeKey;
   subtitlePosition: SubtitlePosition;
   /** true：燒錄進畫面；false：mov_text 軟字幕軌（播放器可開關） */
@@ -54,7 +86,7 @@ function baseName(name: string) {
   return name.replace(/\.[^.]+$/, "");
 }
 
-/** 以 Web Audio API 把影片音軌解碼為 16kHz 單聲道（Whisper 要求的輸入格式） */
+/** 以 Web Audio API 把影片音軌解碼為 16kHz 單聲道（辨識模型要求的輸入格式） */
 export async function decodeAudio16kMono(file: File): Promise<Float32Array> {
   if (typeof window === "undefined" || typeof AudioContext === "undefined") {
     throw new Error("語音辨識需要在瀏覽器中執行");
@@ -81,13 +113,15 @@ export async function decodeAudio16kMono(file: File): Promise<Float32Array> {
   }
 }
 
-/** 在 Web Worker 執行 Whisper 辨識；回傳整理過的時間軸片段 */
+/** 在 Web Worker 執行語音辨識；回傳整理過的時間軸片段 */
 export async function transcribeVideo(
   file: File,
   opts: TranscribeOptions,
   onProgress: ProgressFn
 ): Promise<SubtitleSegment[]> {
-  onProgress(2, "解碼影片音軌（16kHz 單聲道）…");
+  // 先驗證語言（不支援的語言直接拒絕，不下載模型）
+  resolveWhisperLanguage(opts.language);
+  onProgress(2, "準備中…");
   const samples = await decodeAudio16kMono(file);
   if (samples.length < SAMPLE_RATE) {
     throw new Error("音訊太短或沒有聲音：請確認影片有說話的音軌");
@@ -100,26 +134,35 @@ export async function transcribeVideo(
         const data = event.data ?? {};
         if (data.jobId !== jobId) return;
         if (data.type === "status") {
-          const p = typeof data.progress === "number" ? data.progress : 0;
-          const pct = data.stage === "loading-model" ? 5 + Math.round(p * 20) : 25 + Math.round(p * 65);
-          onProgress(Math.min(95, pct), String(data.message ?? "辨識中…"));
+          // worker 進度已正規化為 0–100；這裡只做階段對應與夾限，
+          // 訊息一律用純文字，不採用 worker 傳來的字串（防禦：絕不顯示百分比數字）。
+          const pct = mapWorkerStageProgress(String(data.stage ?? ""), typeof data.progress === "number" ? data.progress : 0);
+          onProgress(clampProgress(pct), data.stage === "loading-model" ? "下載中…" : "辨識中…");
         } else if (data.type === "done") {
           resolve(Array.isArray(data.segments) ? data.segments : []);
         } else if (data.type === "error") {
           reject(new Error(String(data.message ?? "語音辨識失敗")));
         }
       };
-      worker.onerror = () => reject(new Error("Whisper Worker 啟動失敗（瀏覽器不支援 Module Worker 或模型 CDN 無法連線）"));
-      onProgress(5, "載入 Whisper 模型（首次需下載，之後快取）…");
+      worker.onerror = () => reject(new Error("語音辨識啟動失敗，請檢查網路後重試"));
+      onProgress(5, "下載中…");
       worker.postMessage({ type: "transcribe", jobId, model: opts.model, language: opts.language, samples }, [samples.buffer]);
     });
-    onProgress(96, "整理字幕時間軸…");
+    onProgress(96, "辨識中…");
     const merged = mergeSegments(segments);
     if (merged.length === 0) {
       throw new Error("沒有辨識出語音：請確認影片音量與說話內容，或改選正確的語言後重試");
     }
-    onProgress(100, `辨識完成，共 ${merged.length} 句字幕`);
-    return merged;
+    // 繁體中文：辨識輸出通常是簡體，在顯示前逐句轉為繁體。
+    // 轉換載入失敗時直接拋錯，絕不默默輸出簡體。
+    let finalSegments = merged;
+    if (needsTraditionalConversion(opts.language)) {
+      onProgress(97, "辨識中…");
+      const convert = await loadTraditionalConverter();
+      finalSegments = convertSegmentsToTraditional(merged, convert);
+    }
+    onProgress(100, "完成");
+    return finalSegments;
   } finally {
     worker.terminate();
   }
@@ -128,34 +171,30 @@ export async function transcribeVideo(
 async function softSubtitle(
   ff: any,
   inputName: string,
-  enhanceFilter: string,
   language: string,
   onProgress: ProgressFn
 ): Promise<{ name: string; blob: Blob }> {
   const outName = "subtitled_soft.mp4";
-  // 無畫質提升時先試 copy（最快）；需要升頻/去噪/銳化時必須重編碼，絕不能用 copy 偷跑
-  let exit = -1;
-  if (!enhanceFilter) {
+  // 軟字幕軌語言：用使用者選的語言變體對應的 ISO 代碼（繁體/簡體中文皆為 zho）
+  const trackLang = subtitleTrackLanguage(language);
+  // 先試 copy（最快，畫面完全不動）；copy 失敗才重編碼
+  let exit = await ff.exec([
+    "-i", inputName, "-i", "subs.srt",
+    "-map", "0:v", "-map", "0:a", "-map", "1",
+    "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text",
+    "-metadata:s:s:0", `language=${trackLang}`,
+    outName,
+  ]);
+  if (exit !== 0) {
+    onProgress(85, "匯出中…");
     exit = await ff.exec([
       "-i", inputName, "-i", "subs.srt",
       "-map", "0:v", "-map", "0:a", "-map", "1",
-      "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text",
-      "-metadata:s:s:0", `language=${language}`,
-      outName,
-    ]);
-  }
-  if (exit !== 0) {
-    onProgress(85, "軟字幕 copy 失敗，改用重編碼…");
-    const args: string[] = ["-i", inputName, "-i", "subs.srt"];
-    if (enhanceFilter) args.push("-vf", enhanceFilter);
-    args.push(
-      "-map", "0:v", "-map", "0:a", "-map", "1",
       "-c:v", "libx264", "-preset", "medium", "-crf", "18",
       "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text",
-      "-metadata:s:s:0", `language=${language}`,
-      outName
-    );
-    exit = await ff.exec(args);
+      "-metadata:s:s:0", `language=${trackLang}`,
+      outName,
+    ]);
   }
   if (exit !== 0) throw new Error("FFmpeg 軟字幕匯出失敗（exit code " + exit + "）");
   const data = await ff.readFile(outName);
@@ -163,7 +202,8 @@ async function softSubtitle(
 }
 
 /**
- * 匯出：把編輯後的字幕燒錄進影片（主路徑），同時做畫質提升。
+ * 匯出：把編輯後的字幕燒錄進影片（主路徑）。只做字幕，不做畫質提升：
+ * 解析度維持原片，燒錄重編碼用 libx264 CRF 18。
  * 燒錄失敗時自動退回 mov_text 軟字幕並回報 burnInUsed=false，絕不靜默假裝成功。
  */
 export async function burnSubtitles(
@@ -175,10 +215,9 @@ export async function burnSubtitles(
   if (!segments || segments.length === 0) throw new Error("沒有字幕可匯出：請先辨識或手動新增字幕");
   const ff = await getFFmpeg(onProgress);
   const inputName = "input" + (file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : ".mp4");
-  const enhanceFilter = buildEnhanceFilter({ resolution: opts.resolution, denoise: opts.denoise, sharpen: opts.sharpen });
   const written: string[] = [];
   try {
-    onProgress(5, "準備影片與字幕檔…");
+    onProgress(5, "準備中…");
     await ff.writeFile(inputName, await fetchFile(file));
     written.push(inputName);
     const assText = toASS(segments, {
@@ -190,15 +229,15 @@ export async function burnSubtitles(
     written.push("subs.ass");
     await ff.writeFile("subs.srt", new TextEncoder().encode(toSRT(segments)));
     written.push("subs.srt");
-    // 中文字體（Noto Sans TC，OFL）：供 libass 渲染中文使用
-    onProgress(10, "下載中文字體（Noto Sans TC，首次較慢）…");
+    // 中文字體（OFL）：供字幕渲染中文使用
+    onProgress(10, "下載中…");
     const fontBytes = await fetchCjkFontBytes();
     await ff.writeFile("NotoSansTC.ttf", fontBytes);
     written.push("NotoSansTC.ttf");
 
     if (opts.burnIn) {
-      onProgress(20, "燒錄字幕並提升畫質（Lanczos 插值 + 去噪 + 銳化）…");
-      const vf = enhanceFilter ? `${enhanceFilter},ass=subs.ass:fontsdir=/` : "ass=subs.ass:fontsdir=/";
+      onProgress(20, "加入字幕中…");
+      const vf = "ass=subs.ass:fontsdir=/";
       const outName = "subtitled.mp4";
       const exit = await ff.exec([
         "-i", inputName, "-vf", vf,
@@ -209,24 +248,24 @@ export async function burnSubtitles(
       if (exit === 0) {
         const data = await ff.readFile(outName);
         written.push(outName);
-        onProgress(100, "匯出完成");
+        onProgress(100, "完成");
         return {
           outs: [{ name: `${baseName(file.name)}_subtitled.mp4`, blob: new Blob([data as BlobPart], { type: "video/mp4" }) }],
           burnInUsed: true,
         };
       }
       // 燒錄失敗：退回軟字幕，並如實回報（不拋錯掩蓋、不假裝燒錄成功）
-      onProgress(70, "燒錄失敗，改用可開關的軟字幕匯出…");
-      const soft = await softSubtitle(ff, inputName, enhanceFilter, opts.language, onProgress);
+      onProgress(70, "加入字幕中…");
+      const soft = await softSubtitle(ff, inputName, opts.language, onProgress);
       written.push(soft.name);
-      onProgress(100, "匯出完成（軟字幕）");
+      onProgress(100, "完成");
       return { outs: [{ name: `${baseName(file.name)}_subtitled_soft.mp4`, blob: soft.blob }], burnInUsed: false };
     }
 
-    onProgress(20, "內嵌軟字幕並提升畫質…");
-    const soft = await softSubtitle(ff, inputName, enhanceFilter, opts.language, onProgress);
+    onProgress(20, "加入字幕中…");
+    const soft = await softSubtitle(ff, inputName, opts.language, onProgress);
     written.push(soft.name);
-    onProgress(100, "匯出完成");
+    onProgress(100, "完成");
     return { outs: [{ name: `${baseName(file.name)}_subtitled_soft.mp4`, blob: soft.blob }], burnInUsed: false };
   } finally {
     for (const n of written) await ff.deleteFile(n).catch(() => {});

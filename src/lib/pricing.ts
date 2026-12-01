@@ -85,21 +85,27 @@ export function calculateDynamicToolCost(
     }
   }
 
-  // 2b. 影片自動字幕 + 畫質提升 (vid-subtitles)：本地 Whisper 辨識 + Lanczos 插值升頻
+  // 2b. 影片自動字幕 (vid-subtitles)：固定費率，辨識免費、只收匯出
   else if (tool.id === "vid-subtitles") {
+    base = 30;
+    notes.push("自動字幕匯出 (30 點/檔，辨識免費)");
+  }
+
+  // 2c. 影片畫質提升 (vid-enhance)：插值升頻 + 去噪 + 銳化（非 AI 重建）
+  else if (tool.id === "vid-enhance") {
     const res = String(params.resolution ?? "1080p");
     if (res === "4k") {
       base = 90;
-      notes.push("4K UHD 插值升頻 + 字幕燒錄 (90 點/檔)");
+      notes.push("4K UHD 插值升頻 (90 點/檔)");
     } else if (res === "2k") {
       base = 60;
-      notes.push("2K QHD 插值升頻 + 字幕燒錄 (60 點/檔)");
+      notes.push("2K QHD 插值升頻 (60 點/檔)");
     } else if (res === "original") {
       base = 40;
-      notes.push("維持原片尺寸 + 字幕燒錄 (40 點/檔)");
+      notes.push("維持原片尺寸去噪銳化 (40 點/檔)");
     } else {
       base = 40;
-      notes.push("1080p Full HD 插值升頻 + 字幕燒錄 (40 點/檔)");
+      notes.push("1080p Full HD 插值升頻 (40 點/檔)");
     }
   }
 

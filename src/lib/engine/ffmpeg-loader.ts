@@ -1,9 +1,14 @@
 // FFmpeg.wasm 載入器：透過 CDN 動態 import，避免 Turbopack/webpack 打包 worker 問題
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // L-16: 改由兩個 CDN 依序嘗試（unpkg 失敗時改用 jsDelivr）
-const FFMPEG_ESM_URLS = [
-  "https://unpkg.com/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js",
-  "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js",
+// 關鍵修正：ff.load() 必須傳入 blob: classWorkerURL。舊版只傳 core/wasm 的 blob URL，
+// FFmpeg 類別便改用 new Worker(new URL("./worker.js", import.meta.url))，
+// import.meta.url 是 CDN 網址，跨域 Worker 會被瀏覽器阻擋
+// （Failed to construct 'Worker': Script at 'https://unpkg.com/.../worker.js'
+// cannot be accessed from origin ...），導致所有影片工具在正式站完全無法使用。
+// 因此 worker.js 也要從「同一個 CDN」下載成 blob URL 再傳入；取不到就換下一個 CDN。
+const FFMPEG_ESM_BASES = [
+  "https://unpkg.com/@ffmpeg/ffmpeg@0.12.15/dist/esm",
+  "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm",
 ];
 const CORE_BASES = [
   "https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm",
@@ -15,33 +20,44 @@ let ffmpegInstance: any = null;
 let loaded = false;
 let progressBound = false;
 let currentOnProgress: ((pct: number, msg: string) => void) | null = null;
+// 成功載入 ESM 的 CDN（決定 worker.js / core 優先用哪一組配對）
+let ffmpegEsmBase: string | null = null;
 
 async function loadFfmpegClass(): Promise<any> {
-  for (const u of FFMPEG_ESM_URLS) {
+  for (const base of FFMPEG_ESM_BASES) {
     try {
-      const mod = await (new Function("u", "return import(u)") as (u: string) => Promise<any>)(u);
+      const mod = await (new Function("u", "return import(u)") as (u: string) => Promise<any>)(`${base}/index.js`);
+      ffmpegEsmBase = base;
       return mod.FFmpeg;
     } catch {
       // 換下一個 CDN
     }
   }
-  throw new Error("FFmpeg.wasm 載入失敗（CDN 無法連線，請檢查網路後重試）");
+  throw new Error("影片處理引擎載入失敗，請檢查網路後重試");
 }
 
-async function loadCore(ff: any): Promise<void> {
+/**
+ * 載入 FFmpeg 核心。ff.load() 一定帶上 blob: classWorkerURL，
+ * 絕不讓它退回 CDN 跨域的 worker.js。worker 與 core 必須來自同一組 CDN；
+ * 任一檔案取不到就整組換下一個 CDN。
+ */
+export async function loadCore(ff: any): Promise<void> {
+  const order = ffmpegEsmBase === FFMPEG_ESM_BASES[1] ? [1, 0] : [0, 1];
   let lastErr: unknown = null;
-  for (const base of CORE_BASES) {
+  for (const i of order) {
     try {
+      const classWorkerURL = await toBlobURL(`${FFMPEG_ESM_BASES[i]}/worker.js`, "text/javascript");
       await ff.load({
-        coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
-        wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+        classWorkerURL,
+        coreURL: await toBlobURL(`${CORE_BASES[i]}/ffmpeg-core.js`, "text/javascript"),
+        wasmURL: await toBlobURL(`${CORE_BASES[i]}/ffmpeg-core.wasm`, "application/wasm"),
       });
       return;
     } catch (e) {
       lastErr = e;
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("FFmpeg 核心載入失敗");
+  throw lastErr instanceof Error ? lastErr : new Error("影片處理引擎載入失敗，請檢查網路後重試");
 }
 
 export async function fetchFile(file: File | string): Promise<Uint8Array> {
@@ -60,20 +76,22 @@ export async function toBlobURL(url: string, type: string): Promise<string> {
 
 export async function getFFmpeg(onProgress: (pct: number, msg: string) => void): Promise<any> {
   if (!FFmpegClass) {
-    onProgress(3, "載入 FFmpeg.wasm（CDN）…");
+    onProgress(3, "準備中…");
     FFmpegClass = await loadFfmpegClass();
   }
   if (!ffmpegInstance) ffmpegInstance = new FFmpegClass();
   if (!loaded) {
-    onProgress(5, "載入 FFmpeg 核心（約 30MB，首次較慢）…");
+    onProgress(5, "下載中…");
     await loadCore(ffmpegInstance);
     loaded = true;
   }
   // L-16: progress 監聽器只註冊一次（舊版每次呼叫都重複註冊，進度回呼越積越多）；
   // 每次呼叫更新 currentOnProgress，讓進度回報給當次任務。
+  // FFmpeg 回報的 progress 是 0–1 小數，乘 100 才是百分比（與字幕辨識的
+  // 0–100 百分比來源不同，這裡的 *100 是正確的，不要「修正」它）。
   currentOnProgress = onProgress;
   if (!progressBound) {
-    ffmpegInstance.on("progress", ({ progress }: { progress: number }) => currentOnProgress?.(Math.round(progress * 100), "FFmpeg 編碼中…"));
+    ffmpegInstance.on("progress", ({ progress }: { progress: number }) => currentOnProgress?.(Math.round(progress * 100), "處理中…"));
     progressBound = true;
   }
   return ffmpegInstance;

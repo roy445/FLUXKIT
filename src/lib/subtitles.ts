@@ -1,4 +1,6 @@
-// 影片自動字幕：純函式模組（DOM-free，可在 Node 下單元測試）
+// 影片自動字幕（vid-subtitles）與畫質提升（vid-enhance）共用的純函式模組
+// （DOM-free，可在 Node 下單元測試）。兩個工具已分開：字幕工具只做字幕，
+// 畫質工具只做畫質；buildEnhanceFilter 由 vid-enhance 使用。
 // 誠實說明：
 // - 語音辨識用 OpenAI Whisper（MIT），經 Transformers.js 在瀏覽器端執行，音訊不上傳。
 // - 畫質提升是 Lanczos 插值升頻 + hqdn3d 去噪 + unsharp 銳化 + CRF 18，不是 AI 超解析度，
@@ -30,14 +32,66 @@ export const WHISPER_MODEL_IDS = {
 } as const;
 export type WhisperModelKey = keyof typeof WHISPER_MODEL_IDS;
 
-/** 支援的辨識語言（Whisper 語言代碼）。不提供 auto：見檔案上方說明。 */
-export const SUPPORTED_LANGUAGES = [
-  { value: "zh", label: "中文（國語）" },
+/** 支援的辨識語言（介面語言碼）。不提供 auto：見檔案上方說明。 */
+export type SubtitleLanguage =
+  | "zh-TW" | "zh-CN" | "en" | "ja" | "ko" | "yue"
+  | "fr" | "de" | "es" | "it" | "pt" | "ru";
+
+export const SUPPORTED_LANGUAGES: ReadonlyArray<{ value: SubtitleLanguage; label: string }> = [
+  { value: "zh-TW", label: "繁體中文" },
+  { value: "zh-CN", label: "簡體中文" },
   { value: "en", label: "英文" },
   { value: "ja", label: "日文" },
   { value: "ko", label: "韓文" },
   { value: "yue", label: "廣東話" },
-] as const;
+  { value: "fr", label: "法文" },
+  { value: "de", label: "德文" },
+  { value: "es", label: "西班牙文" },
+  { value: "it", label: "義大利文" },
+  { value: "pt", label: "葡萄牙文" },
+  { value: "ru", label: "俄文" },
+];
+
+/**
+ * 介面語言 → Whisper 語言碼。Whisper 只有一個中文碼 "zh"，繁體與簡體共用它，
+ * 繁簡差異在辨識「之後」以 OpenCC 轉換（見 needsTraditionalConversion）。
+ * 其餘皆為 Whisper 支援的語言碼，直接對應。
+ */
+const WHISPER_LANGUAGE_CODES: Record<string, string> = {
+  "zh-TW": "zh", "zh-CN": "zh",
+  en: "en", ja: "ja", ko: "ko", yue: "yue",
+  fr: "fr", de: "de", es: "es", it: "it", pt: "pt", ru: "ru",
+};
+
+export function resolveWhisperLanguage(language: string): string {
+  const code = WHISPER_LANGUAGE_CODES[language];
+  if (!code) throw new Error("不支援的辨識語言");
+  return code;
+}
+
+/** 只有繁體中文需要在辨識後把簡體輸出轉為繁體。 */
+export function needsTraditionalConversion(language: string): boolean {
+  return language === "zh-TW";
+}
+
+/** 軟字幕軌 metadata 語言（ISO 639-2；廣東話沿用 yue）。 */
+const TRACK_LANGUAGE_CODES: Record<string, string> = {
+  "zh-TW": "zho", "zh-CN": "zho",
+  en: "eng", ja: "jpn", ko: "kor", yue: "yue",
+  fr: "fra", de: "deu", es: "spa", it: "ita", pt: "por", ru: "rus",
+};
+
+export function subtitleTrackLanguage(language: string): string {
+  return TRACK_LANGUAGE_CODES[language] ?? "und";
+}
+
+/** 以轉換函式逐句轉換字幕文字（時間軸不變）。 */
+export function convertSegmentsToTraditional(
+  segments: SubtitleSegment[],
+  convert: (text: string) => string
+): SubtitleSegment[] {
+  return segments.map((s) => ({ ...s, text: convert(s.text) }));
+}
 
 export const SUBTITLE_SIZE_PX: Record<SubtitleSizeKey, number> = {
   small: 20,
@@ -51,6 +105,37 @@ export const ENHANCE_TARGET_WIDTH: Record<Exclude<EnhanceResolution, "original">
   "2k": 2560,
   "4k": 3840,
 };
+
+/**
+ * 進度值夾限到 0–100（整數）。所有進度條與百分比徽章都必須經過這裡，
+ * 絕不直接顯示未經夾限的計算結果。
+ */
+export function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+/**
+ * 正規化 worker 回報的進度：上游可能給 0–1 小數（例如 0.85）或 0–100
+ * 百分比（例如 85.75，例如 Transformers.js 的 progress_callback）。
+ * 兩種都接受，一律回傳 0–100 的整數百分比。
+ * 迴歸案例：85.75 → 86（絕不是 85.75 * 100 = 8575）。
+ */
+export function normalizeWorkerProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const pct = value > 1 ? value : value * 100;
+  return clampProgress(pct);
+}
+
+/**
+ * 把 worker 階段進度（0–100）對應到整體辨識進度：
+ * 下載階段佔 5–25%，辨識階段佔 25–95%（解碼 0–5%、整理 95–100% 由呼叫端處理）。
+ */
+export function mapWorkerStageProgress(stage: string, rawProgress: number): number {
+  const pct = normalizeWorkerProgress(rawProgress);
+  if (stage === "loading-model") return 5 + Math.round(pct * 0.2);
+  return 25 + Math.round(pct * 0.7);
+}
 
 function pad(n: number, w: number): string {
   return String(n).padStart(w, "0");
@@ -216,7 +301,7 @@ export interface EnhanceOptions {
 }
 
 /**
- * 畫質提升濾鏡鏈（不含字幕濾鏡；燒錄時再接上 `,ass=subs.ass:fontsdir=/`）。
+ * 畫質提升濾鏡鏈（vid-enhance 專用，與字幕工具無關）。
  * Lanczos 插值升頻 + hqdn3d 去噪 + unsharp 銳化。original + 不去噪 + 不銳化時回傳空字串。
  */
 export function buildEnhanceFilter(opts: EnhanceOptions): string {

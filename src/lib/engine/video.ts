@@ -1,7 +1,7 @@
 import type { OutFile, ProgressFn } from "./image";
 
 import { getFFmpeg, fetchFile } from "./ffmpeg-loader";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+import { buildEnhanceFilter, type EnhanceResolution } from "@/lib/subtitles";
 type FFmpeg = any;
 
 function baseName(name: string) { return name.replace(/\.[^.]+$/, ""); }
@@ -108,6 +108,19 @@ export async function processVideoTool(toolId: string, files: File[], params: Re
       const speed = Number(params.speed ?? 2);
       const atempo = atempoChain(speed);
       outs.push(await runSingle(ff, f, ["-filter_complex", `[0:v]setpts=PTS/${speed}[v];[0:a]${atempo}[a]`, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", crf], "speed.mp4", "video/mp4"));
+    } else if (toolId === "vid-enhance") {
+      // 影片畫質提升（vid-enhance）：插值升頻 + 去噪 + 銳化，不是 AI 重建。
+      // 與 vid-subtitles 已分開：本工具不處理字幕。
+      const res = String(params.resolution ?? "1080p") as EnhanceResolution;
+      const denoise = params.denoise !== false;
+      const sharpen = Number(params.sharpen ?? 0.8);
+      const vf = buildEnhanceFilter({ resolution: res, denoise, sharpen });
+      if (!vf) {
+        // 原尺寸 + 不去噪 + 不銳化：沒有任何濾鏡可套，直接複製串流
+        outs.push(await runSingle(ff, f, ["-c:v", "copy", "-c:a", "copy"], "enhanced.mp4", "video/mp4"));
+      } else {
+        outs.push(await runSingle(ff, f, ["-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-c:a", "aac", "-b:a", "128k"], "enhanced.mp4", "video/mp4"));
+      }
     } else if (toolId === "vid-4k") {
       const resMode = String(params.resolution ?? "4k");
       const targetW = resMode === "2k" ? 2560 : 3840;

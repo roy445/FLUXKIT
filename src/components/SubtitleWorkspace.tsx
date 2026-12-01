@@ -5,21 +5,13 @@ import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, S
 import { getTool } from "@/lib/tools";
 import { formatBytes, type OutFile } from "@/lib/engine";
 import { transcribeVideo, burnSubtitles } from "@/lib/engine/subtitles";
-import { toSRT, toVTT, validateSegments, type SubtitleSegment } from "@/lib/subtitles";
+import { toSRT, toVTT, clampProgress, validateSegments, SUPPORTED_LANGUAGES, type SubtitleSegment } from "@/lib/subtitles";
 import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, type ActiveCampaignState } from "@/lib/pricing";
 
 interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
 
 type Step = "upload" | "transcribing" | "edit" | "exporting" | "done";
-
-const LANGUAGE_OPTIONS = [
-  { value: "zh", label: "中文（國語）" },
-  { value: "en", label: "英文" },
-  { value: "ja", label: "日文" },
-  { value: "ko", label: "韓文" },
-  { value: "yue", label: "廣東話" },
-];
 
 function fmtTime(s: number): string {
   const m = Math.floor(s / 60);
@@ -33,13 +25,9 @@ export function SubtitleWorkspace() {
   const [videoUrl, setVideoUrl] = useState("");
   const [vttUrl, setVttUrl] = useState("");
   const [step, setStep] = useState<Step>("upload");
-  const [language, setLanguage] = useState("zh");
-  const [model, setModel] = useState<"tiny" | "base">("base");
-  const [resolution, setResolution] = useState("1080p");
+  const [language, setLanguage] = useState("zh-TW");
   const [subtitleSize, setSubtitleSize] = useState<"small" | "medium" | "large">("medium");
   const [subtitlePosition, setSubtitlePosition] = useState<"bottom" | "top">("bottom");
-  const [denoise, setDenoise] = useState(true);
-  const [sharpen, setSharpen] = useState(0.8);
   const [burnIn, setBurnIn] = useState(true);
   const [segments, setSegments] = useState<SubtitleSegment[]>([]);
   const [progress, setProgress] = useState(0);
@@ -62,8 +50,8 @@ export function SubtitleWorkspace() {
   const maxMb = me?.maxFileSizeMb ?? 25;
   const canPro = me?.canProMode ?? false;
   const pricing = useMemo(
-    () => calculateDynamicToolCost(tool, { resolution }, 1, canPro, campaign),
-    [tool, resolution, canPro, campaign]
+    () => calculateDynamicToolCost(tool, {}, 1, canPro, campaign),
+    [tool, canPro, campaign]
   );
   const cost = pricing.totalCost;
 
@@ -86,7 +74,8 @@ export function SubtitleWorkspace() {
     if (!file) { setError("請先選擇影片檔案"); return; }
     setRunning(true); setError(""); setProgress(0); setStep("transcribing");
     try {
-      const segs = await transcribeVideo(file, { model, language }, (pct, m) => { setProgress(pct); setMsg(m); });
+      // 辨識模型由內部固定指定，不向使用者顯示模型選項
+      const segs = await transcribeVideo(file, { model: "base", language }, (pct, m) => { setProgress(clampProgress(pct)); setMsg(m); });
       setSegments(segs);
       refreshVtt(segs);
       setStep("edit");
@@ -128,7 +117,7 @@ export function SubtitleWorkspace() {
         const res = await fetch("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId: "vid-subtitles", inputNames: [file.name], inputSize: file.size, params: { language, model, resolution, subtitleSize, subtitlePosition, denoise, burnIn } }),
+          body: JSON.stringify({ toolId: "vid-subtitles", inputNames: [file.name], inputSize: file.size, params: { language, subtitleSize, subtitlePosition, burnIn } }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
@@ -137,8 +126,8 @@ export function SubtitleWorkspace() {
       const { outs, burnInUsed: used } = await burnSubtitles(
         file,
         segments,
-        { resolution: resolution as "original" | "1080p" | "2k" | "4k", denoise, sharpen, subtitleSize, subtitlePosition, burnIn, language },
-        (pct, m) => { setProgress(pct); setMsg(m); }
+        { subtitleSize, subtitlePosition, burnIn, language },
+        (pct, m) => { setProgress(clampProgress(pct)); setMsg(m); }
       );
       setBurnInUsed(used);
       const base = file.name.replace(/\.[^.]+$/, "");
@@ -184,9 +173,9 @@ export function SubtitleWorkspace() {
             {stepLabel}
           </div>
           <p className="mt-2 text-xs font-semibold leading-relaxed text-[#475569]">
-            辨識在您的瀏覽器端執行，影片不上傳。Whisper 會把說話內容轉成帶時間軸的字幕；
-            畫質提升為 Lanczos 插值升頻＋去噪＋銳化，不是 AI 重建，無法還原原片沒有的細節。
-            辨識準確度視音質而定，中文可能辨識為簡體，請在匯出前檢查並修正。
+            辨識在您的瀏覽器端執行，影片不上傳。系統會把說話內容轉成帶時間軸的字幕，
+            匯出時維持原片解析度；想提升畫質請使用「影片畫質提升」工具。
+            辨識準確度視音質而定；繁體中文是辨識後轉換的，極少數字可能轉換不準，請在匯出前檢查修正。
           </p>
         </div>
 
@@ -217,22 +206,12 @@ export function SubtitleWorkspace() {
         {file && step === "upload" && (
           <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
             <h3 className="mb-4 text-base font-black text-[#0F172A]">步驟 1：辨識設定</h3>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-black text-[#0F172A]">說話語言（必填）</label>
-                <select value={language} onChange={(e) => setLanguage(e.target.value)} className={selectCls}>
-                  {LANGUAGE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">選錯語言辨識會大幅失真；本工具不提供自動偵測（未指定語言時 Whisper 預設為英文）。</p>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-black text-[#0F172A]">辨識模型</label>
-                <select value={model} onChange={(e) => setModel(e.target.value as "tiny" | "base")} className={selectCls}>
-                  <option value="base">base 平衡（推薦，約 74MB）</option>
-                  <option value="tiny">tiny 快速（約 39MB，準確度較低）</option>
-                </select>
-                <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">首次使用需下載模型，之後瀏覽器會快取；長片分段辨識，時間較長請耐心等候。</p>
-              </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-black text-[#0F172A]">說話語言（必填）</label>
+              <select value={language} onChange={(e) => setLanguage(e.target.value)} className={selectCls}>
+                {SUPPORTED_LANGUAGES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">選錯語言辨識會大幅失真，請選擇影片說話的語言。首次使用需先下載，之後瀏覽器會快取；長片分段辨識，時間較長請耐心等候。</p>
             </div>
             <button onClick={runTranscribe} disabled={running} className="btn-shine mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20">
               {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
@@ -248,12 +227,12 @@ export function SubtitleWorkspace() {
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0284C7] text-white"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
                 <span>{msg || "處理中…"}</span>
               </div>
-              <span className="rounded-full bg-[#0284C7] px-3 py-0.5 text-xs font-black text-white">{progress}%</span>
+              <span className="rounded-full bg-[#0284C7] px-3 py-0.5 text-xs font-black text-white">{clampProgress(progress)}%</span>
             </div>
             <div className="relative h-4 overflow-hidden rounded-full bg-[#E2E8F0] shadow-inner p-0.5">
-              <div className="relative h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#00D2FF] to-[#0284C7] transition-all duration-300" style={{ width: `${Math.max(5, progress)}%` }} />
+              <div className="relative h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#00D2FF] to-[#0284C7] transition-all duration-300" style={{ width: `${Math.max(5, clampProgress(progress))}%` }} />
             </div>
-            <p className="mt-3 text-[11px] font-bold text-[#475569]">請勿關閉視窗；模型下載與辨識都在本機執行，長片需要較長時間。</p>
+            <p className="mt-3 text-[11px] font-bold text-[#475569]">請勿關閉視窗；下載與辨識都在本機執行，長片需要較長時間。</p>
           </div>
         )}
 
@@ -282,7 +261,8 @@ export function SubtitleWorkspace() {
                   <Plus className="h-3.5 w-3.5" /> 新增一句
                 </button>
               </div>
-              <p className="mb-3 text-xs font-semibold text-[#475569]">中文常被辨識為簡體字，請改為繁體再匯出；時間可微調，結束時間必須大於開始時間。</p>
+              {language === "zh-TW" && <p className="mb-3 text-xs font-semibold text-[#475569]">繁體中文由辨識結果轉換而來，極少數字可能轉換不準，請檢查修正；時間可微調，結束時間必須大於開始時間。</p>}
+              {language !== "zh-TW" && <p className="mb-3 text-xs font-semibold text-[#475569]">時間可微調，結束時間必須大於開始時間。</p>}
               <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
                 {segments.map((s, i) => (
                   <div key={i} className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
@@ -339,16 +319,6 @@ export function SubtitleWorkspace() {
           <h3 className="mb-4 text-base font-black text-[#0F172A]">步驟 3：匯出設定</h3>
           <div className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-black text-[#0F172A]">畫質目標解析度</label>
-              <select value={resolution} onChange={(e) => setResolution(e.target.value)} className={selectCls} disabled={step === "exporting"}>
-                <option value="1080p">1080p Full HD（1920×1080）</option>
-                <option value="2k">2K QHD（2560×1440）</option>
-                <option value="4k">4K UHD（3840×2160）</option>
-                <option value="original">維持原片尺寸</option>
-              </select>
-              <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">Lanczos 插值升頻＋去噪＋銳化，非 AI 重建；4K 檔案較大、耗時較久。</p>
-            </div>
-            <div>
               <label className="mb-1.5 block text-xs font-black text-[#0F172A]">字幕大小</label>
               <select value={subtitleSize} onChange={(e) => setSubtitleSize(e.target.value as "small" | "medium" | "large")} className={selectCls} disabled={step === "exporting"}>
                 <option value="small">小</option>
@@ -364,19 +334,9 @@ export function SubtitleWorkspace() {
               </select>
             </div>
             <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A] cursor-pointer">
-              <input type="checkbox" checked={denoise} onChange={(e) => setDenoise(e.target.checked)} className="h-4 w-4 accent-[#0284C7]" disabled={step === "exporting"} />
-              去噪（平滑壓縮噪點與雜訊）
-            </label>
-            <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A] cursor-pointer">
               <input type="checkbox" checked={burnIn} onChange={(e) => setBurnIn(e.target.checked)} className="h-4 w-4 accent-[#0284C7]" disabled={step === "exporting"} />
               燒錄字幕進畫面（關閉則為可開關的軟字幕軌）
             </label>
-            {canPro && (
-              <div>
-                <label className="mb-1.5 block text-xs font-black text-[#0F172A]">銳化強度（PRO）：{sharpen.toFixed(1)}</label>
-                <input type="range" min="0" max="1.5" step="0.1" value={sharpen} onChange={(e) => setSharpen(Number(e.target.value))} className="w-full accent-[#0284C7]" disabled={step === "exporting"} />
-              </div>
-            )}
           </div>
         </div>
 

@@ -40,6 +40,11 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
                   PRO 旗艦
                 </span>
               )}
+              {tool.isAi && (
+                <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-black tracking-wider text-violet-700">
+                  AI
+                </span>
+              )}
               {tool.comingSoon && (
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black tracking-wider text-amber-700">
                   即將推出
@@ -73,11 +78,18 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black text-[#0F172A]">{t.name}</h3>
-                  {t.requiresPro && (
-                    <span className="badge-pro rounded-full px-2 py-0.5 text-[9px] font-black">
-                      PRO
-                    </span>
-                  )}
+                  <span className="flex shrink-0 items-center gap-1">
+                    {t.isAi && (
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[9px] font-black text-violet-700">
+                        AI
+                      </span>
+                    )}
+                    {t.requiresPro && (
+                      <span className="badge-pro rounded-full px-2 py-0.5 text-[9px] font-black">
+                        PRO
+                      </span>
+                    )}
+                  </span>
                 </div>
                 <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#334155] font-medium">
                   {t.description}

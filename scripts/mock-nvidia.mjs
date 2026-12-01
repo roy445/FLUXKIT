@@ -3,7 +3,7 @@
 // - POST /v1/genai/black-forest-labs/flux.1-kontext-dev
 // - POST /v1/genai/black-forest-labs/flux.1-schnell
 // - POST /v1/genai/qwen/qwen-image-edit
-// - POST /v1/chat/completions（Nemotron OCR）
+// - POST /v1/chat/completions（Nemotron OCR / 連線測試的輕量聊天模型）
 // 控制端點（測試用）：
 // - POST /__mock__/fail429 { path, count }：讓該路徑先回 429 count 次再成功
 // - POST /__mock__/reset：清空計數與失敗設定
@@ -105,6 +105,21 @@ export function createMockServer() {
         }
         return send(200, {
           artifacts: [{ base64: TINY_PNG_B64, seed: 42, finishReason: "SUCCESS" }],
+        });
+      }
+
+      // 連線測試：輕量聊天模型，只回一個極短答案（不生成圖片）
+      if (body.model === "nvidia/nemotron-3.5-bolt-e4b") {
+        return send(200, {
+          id: "chatcmpl-mock",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "OK" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
         });
       }
 
