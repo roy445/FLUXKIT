@@ -260,6 +260,83 @@ body {
 [data-festival="lunar_new_year"] .card-hover:hover { border-color: #B91C1C; box-shadow: 0 20px 40px -10px rgba(185, 28, 28, 0.25); }
 [data-festival="lunar_new_year"] .text-shimmer { background-image: linear-gradient(110deg, #B91C1C 20%, #D97706 40%, #7F1D1D 60%, #B91C1C 80%); }
 
+/* ---------- Amber/gold accent family follows the theme ----------
+   The sky-blue tokens above are not the only accent: a second accent
+   family (amber/gold #F59E0B buttons, #FDE68A borders, #FFF8E1 input
+   backgrounds, #B45309 links) is used by the auth pages (login /
+   register / forgot-password), the dashboard, admin pages, feedback
+   forms, FAQ and the gift page. It was never remapped, so those pages
+   stayed amber in every theme while the rest of the site changed —
+   the site looked half-themed. Same token-remap pattern as the
+   sky-blue family: primary buttons/links/accents take the theme
+   primary, borders and input backgrounds take the theme tints.
+   Semantic colours are deliberately NOT remapped here: violet PRO
+   (#7C3AED), red error/danger (#DC2626), status green/red/amber text,
+   and the brand logo / mascot artwork. */
+[data-festival="christmas"] [class~="bg-[#F59E0B]"] { background-color: #1E7A4C; }
+[data-festival="christmas"] [class~="hover:bg-[#D97706]"]:hover { background-color: #166534; }
+[data-festival="christmas"] [class~="bg-[#D97706]"] { background-color: #166534; }
+[data-festival="christmas"] [class~="text-[#D97706]"] { color: #166534; }
+[data-festival="christmas"] [class~="text-[#F59E0B]"] { color: #1E7A4C; }
+[data-festival="christmas"] [class~="accent-[#F59E0B]"] { accent-color: #1E7A4C; }
+[data-festival="christmas"] [class~="focus:border-[#F59E0B]"]:focus { border-color: #1E7A4C; }
+[data-festival="christmas"] [class~="border-[#FDE68A]"] { border-color: #BBF7D0; }
+[data-festival="christmas"] [class~="bg-[#FFF8E1]"] { background-color: #F0FDF4; }
+[data-festival="christmas"] [class~="bg-[#FFFBEB]"] { background-color: #F0FDF4; }
+[data-festival="christmas"] [class~="bg-[#FEF3C7]"] { background-color: #DCFCE7; }
+[data-festival="christmas"] [class~="bg-[#FFF3CD]"] { background-color: #DCFCE7; }
+[data-festival="christmas"] [class~="text-[#B45309]"] { color: #166534; }
+[data-festival="christmas"] [class~="text-[#92400E]"] { color: #14532D; }
+[data-festival="christmas"] [class~="text-[#B8860B]"] { color: #166534; }
+[data-festival="christmas"] [class~="border-[#D97706]"] { border-color: #166534; }
+[data-festival="halloween"] [class~="bg-[#F59E0B]"] { background-color: #EA580C; }
+[data-festival="halloween"] [class~="hover:bg-[#D97706]"]:hover { background-color: #9A3412; }
+[data-festival="halloween"] [class~="bg-[#D97706]"] { background-color: #9A3412; }
+[data-festival="halloween"] [class~="text-[#D97706]"] { color: #9A3412; }
+[data-festival="halloween"] [class~="text-[#F59E0B]"] { color: #EA580C; }
+[data-festival="halloween"] [class~="accent-[#F59E0B]"] { accent-color: #EA580C; }
+[data-festival="halloween"] [class~="focus:border-[#F59E0B]"]:focus { border-color: #EA580C; }
+[data-festival="halloween"] [class~="border-[#FDE68A]"] { border-color: #FED7AA; }
+[data-festival="halloween"] [class~="bg-[#FFF8E1]"] { background-color: #FFF7ED; }
+[data-festival="halloween"] [class~="bg-[#FFFBEB]"] { background-color: #FFF7ED; }
+[data-festival="halloween"] [class~="bg-[#FEF3C7]"] { background-color: #FFEDD5; }
+[data-festival="halloween"] [class~="bg-[#FFF3CD]"] { background-color: #FFEDD5; }
+[data-festival="halloween"] [class~="text-[#B45309]"] { color: #9A3412; }
+[data-festival="halloween"] [class~="text-[#92400E]"] { color: #7C2D12; }
+[data-festival="halloween"] [class~="text-[#B8860B]"] { color: #9A3412; }
+[data-festival="halloween"] [class~="border-[#D97706]"] { border-color: #9A3412; }
+[data-festival="lunar_new_year"] [class~="bg-[#F59E0B]"] { background-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="hover:bg-[#D97706]"]:hover { background-color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="bg-[#D97706]"] { background-color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="text-[#D97706]"] { color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="text-[#F59E0B]"] { color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="accent-[#F59E0B]"] { accent-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="focus:border-[#F59E0B]"]:focus { border-color: #B91C1C; }
+[data-festival="lunar_new_year"] [class~="border-[#FDE68A]"] { border-color: #FECACA; }
+[data-festival="lunar_new_year"] [class~="bg-[#FFF8E1]"] { background-color: #FEF2F2; }
+[data-festival="lunar_new_year"] [class~="bg-[#FFFBEB]"] { background-color: #FEF2F2; }
+[data-festival="lunar_new_year"] [class~="bg-[#FEF3C7]"] { background-color: #FEE2E2; }
+[data-festival="lunar_new_year"] [class~="bg-[#FFF3CD]"] { background-color: #FEE2E2; }
+[data-festival="lunar_new_year"] [class~="text-[#B45309]"] { color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="text-[#92400E]"] { color: #7F1D1D; }
+[data-festival="lunar_new_year"] [class~="text-[#B8860B]"] { color: #991B1B; }
+[data-festival="lunar_new_year"] [class~="border-[#D97706]"] { border-color: #7F1D1D; }
+/* Full-width light bands and layout backgrounds follow the page tint
+   too (home / pricing sections, admin + dashboard layouts, table-row
+   and button hovers); the small slate hover tint follows as well. */
+[data-festival="christmas"] [class~="bg-[#F8FAFC]"] { background-color: #E7F3EC; }
+[data-festival="christmas"] [class~="hover:bg-[#F8FAFC]"]:hover { background-color: #E7F3EC; }
+[data-festival="christmas"] [class~="bg-[#F1F5F9]"] { background-color: #DCFCE7; }
+[data-festival="christmas"] [class~="hover:bg-[#F1F5F9]"]:hover { background-color: #DCFCE7; }
+[data-festival="halloween"] [class~="bg-[#F8FAFC]"] { background-color: #FBF0E4; }
+[data-festival="halloween"] [class~="hover:bg-[#F8FAFC]"]:hover { background-color: #FBF0E4; }
+[data-festival="halloween"] [class~="bg-[#F1F5F9]"] { background-color: #FFEDD5; }
+[data-festival="halloween"] [class~="hover:bg-[#F1F5F9]"]:hover { background-color: #FFEDD5; }
+[data-festival="lunar_new_year"] [class~="bg-[#F8FAFC]"] { background-color: #FCEEE4; }
+[data-festival="lunar_new_year"] [class~="hover:bg-[#F8FAFC]"]:hover { background-color: #FCEEE4; }
+[data-festival="lunar_new_year"] [class~="bg-[#F1F5F9]"] { background-color: #FEE2E2; }
+[data-festival="lunar_new_year"] [class~="hover:bg-[#F1F5F9]"]:hover { background-color: #FEE2E2; }
+
 /* Whole-page background follows the theme (2026-12-01): the page body
    and full-width white section bands take a soft theme tint; rounded
    cards/panels keep their white surface so text stays readable and

@@ -225,4 +225,78 @@ check("decorations 用 SVG 樹/南瓜/蝙蝠/蜘蛛網，不用 emoji 做聖誕�
   assert.ok(!decorations.includes("👻"), "ghost emoji must be gone");
 });
 
+// ---------- 主題全站覆蓋（2026-12-02：登入/註冊頁也要一起換） ----------
+// 琥珀/金色系（#F59E0B 按鈕、#FDE68A 邊框、#FFF8E1 輸入底、#B45309
+// 連結）是登入、註冊、忘記密碼、儀表板、管理後台、回饋表單、FAQ、
+// 禮物頁共用的第二主色，之前完全沒有節慶覆寫——那些頁面在任何主題
+// 下都是同一個琥珀色，看起來只有半個網站換了主題。
+check("CSS: 琥珀/金色系跟隨主題（登入/註冊/儀表板/管理後台/回饋/禮物）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  const expected: Array<[string, string, string]> = [
+    // [theme, token, value]
+    ["christmas", 'bg-[#F59E0B]', "#1E7A4C"],
+    ["halloween", 'bg-[#F59E0B]', "#EA580C"],
+    ["lunar_new_year", 'bg-[#F59E0B]', "#B91C1C"],
+    ["christmas", 'border-[#FDE68A]', "#BBF7D0"],
+    ["halloween", 'border-[#FDE68A]', "#FED7AA"],
+    ["lunar_new_year", 'border-[#FDE68A]', "#FECACA"],
+    ["christmas", 'bg-[#FFF8E1]', "#F0FDF4"],
+    ["halloween", 'bg-[#FFF8E1]', "#FFF7ED"],
+    ["lunar_new_year", 'bg-[#FFF8E1]', "#FEF2F2"],
+    ["christmas", 'text-[#B45309]', "#166534"],
+    ["halloween", 'text-[#B45309]', "#9A3412"],
+    ["lunar_new_year", 'text-[#B45309]', "#7F1D1D"],
+    ["christmas", 'accent-[#F59E0B]', "#1E7A4C"],
+    ["halloween", 'accent-[#F59E0B]', "#EA580C"],
+    ["lunar_new_year", 'accent-[#F59E0B]', "#B91C1C"],
+    ["christmas", 'focus:border-[#F59E0B]', "#1E7A4C"],
+    ["halloween", 'focus:border-[#F59E0B]', "#EA580C"],
+    ["lunar_new_year", 'focus:border-[#F59E0B]', "#B91C1C"],
+  ];
+  for (const [theme, token, value] of expected) {
+    assert.ok(
+      css.includes(`[data-festival="${theme}"] [class~="${token}"]`),
+      `${theme} ${token} must be remapped`,
+    );
+    assert.ok(css.includes(value), `${theme} ${token} must use ${value}`);
+  }
+  // 按鈕 hover（深色）與淺色面板也要跟著換。
+  assert.ok(css.includes('[data-festival="christmas"] [class~="hover:bg-[#D97706]"]:hover { background-color: #166534; }'));
+  assert.ok(css.includes('[data-festival="halloween"] [class~="bg-[#D97706]"] { background-color: #9A3412; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="text-[#D97706]"] { color: #7F1D1D; }'));
+  assert.ok(css.includes('[data-festival="christmas"] [class~="bg-[#FFFBEB]"] { background-color: #F0FDF4; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="bg-[#FFF3CD]"] { background-color: #FEE2E2; }'));
+  assert.ok(css.includes('[data-festival="halloween"] [class~="text-[#92400E]"] { color: #7C2D12; }'));
+});
+check("CSS: 全幅淺色區塊與 layout 底色跟隨主題（首頁/價目表/管理後台）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('[data-festival="christmas"] [class~="bg-[#F8FAFC]"] { background-color: #E7F3EC; }'));
+  assert.ok(css.includes('[data-festival="halloween"] [class~="bg-[#F8FAFC]"] { background-color: #FBF0E4; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="bg-[#F8FAFC]"] { background-color: #FCEEE4; }'));
+  assert.ok(css.includes('[data-festival="christmas"] [class~="hover:bg-[#F1F5F9]"]:hover { background-color: #DCFCE7; }'));
+  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="hover:bg-[#F1F5F9]"]:hover { background-color: #FEE2E2; }'));
+});
+check("auth 頁在 root layout 的 provider 內（沒有自己的 layout 繞過主題）", () => {
+  assert.throws(() => readFileSync("src/app/login/layout.tsx", "utf-8"));
+  assert.throws(() => readFileSync("src/app/register/layout.tsx", "utf-8"));
+  assert.throws(() => readFileSync("src/app/forgot-password/layout.tsx", "utf-8"));
+  for (const p of ["login", "register", "forgot-password"]) {
+    const src = readFileSync(`src/app/${p}/page.tsx`, "utf-8");
+    assert.ok(src.includes('bg-[#F59E0B]'), `${p} submit button uses the remapped amber token`);
+    assert.ok(src.includes('border-[#FDE68A]'), `${p} card/input uses the remapped amber border token`);
+  }
+});
+check("forgot-password 提示用深色文字（淺紅/淺綠字在淺底上看不清）", () => {
+  const src = readFileSync("src/app/forgot-password/page.tsx", "utf-8");
+  assert.ok(!src.includes("text-red-200"), "light red text on a light red background is unreadable");
+  assert.ok(!src.includes("text-emerald-200"), "light green text on a light green background is unreadable");
+  assert.ok(src.includes("text-red-700"), "error must use the dark red text like login/register");
+  assert.ok(src.includes("text-emerald-700"), "success must use the dark green text like login/register");
+});
+check("自訂 404 頁存在且用主題主色按鈕", () => {
+  const src = readFileSync("src/app/not-found.tsx", "utf-8");
+  assert.ok(src.includes('bg-[#0284C7]'), "404 button uses the remapped sky-blue token");
+  assert.ok(src.includes('href="/"'), "404 links back home");
+});
+
 console.log(`\nAll ${passed} festival checks passed.`);
