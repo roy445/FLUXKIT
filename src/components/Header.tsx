@@ -216,11 +216,14 @@ export function Header() {
 
   return (
     <header
-      className="sticky top-0 z-50 border-b-2 border-[#E2E8F0] bg-white/95 backdrop-blur-md"
+      // sticky 頂部貼齊安全區：安裝版 PWA（viewport-fit=cover）時，捲動
+      // 到頂的頁首停在瀏海/狀態列下方，而不是被它蓋住；一般瀏覽器
+      // env() 為 0，行為不變。
+      className="sticky top-[env(safe-area-inset-top,0px)] z-50 border-b-2 border-[#E2E8F0] bg-white/95 backdrop-blur-md"
       onMouseLeave={() => setActiveMenu(null)}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6">
-        <Link href="/" className="shrink-0 transition hover:opacity-90">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
+        <Link href="/" className="flex min-h-11 shrink-0 items-center transition hover:opacity-90">
           <FluxLogo />
         </Link>
 
@@ -249,8 +252,11 @@ export function Header() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2.5">
-          <InstallButton />
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+          {/* 安裝按鈕：手機上移進漢堡選單（頁首塞不下），≥md 才放頁首 */}
+          <div className="hidden md:block">
+            <InstallButton />
+          </div>
           <div className="relative hidden md:block">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
             <input
@@ -262,13 +268,13 @@ export function Header() {
                 }
               }}
               placeholder="搜尋工具…"
-              className="w-40 rounded-full border-2 border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-9 pr-3 text-xs font-bold text-[#0F172A] outline-none transition focus:w-56 focus:border-[#0284C7] focus:bg-white"
+              className="h-11 w-40 rounded-full border-2 border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs font-bold text-[#0F172A] outline-none transition focus:w-56 focus:border-[#0284C7] focus:bg-white"
             />
           </div>
 
           {me ? (
             <>
-              <Link href="/dashboard/notifications" aria-label="站內信箱" title="站內信箱" className="relative rounded-full p-2 text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]">
+              <Link href="/dashboard/notifications" aria-label="站內信箱" title="站內信箱" className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]">
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </Link>
@@ -299,7 +305,7 @@ export function Header() {
               <div className="relative">
                 <button
                   onClick={() => setMenu(!menu)}
-                  className={`flex items-center gap-2 rounded-full border-2 bg-white py-1 pl-1 pr-3 text-xs font-bold text-[#0F172A] transition hover:shadow-md ${
+                  className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border-2 bg-white py-1 pl-1 pr-3 text-xs font-bold text-[#0F172A] transition hover:shadow-md ${
                     (me.planName || "").toLowerCase().includes("ultimate")
                       ? "border-cyan-400 ring-2 ring-cyan-400/20"
                       : Boolean(me.canProMode)
@@ -380,21 +386,23 @@ export function Header() {
             <>
               <Link
                 href="/login"
-                className="rounded-xl px-3.5 py-2 text-xs font-bold text-[#334155] transition hover:text-[#0284C7]"
+                className="flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-bold text-[#334155] transition hover:text-[#0284C7]"
               >
                 登入
               </Link>
               <Link
                 href="/register"
-                className="btn-shine rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white transition hover:bg-[#0369A1] shadow-md shadow-[#0284C7]/20"
+                className="btn-shine flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-xl bg-[#0284C7] px-3 py-2.5 text-xs font-black text-white transition hover:bg-[#0369A1] shadow-md shadow-[#0284C7]/20 sm:px-4"
               >
-                免費註冊
+                {/* 360px 頁首塞不下「免費註冊」四個字，<sm 只顯示「註冊」 */}
+                <span className="hidden sm:inline">免費註冊</span>
+                <span className="sm:hidden">註冊</span>
               </Link>
             </>
           )}
 
           <button
-            className="lg:hidden p-2 rounded-xl hover:bg-[#F1F5F9]"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl hover:bg-[#F1F5F9] lg:hidden"
             onClick={() => setOpen(!open)}
             aria-label="選單"
           >
@@ -432,12 +440,16 @@ export function Header() {
             className="overflow-hidden border-t-2 border-[#E2E8F0] bg-white lg:hidden"
           >
             <div className="px-4 py-3 flex flex-col gap-1 text-sm max-h-[70vh] overflow-y-auto scrollbar-thin">
-              <Link href="/" className="rounded-xl px-3 py-2 font-bold text-[#0F172A] hover:bg-[#F1F5F9]">
+              {/* 安裝按鈕：<md 時只在漢堡選單裡出現（頁首塞不下） */}
+              <div className="pb-1 md:hidden">
+                <InstallButton />
+              </div>
+              <Link href="/" className="flex min-h-11 items-center rounded-xl px-3 py-2.5 font-bold text-[#0F172A] hover:bg-[#F1F5F9]">
                 首頁
               </Link>
               <button
                 onClick={() => setMobileExpanded(mobileExpanded === "tools" ? null : "tools")}
-                className="flex items-center justify-between rounded-xl px-3 py-2 font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
+                className="flex min-h-11 items-center justify-between rounded-xl px-3 py-2.5 font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
               >
                 所有工具
                 <ChevronDown
@@ -456,7 +468,7 @@ export function Header() {
                       <div key={cat} className="py-1">
                         <Link
                           href={`/tools/${cat}`}
-                          className="flex items-center gap-2 px-3 py-1 font-black text-[#0284C7]"
+                          className="flex min-h-11 items-center gap-2 px-3 py-2.5 font-black text-[#0284C7]"
                         >
                           {CAT_ICON[cat]}
                           {CATEGORY_LABEL[cat]}
@@ -465,7 +477,7 @@ export function Header() {
                           <Link
                             key={t.id}
                             href={`/tools/${cat}/${t.id}`}
-                            className="flex items-center justify-between rounded-lg px-6 py-1 text-xs font-semibold text-[#475569] hover:text-[#0284C7]"
+                            className="flex min-h-11 items-center justify-between rounded-lg px-6 py-2.5 text-xs font-semibold text-[#475569] hover:text-[#0284C7]"
                           >
                             <span>{t.name}</span>
                             {t.requiresPro && (
@@ -493,7 +505,7 @@ export function Header() {
                 <Link
                   key={h}
                   href={h}
-                  className="rounded-xl px-3 py-2 font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
+                  className="flex min-h-11 items-center rounded-xl px-3 py-2.5 font-bold text-[#0F172A] hover:bg-[#F1F5F9]"
                 >
                   {l}
                 </Link>

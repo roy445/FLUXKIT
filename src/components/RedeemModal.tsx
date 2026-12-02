@@ -56,7 +56,9 @@ export function RedeemModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        // 手機版是底部彈出卡片（bottom sheet）：貼齊底部、圓角只在上方、
+        // 底部吃安全區（手勢列），可捲動；桌機維持置中卡片。
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -72,11 +74,11 @@ export function RedeemModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
             transition={{ duration: 0.25 }}
-            className="relative w-full max-w-md rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 sm:p-7 shadow-2xl"
+            className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border-2 border-b-0 border-[#E2E8F0] bg-white p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:border-b-2 sm:p-7 sm:pb-7"
           >
             <button
               onClick={onClose}
-              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+              className="absolute right-3 top-3 flex min-h-11 min-w-11 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
               aria-label="關閉"
             >
               <X className="h-5 w-5" />
@@ -112,7 +114,7 @@ export function RedeemModal({
                     <button
                       type="button"
                       onClick={() => setCode("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600"
+                      className="absolute right-2 top-1/2 flex min-h-11 -translate-y-1/2 items-center px-3 text-xs font-bold text-slate-400 hover:text-slate-600"
                     >
                       清空
                     </button>

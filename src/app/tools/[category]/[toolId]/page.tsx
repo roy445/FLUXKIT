@@ -56,7 +56,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
           </div>
           <Link
             href={`/tools/${category}`}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-sm font-bold text-[#0F172A] transition hover:border-[#0284C7] hover:bg-[#F8FAFC]"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-sm font-bold text-[#0F172A] transition hover:border-[#0284C7] hover:bg-[#F8FAFC]"
           >
             <ArrowLeft className="h-4 w-4" />
             返回分類

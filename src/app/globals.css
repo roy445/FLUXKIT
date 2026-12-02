@@ -13,11 +13,13 @@
   --color-line: #E2E8F0;
 }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body {
   background: #F8FAFC;
   color: #111827;
   font-family: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  /* 安全網而已：手機版實測（安全網關掉後）沒有任何元素真的溢出；
+     真正的溢出來源都要修掉，不能靠這行藏起來。 */
   overflow-x: hidden;
 }
 ::selection { background: #0284C7; color: #FFFFFF; }

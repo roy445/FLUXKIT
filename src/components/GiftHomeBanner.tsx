@@ -35,7 +35,7 @@ export default function GiftHomeBanner() {
         </div>
         <Link
           href="/gift"
-          className="shrink-0 rounded-xl bg-[#DC2626] px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-[#B91C1C]"
+          className="shrink-0 min-h-11 rounded-xl bg-[#DC2626] px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-[#B91C1C]"
         >
           去領禮物
         </Link>

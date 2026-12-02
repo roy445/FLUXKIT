@@ -285,7 +285,7 @@ export function RepairWorkspace() {
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
                 onClick={() => downloadBlob(result.blob, file!.name.replace(/\.[^.]+$/, "") + "_repaired.png")}
-                className="flex items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
+                className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載修復成果
               </button>
@@ -299,13 +299,13 @@ export function RepairWorkspace() {
           <div className="mb-3 flex rounded-2xl bg-white p-1 border border-[#E2E8F0]">
             <button
               onClick={() => setAiMode(false)}
-              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${!aiMode ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${!aiMode ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
             >
               本地模式（免費）
             </button>
             <button
               onClick={() => setAiMode(true)}
-              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
             >
               AI 模式（NVIDIA）
             </button>
@@ -328,7 +328,7 @@ export function RepairWorkspace() {
                   value={aiPrompt}
                   onChange={(e) => setAiPrompt(e.target.value)}
                   placeholder="例如：fill with clean wall texture"
-                  className="w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none focus:border-[#7C3AED]"
+                  className="w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none focus:border-[#7C3AED]"
                 />
               </div>
             </div>
@@ -393,13 +393,13 @@ export function RepairWorkspace() {
           <div className="flex gap-2 pt-1">
             <button
               onClick={undo}
-              className="flex-1 rounded-xl border-2 border-[#E2E8F0] bg-white py-2 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+              className="flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               復原上一筆
             </button>
             <button
               onClick={resetMask}
-              className="flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white py-2 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+              className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               清空遮罩

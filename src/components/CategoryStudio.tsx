@@ -18,7 +18,7 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
           <button
             key={t.id}
             onClick={() => setSelected(t.id)}
-            className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition ${
+            className={`flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-bold transition ${
               t.id === selected
                 ? "bg-[#0284C7] text-white shadow-md shadow-[#0284C7]/20"
                 : "border-2 border-[#E2E8F0] bg-white text-[#334155] hover:border-[#0284C7] hover:text-[#0284C7]"

@@ -101,7 +101,7 @@ export function BeforeAfter({
           tabIndex={0}
           onKeyDown={onKeyDown}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border-2 border-[#0284C7] bg-white text-[#0284C7] shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] focus-visible:ring-offset-2"
+          className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full border-2 border-[#0284C7] bg-white text-[#0284C7] shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] focus-visible:ring-offset-2"
           style={{ left: `${pos}%` }}
         >
           <ChevronsLeftRight className="h-5 w-5" />

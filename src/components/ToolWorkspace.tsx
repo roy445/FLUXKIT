@@ -33,7 +33,7 @@ function ParamField({ p, value, onChange }: { p: ProParam; value: unknown; onCha
               onClick={() => setShowTooltip(!showTooltip)}
               onMouseEnter={() => setShowTooltip(true)}
               onMouseLeave={() => setShowTooltip(false)}
-              className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-[#0284C7] hover:bg-sky-200 transition"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-sky-100 px-3 py-2 text-[10px] font-black text-[#0284C7] hover:bg-sky-200 transition"
               title="點擊查看專有名詞白話名詞解釋"
             >
               <span>名詞解釋</span>
@@ -56,7 +56,7 @@ function ParamField({ p, value, onChange }: { p: ProParam; value: unknown; onCha
           id={id}
           value={String(value ?? p.default)}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7] focus:bg-white"
+          className="w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7] focus:bg-white"
         >
           {p.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
@@ -72,7 +72,7 @@ function ParamField({ p, value, onChange }: { p: ProParam; value: unknown; onCha
           <span>{p.help}</span>
         </label>
       ) : p.type === "range" ? (
-        <div className="flex items-center gap-3 pt-1">
+        <div className="flex min-h-11 items-center gap-3 pt-1">
           <input
             id={id}
             type="range"
@@ -338,7 +338,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           </p>
           <button
             onClick={() => inputRef.current?.click()}
-            className="btn-shine mt-4 rounded-xl bg-[#0284C7] px-6 py-2.5 text-sm font-black text-white hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
+            className="btn-shine mt-4 rounded-xl bg-[#0284C7] px-6 py-3 min-h-11 text-sm font-black text-white hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
             選擇檔案
           </button>
@@ -361,7 +361,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-black text-[#0F172A]">已選擇檔案（{files.length}）</h3>
-              <button onClick={() => { setFiles([]); setRegionMask(null); }} className="text-xs font-bold text-[#64748B] hover:text-red-500">
+              <button onClick={() => { setFiles([]); setRegionMask(null); }} className="flex min-h-11 items-center px-2 text-xs font-bold text-[#64748B] hover:text-red-500">
                 全部清除
               </button>
             </div>
@@ -379,7 +379,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                     <p className="truncate text-sm font-bold text-[#0F172A]">{f.name}</p>
                     <p className="text-xs font-medium text-[#475569]">{formatBytes(f.size)}</p>
                   </div>
-                  <button onClick={() => { setFiles(files.filter((_, x) => x !== i)); setRegionMask(null); }} className="p-1.5 text-[#64748B] hover:text-red-500">
+                  <button onClick={() => { setFiles(files.filter((_, x) => x !== i)); setRegionMask(null); }} className="flex min-h-11 min-w-11 items-center justify-center text-[#64748B] hover:text-red-500">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -461,7 +461,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                   <span className="truncate mr-3">{r.name} · {formatBytes(r.blob.size)}</span>
                   <button
                     onClick={() => downloadBlob(r.blob, r.name)}
-                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
+                    className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
                   >
                     <Download className="h-4 w-4" /> 下載
                   </button>
@@ -491,13 +491,13 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             <div className="mb-3 flex rounded-2xl bg-white p-1 border border-[#E2E8F0]">
               <button
                 onClick={() => setAiMode(false)}
-                className={`flex-1 rounded-xl py-2 text-xs font-black transition ${!aiMode ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+                className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${!aiMode ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
               >
                 本地模式（免費）
               </button>
               <button
                 onClick={() => setAiMode(true)}
-                className={`flex-1 rounded-xl py-2 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
+                className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
               >
                 AI 模式（NVIDIA）
               </button>
@@ -538,7 +538,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           <div className="mb-4 flex rounded-2xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
             <button
               onClick={() => setMode("basic")}
-              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${
                 mode === "basic" ? "bg-white text-[#0F172A] shadow-xs" : "text-[#475569] hover:text-[#0F172A]"
               }`}
             >
@@ -546,7 +546,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             </button>
             <button
               onClick={() => setMode("pro")}
-              className={`flex-1 rounded-xl py-2 text-xs font-black transition ${
+              className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${
                 mode === "pro" ? "badge-pro text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"
               }`}
             >
@@ -662,7 +662,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                 />
                 <button
                   onClick={savePreset}
-                  className="rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover:bg-[#0369A1]"
+                  className="min-h-11 rounded-xl bg-[#0284C7] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0369A1]"
                 >
                   儲存
                 </button>
@@ -670,11 +670,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
               <div className="mt-3 space-y-1.5">
                 {presets.length === 0 && <p className="text-xs font-medium text-[#64748B]">尚無預設，調好參數可一鍵存檔。</p>}
                 {presets.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs border border-[#E2E8F0]">
+                  <div key={p.id} className="flex min-h-11 items-center justify-between rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs border border-[#E2E8F0]">
                     <button onClick={() => { setParams(p.params); setMode("pro"); }} className="truncate font-bold text-[#0F172A] hover:text-[#0284C7]">
                       {p.name}
                     </button>
-                    <button onClick={() => deletePreset(p.id)} className="text-[#64748B] hover:text-red-500">
+                    <button onClick={() => deletePreset(p.id)} aria-label="刪除預設" className="flex min-h-11 min-w-11 items-center justify-center text-[#64748B] hover:text-red-500">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>

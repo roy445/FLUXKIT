@@ -272,7 +272,7 @@ export default function HomePage() {
                   免信用卡立即開通，即刻暢享全站 50+ 工具。
                 </p>
               </div>
-              <Link href="/register" className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs">
+              <Link href="/register" className="mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs">
                 立即領取 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -289,7 +289,7 @@ export default function HomePage() {
                   每天回到會員總覽打卡一次：免費 10 點／PRO 20 點／ULTIMATE 50 點。
                 </p>
               </div>
-              <Link href="/dashboard" className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">
+              <Link href="/dashboard" className="mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">
                 前往簽到 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -306,7 +306,7 @@ export default function HomePage() {
                   分享專屬邀請碼，好友註冊成功雙方各得 20 點。
                 </p>
               </div>
-              <Link href="/dashboard" className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">
+              <Link href="/dashboard" className="mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">
                 複製邀請碼 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -323,7 +323,7 @@ export default function HomePage() {
                   輸入官方流通之專屬序號，點數立即入帳且永久有效。
                 </p>
               </div>
-              <Link href="/dashboard/credits" className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">
+              <Link href="/dashboard/credits" className="mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-xs font-black text-[#0F172A] hover:border-[#0284C7] transition">
                 輸入代碼兌換 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>

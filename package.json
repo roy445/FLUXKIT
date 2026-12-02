@@ -13,7 +13,8 @@
     "test:festival": "tsx scripts/test-festival.mts",
     "test:region": "tsx scripts/test-region.mts",
     "test:gift": "tsx scripts/test-gift.mts",
-    "test:pwa": "tsx scripts/test-pwa.mts"
+    "test:pwa": "tsx scripts/test-pwa.mts",
+    "test:mobile": "tsx scripts/test-mobile.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

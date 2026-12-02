@@ -7,8 +7,13 @@ export function FluxLogo({
   withText?: boolean;
   animated?: boolean;
 }) {
+  // 手機版量身縮小：預設尺寸時圖示 28px（桌機 36px）、字標 15px
+  // （桌機 18px），9px 副標在手機上根本看不清，直接隱藏 — 這樣
+  // 360px 的頁首才塞得下 logo＋登入＋註冊＋漢堡選單。
+  // 非預設尺寸（例如首頁 hero 的 130px 大圖）不受影響。
+  const isDefaultSize = size === 36;
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
+    <span className="inline-flex items-center gap-2 sm:gap-2.5 select-none">
       <svg
         width={size}
         height={size}
@@ -16,7 +21,7 @@ export function FluxLogo({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-label="FLUXKIT Logo"
-        className={animated ? "animate-glow" : ""}
+        className={`${animated ? "animate-glow " : ""}${isDefaultSize ? "h-7 w-7 sm:h-9 sm:w-9" : ""}`}
       >
         <defs>
           {/* 深邃漸層 */}
@@ -114,7 +119,7 @@ export function FluxLogo({
 
       {withText && (
         <span className="flex flex-col">
-          <span className="flex items-center text-[18px] font-black tracking-[0.16em] leading-none text-[#0F172A]">
+          <span className="flex items-center text-[15px] font-black tracking-[0.16em] leading-none text-[#0F172A] sm:text-[18px]">
             <span>FLU</span>
             <span className="relative text-[#0284C7]">
               X
@@ -122,7 +127,8 @@ export function FluxLogo({
             </span>
             <span>KIT</span>
           </span>
-          <span className="block text-[9px] font-bold tracking-[0.26em] text-[#64748B] mt-1">
+          {/* 9px 副標在手機上看不清，<sm 直接隱藏 */}
+          <span className="mt-1 hidden text-[9px] font-bold tracking-[0.26em] text-[#64748B] sm:block">
             FILE &amp; MEDIA STUDIO
           </span>
         </span>

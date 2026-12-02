@@ -37,27 +37,27 @@ export function Footer() {
           </h4>
           <ul className="space-y-2 text-xs font-bold text-[#475569]">
             <li>
-              <Link href="/tools/image" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/tools/image" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <ImageIcon className="h-4 w-4 text-[#0284C7]" /> 圖片工具（插值升頻）
               </Link>
             </li>
             <li>
-              <Link href="/tools/video" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/tools/video" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <Video className="h-4 w-4 text-[#0284C7]" /> 影片工具 (4K 超清)
               </Link>
             </li>
             <li>
-              <Link href="/tools/pdf" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/tools/pdf" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <FileText className="h-4 w-4 text-[#0284C7]" /> PDF 工具 (合併/簽名)
               </Link>
             </li>
             <li>
-              <Link href="/tools/audio" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/tools/audio" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <Music className="h-4 w-4 text-[#0284C7]" /> 音訊工具 (剪輯轉檔)
               </Link>
             </li>
             <li>
-              <Link href="/tools/document" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/tools/document" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <FolderArchive className="h-4 w-4 text-[#0284C7]" /> 文件工具 (Office 轉檔)
               </Link>
             </li>
@@ -71,22 +71,22 @@ export function Footer() {
           </h4>
           <ul className="space-y-2 text-xs font-bold text-[#475569]">
             <li>
-              <Link href="/pricing" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/pricing" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <Crown className="h-4 w-4 text-[#7C3AED]" /> 會員方案 (Free / PRO / Ultimate)
               </Link>
             </li>
             <li>
-              <Link href="/dashboard" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/dashboard" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <LayoutDashboard className="h-4 w-4 text-[#0284C7]" /> 會員總覽中心
               </Link>
             </li>
             <li>
-              <Link href="/dashboard/feedback" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/dashboard/feedback" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <MessageSquare className="h-4 w-4 text-[#0284C7]" /> 意見回饋與需求投票
               </Link>
             </li>
             <li>
-              <Link href="/help" className="flex items-center gap-2 hover:text-[#0284C7] transition">
+              <Link href="/help" className="flex items-center gap-2 transition hover:text-[#0284C7] max-lg:min-h-11">
                 <LifeBuoy className="h-4 w-4 text-[#0284C7]" /> 幫助中心與常見問答
               </Link>
             </li>
@@ -99,10 +99,10 @@ export function Footer() {
             隱私條款與安全
           </h4>
           <ul className="space-y-2 text-xs font-bold text-[#475569]">
-            <li><Link href="/terms" className="hover:text-[#0284C7] transition">服務條款 (Terms)</Link></li>
-            <li><Link href="/privacy" className="hover:text-[#0284C7] transition">隱私政策 (Privacy)</Link></li>
-            <li><Link href="/copyright" className="hover:text-[#0284C7] transition">版權政策 (Copyright)</Link></li>
-            <li><Link href="/about" className="hover:text-[#0284C7] transition">關於 FLUXKIT 團隊</Link></li>
+            <li><Link href="/terms" className="transition hover:text-[#0284C7] max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">服務條款 (Terms)</Link></li>
+            <li><Link href="/privacy" className="transition hover:text-[#0284C7] max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">隱私政策 (Privacy)</Link></li>
+            <li><Link href="/copyright" className="transition hover:text-[#0284C7] max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">版權政策 (Copyright)</Link></li>
+            <li><Link href="/about" className="transition hover:text-[#0284C7] max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">關於 FLUXKIT 團隊</Link></li>
           </ul>
           <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold text-[#64748B]">
             <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -111,7 +111,7 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-[#F1F5F9] py-5 text-center text-xs font-bold text-[#64748B]">
+      <div className="border-t border-[#F1F5F9] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-xs font-bold text-[#64748B]">
         © {new Date().getFullYear()} FLUXKIT STUDIO. All rights reserved.
       </div>
     </footer>

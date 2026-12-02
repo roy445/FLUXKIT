@@ -20,6 +20,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0284C7",
+  width: "device-width",
+  initialScale: 1,
+  // 讓內容延伸進瀏海/手勢列區域，頁首/橫幅/浮動按鈕/彈窗再用
+  // env(safe-area-inset-*) 把自己墊回安全區；桌機 env() 為 0，不影響。
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -42,9 +47,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <CampaignBanner />
           </div>
           <Header />
-          {/* Festive extras that hang below the sticky header — garland +
-              timed mystery-code chip — in a zero-height wrapper that takes
-              no space and never touches the banner or header. */}
+          {/* 節慶燈串掛在頁首下方（零高度包裝，不佔版面、不碰橫幅與頁首；
+              限時神秘代碼已於 2026-12-01 移除，改由橫幅顯示真的兌換碼）。 */}
           <FestivalBelowHeader />
           <main>{children}</main>
           <Footer />

@@ -18,7 +18,7 @@ export function ToolTabs() {
           <button
             key={c}
             onClick={() => setCat(c)}
-            className={`relative rounded-full px-5 py-2.5 text-sm font-black transition ${
+            className={`relative min-h-11 rounded-full px-5 py-2.5 text-sm font-black transition ${
               cat === c
                 ? "text-white shadow-md shadow-[#0284C7]/20"
                 : "border-2 border-[#E2E8F0] bg-white text-[#334155] hover:border-[#0284C7] hover:text-[#0284C7]"

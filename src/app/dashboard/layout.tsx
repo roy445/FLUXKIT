@@ -121,12 +121,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
             </Link>
           )}
 
-          <nav className="flex flex-col gap-1">
+          {/* 手機版：側邊導覽改成橫向捲動的膠囊列（16 個連結直排會把內容
+              擠到 600px 以下）；桌機維持直欄。捲動只在導覽列內部。 */}
+          <nav className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             {NAV.map(([l, h, ic]) => (
               <Link
                 key={h as string}
                 href={h as string}
-                className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-bold transition max-lg:min-h-11 ${
                   isUltimate
                     ? "text-slate-300 hover:bg-white/10 hover:text-cyan-300"
                     : "text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0284C7]"
@@ -139,7 +141,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             {user.role === "admin" && (
               <Link
                 href="/admin"
-                className={`mt-2 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-black transition ${
+                className={`mt-0 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-black transition max-lg:min-h-11 lg:mt-2 ${
                   isUltimate
                     ? "bg-cyan-400 text-black hover:bg-cyan-300"
                     : "bg-[#E0F2FE] text-[#0284C7] hover:bg-[#BAE6FD]"

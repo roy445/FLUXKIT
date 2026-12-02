@@ -59,12 +59,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <p className="mt-1 font-black text-sm text-[#0F172A]">{user.name}</p>
             <p className="text-xs text-[#64748B] font-medium">{user.email}</p>
           </div>
-          <nav className="flex flex-col gap-1">
+          {/* 手機版：側邊導覽改成橫向捲動的膠囊列（16 個連結直排會把內容
+              擠到 600px 以下）；桌機維持直欄。捲動只在導覽列內部。 */}
+          <nav className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             {NAV.map(([l, h, ic]) => (
               <Link
                 key={h as string}
                 href={h as string}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold text-[#334155] transition hover:bg-[#F8FAFC] hover:text-[#0284C7]"
+                className="flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-xs font-bold text-[#334155] transition hover:bg-[#F8FAFC] hover:text-[#0284C7] max-lg:min-h-11"
               >
                 {ic}
                 {l}

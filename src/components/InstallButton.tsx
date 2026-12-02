@@ -94,18 +94,18 @@ export function InstallButton() {
       <button
         type="button"
         onClick={install}
-        className="flex items-center gap-1.5 rounded-xl border-2 border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2 text-xs font-black text-[#0369A1] transition hover:bg-[#E0F2FE]"
+        className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2.5 text-xs font-black text-[#0369A1] transition hover:bg-[#E0F2FE]"
         title="安裝 FLUXKIT 桌面版"
       >
         <Download className="h-4 w-4" />
-        <span className="hidden sm:inline">安裝 App</span>
+        <span>安裝 App</span>
       </button>
       <button
         type="button"
         onClick={dismiss}
         aria-label="不再顯示安裝提示"
         title="不再顯示"
-        className="rounded-full p-1 text-[#94A3B8] transition hover:bg-[#F1F5F9] hover:text-[#475569]"
+        className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-[#94A3B8] transition hover:bg-[#F1F5F9] hover:text-[#475569]"
       >
         <X className="h-3.5 w-3.5" />
       </button>

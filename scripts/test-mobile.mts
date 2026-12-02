@@ -1,0 +1,155 @@
+// 手機版量身訂做版面測試（node --loader tsx 執行）
+// 執行：npm run test:mobile
+// 來源級檢查：讀原始檔確認響應式斷點、44px 觸控目標、安全區、
+// 底部彈出卡片、橫向捲動側邊導覽等關鍵規則存在；
+// 真實溢出與觸控目標量測由 /tmp/qa-mobile 的 Playwright 稽核做。
+import { strict as assert } from "node:assert";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+
+let passed = 0;
+function check(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`  ok: ${name}`);
+}
+const src = (p: string) => readFileSync(p, "utf-8");
+
+// ---------- 1. 自動偵測：只用響應式斷點，不用 UA 嗅探、不用手動切換 ----------
+check("自動偵測：原始碼沒有 user-agent 嗅探或手動版面切換", () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(e.name)) files.push(p);
+    }
+  };
+  walk("src");
+  for (const f of files) {
+    const c = readFileSync(f, "utf-8");
+    assert.ok(!c.includes("navigator.userAgent"), `${f} must not sniff userAgent`);
+    assert.ok(!/切換到(桌機|手機)版/.test(c), `${f} must not offer a manual layout switch`);
+  }
+});
+
+// ---------- 2. 頁首：手機版不擠爆 ----------
+check("Header：登入/註冊/漢堡按鈕 ≥44px、文字不換行、安裝按鈕只在桌機顯示", () => {
+  const h = src("src/components/Header.tsx");
+  assert.ok(h.includes("min-h-11"), "header controls must be min-h-11");
+  assert.ok(h.includes("whitespace-nowrap"), "login/register must not wrap");
+  assert.ok(h.includes("hidden md:block"), "InstallButton must hide on mobile header");
+  assert.ok(h.includes("env(safe-area-inset-top"), "header must respect top safe area");
+  assert.ok(h.includes("min-h-11"), "hamburger must be 44px");
+});
+check("Logo：手機版圖示與字標縮小、副標題只在 sm+ 顯示", () => {
+  const l = src("src/components/Logo.tsx");
+  assert.ok(l.includes("FILE &amp; MEDIA STUDIO"), "logo subtext must exist");
+  const sub = l.split("FILE &amp; MEDIA STUDIO")[0].split("<span").pop() ?? "";
+  assert.ok(sub.includes("hidden") && sub.includes("sm:block"), "logo subtext must hide below sm");
+  assert.ok(/size === 36/.test(l), "logo must size down on mobile");
+});
+check("InstallButton：安裝按鈕與關閉 X ≥44px、標籤在手機版選單也要看得到", () => {
+  const b = src("src/components/InstallButton.tsx");
+  assert.ok(b.includes("min-h-11"), "install button / dismiss must be min-h-11");
+  assert.ok(!b.includes("hidden sm:inline"), "install label must not be hidden on mobile (menu row has room)");
+});
+
+// ---------- 3. 公告橫幅：手機版可讀、按鈕 ≥44px ----------
+check("CampaignBanner：手機版訊息最多兩行、控制鈕 ≥44px、安全區頂距", () => {
+  const b = src("src/components/CampaignBanner.tsx");
+  assert.ok(b.includes("line-clamp-2"), "banner message must wrap to 2 lines on mobile");
+  assert.ok(!/className="[^"]*h-7/.test(b) && !/className={`[^`]*h-7/.test(b), "banner must not be fixed h-7 single line");
+  assert.ok(b.includes("min-h-11"), "banner controls must be min-h-11");
+  assert.ok(b.includes("lg:min-h-0 lg:py-1"), "banner action buttons must stay 44px until lg (tablet)");
+  assert.ok(!b.includes("sm:min-h-0"), "banner buttons must not shrink already at sm");
+  assert.ok(b.includes("env(safe-area-inset-top)"), "banner must pad top safe area");
+  assert.ok(b.includes("env(safe-area-inset-bottom)"), "dismissed-state button must respect bottom safe area");
+});
+
+// ---------- 4. 彈窗：手機版底部彈出卡片 ----------
+check("RedeemModal：手機版是底部彈出卡片（貼底、上圓角、92dvh、安全區底距）", () => {
+  const m = src("src/components/RedeemModal.tsx");
+  assert.ok(m.includes("items-end") && m.includes("sm:items-center"), "modal must dock to bottom on mobile");
+  assert.ok(m.includes("rounded-t-3xl") && m.includes("sm:rounded-3xl"), "modal must be a bottom sheet on mobile");
+  assert.ok(m.includes("max-h-[92dvh]"), "modal must fit the viewport height");
+  assert.ok(m.includes("env(safe-area-inset-bottom)"), "modal must pad bottom safe area");
+  assert.ok(m.includes("min-h-11"), "close / clear buttons must be min-h-11");
+});
+
+// ---------- 5. 頁尾：連結 ≥44px、底部安全區 ----------
+check("Footer：連結列 ≥44px 直到平板寬度（max-lg）、底部吃安全區", () => {
+  const f = src("src/components/Footer.tsx");
+  assert.ok(f.includes("max-lg:min-h-11"), "footer links must be 44px rows below lg");
+  assert.ok(!f.includes("max-md:"), "footer must not mix max-md/max-lg breakpoints (inline-flex would drop out)");
+  assert.ok(f.includes("env(safe-area-inset-bottom)"), "footer bottom bar must respect safe area");
+});
+
+// ---------- 6. 側邊導覽：手機版改橫向捲動膠囊列 ----------
+for (const layout of ["src/app/dashboard/layout.tsx", "src/app/admin/layout.tsx"]) {
+  check(`${layout}：手機版導覽是橫向捲動膠囊列、連結 ≥44px、捲動只在列內`, () => {
+    const l = src(layout);
+    assert.ok(l.includes("overflow-x-auto"), "nav must scroll horizontally on mobile");
+    assert.ok(l.includes("lg:flex-col"), "nav must be a vertical sidebar on desktop");
+    assert.ok(l.includes("shrink-0"), "nav links must not shrink");
+    assert.ok(l.includes("whitespace-nowrap"), "nav links must not wrap");
+    assert.ok(l.includes("max-lg:min-h-11"), "nav links must be 44px below lg");
+  });
+}
+
+// ---------- 7. 工具工作區：主要控制 ≥44px ----------
+check("ToolWorkspace：選擇檔案、清除、切換、預設、下載、下拉選單、滑桿列 ≥44px", () => {
+  const w = src("src/components/ToolWorkspace.tsx");
+  assert.ok(w.includes("min-h-11"), "workspace controls must be min-h-11");
+  assert.ok(w.includes("px-6 py-3 min-h-11"), "select-file button must be 44px");
+  assert.ok(w.includes("flex min-h-11 items-center px-2"), "clear-all must be 44px");
+  assert.ok(w.includes("px-3 py-2.5 min-h-11"), "select params must be 44px");
+});
+check("首頁 CTA 卡片：立即領取/簽到/邀請/兌換按鈕 ≥44px", () => {
+  const p = src("src/app/page.tsx");
+  assert.ok(p.includes("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl"), "home CTA links must be 44px");
+});
+check("RepairWorkspace / SubtitleWorkspace：切換與下載按鈕 ≥44px", () => {
+  for (const f of ["src/components/RepairWorkspace.tsx", "src/components/SubtitleWorkspace.tsx"]) {
+    assert.ok(src(f).includes("min-h-11"), `${f} controls must be min-h-11`);
+  }
+});
+check("CategoryStudio / ToolTabs：膠囊與分頁 ≥44px", () => {
+  assert.ok(src("src/components/CategoryStudio.tsx").includes("min-h-11"), "category chips must be 44px");
+  assert.ok(src("src/components/ToolTabs.tsx").includes("min-h-11"), "tool tabs must be 44px");
+});
+check("BeforeAfter / RegionSelector：比對手把與區域編輯控制 ≥44px", () => {
+  assert.ok(src("src/components/BeforeAfter.tsx").includes("h-11 w-11"), "compare handle must be 44px");
+  assert.ok(src("src/components/RegionSelector.tsx").includes("min-h-11"), "region controls must be 44px");
+});
+
+// ---------- 8. 視口與安全區：viewportFit cover + iOS 文字不膨脹 ----------
+check("layout：viewportFit cover（安全區 insets 才會生效）", () => {
+  const l = src("src/app/layout.tsx");
+  assert.ok(l.includes('viewportFit: "cover"'), "viewport must use viewportFit cover");
+  assert.ok(l.includes('width: "device-width"'), "viewport must set device-width");
+});
+check("globals.css：iOS 不自動放大文字；overflow-x hidden 只是安全網", () => {
+  const css = src("src/app/globals.css");
+  assert.ok(css.includes("-webkit-text-size-adjust: 100%"), "html must disable iOS text inflation");
+  assert.ok(css.includes("overflow-x: hidden"), "body safety net must stay");
+});
+
+// ---------- 9. 表格：捲動只在表格容器內 ----------
+check("表格：所有 admin/dashboard 表格都有 overflow-x-auto 包裝", () => {
+  const tables = [
+    "src/app/admin/ai-usage/page.tsx",
+    "src/app/admin/audit-logs/page.tsx",
+    "src/app/admin/campaigns/page.tsx",
+    "src/app/admin/credits/page.tsx",
+    "src/app/admin/jobs/page.tsx",
+    "src/app/admin/users/page.tsx",
+    "src/app/admin/gift/page.tsx",
+    "src/app/dashboard/credits/page.tsx",
+  ];
+  for (const t of tables) {
+    assert.ok(existsSync(t), `${t} must exist`);
+    assert.ok(src(t).includes("overflow-x-auto"), `${t} table must scroll inside its container`);
+  }
+});
+
+console.log(`\n${passed} mobile checks passed.`);

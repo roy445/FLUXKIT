@@ -180,7 +180,7 @@ export function RegionSelector({ file, onMaskChange, disabled }: Props) {
           <button
             type="button"
             onClick={() => setMode("brush")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black transition ${
+            className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-black transition ${
               mode === "brush" ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"
             }`}
           >
@@ -189,7 +189,7 @@ export function RegionSelector({ file, onMaskChange, disabled }: Props) {
           <button
             type="button"
             onClick={() => setMode("marquee")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black transition ${
+            className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-black transition ${
               mode === "marquee" ? "bg-[#0284C7] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"
             }`}
           >
@@ -197,7 +197,7 @@ export function RegionSelector({ file, onMaskChange, disabled }: Props) {
           </button>
         </div>
         {mode === "brush" && (
-          <label className="flex min-w-44 flex-1 items-center gap-2 text-xs font-bold text-[#0F172A]">
+          <label className="flex min-h-11 min-w-44 flex-1 items-center gap-2 text-xs font-bold text-[#0F172A]">
             <span className="shrink-0">畫筆大小</span>
             <input
               type="range"
@@ -215,14 +215,14 @@ export function RegionSelector({ file, onMaskChange, disabled }: Props) {
             type="button"
             onClick={undo}
             disabled={!canUndo}
-            className="flex items-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-40"
+            className="flex min-h-11 items-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-40"
           >
             <Undo2 className="h-3.5 w-3.5" /> 復原上一筆
           </button>
           <button
             type="button"
             onClick={clear}
-            className="flex items-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+            className="flex min-h-11 items-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
           >
             <RotateCcw className="h-3.5 w-3.5" /> 清空選取
           </button>

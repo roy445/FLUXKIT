@@ -161,7 +161,7 @@ export function SubtitleWorkspace() {
     } finally { setRunning(false); }
   }
 
-  const selectCls = "w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7]";
+  const selectCls = "w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7]";
   const stepLabel = step === "transcribing" ? "步驟 1 / 3：辨識語音" : step === "edit" ? "步驟 2 / 3：預覽與編輯字幕" : step === "exporting" || step === "done" ? "步驟 3 / 3：匯出影片" : "上傳影片開始";
 
   return (
@@ -187,7 +187,7 @@ export function SubtitleWorkspace() {
           <UploadCloud className="mx-auto h-12 w-12 text-[#0284C7]" />
           <p className="mt-3 text-base font-black text-[#0F172A]">拖放影片到這裡，或點擊選擇</p>
           <p className="mt-1 text-xs font-semibold text-[#475569]">MP4 / MOV / WebM · 單檔上限 {maxMb}MB（{me?.planName ?? "訪客"}）· 一次一部影片</p>
-          <button onClick={() => inputRef.current?.click()} className="btn-shine mt-4 rounded-xl bg-[#0284C7] px-6 py-2.5 text-sm font-black text-white hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20">
+          <button onClick={() => inputRef.current?.click()} className="btn-shine mt-4 min-h-11 rounded-xl bg-[#0284C7] px-6 py-2.5 text-sm font-black text-white hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20">
             選擇影片
           </button>
           <input ref={inputRef} type="file" accept="video/*" className="hidden" onChange={(e) => e.target.files?.[0] && pickFile(e.target.files[0])} />
@@ -198,7 +198,7 @@ export function SubtitleWorkspace() {
                 <p className="truncate text-sm font-bold text-[#0F172A]">{file.name}</p>
                 <p className="text-xs font-medium text-[#475569]">{formatBytes(file.size)}</p>
               </div>
-              <button onClick={() => { setFile(null); setVideoUrl(""); setSegments([]); setStep("upload"); }} className="p-1.5 text-[#64748B] hover:text-red-500"><X className="h-4 w-4" /></button>
+              <button onClick={() => { setFile(null); setVideoUrl(""); setSegments([]); setStep("upload"); }} className="flex min-h-11 min-w-11 items-center justify-center text-[#64748B] hover:text-red-500"><X className="h-4 w-4" /></button>
             </div>
           )}
         </div>
@@ -257,7 +257,7 @@ export function SubtitleWorkspace() {
             <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="font-black text-[#0F172A]">編輯字幕（{segments.length} 句）</h3>
-                <button onClick={addSegment} className="flex items-center gap-1 rounded-xl border-2 border-[#0284C7] px-3 py-1.5 text-xs font-black text-[#0284C7] hover:bg-[#E0F2FE]">
+                <button onClick={addSegment} className="flex min-h-11 items-center gap-1 rounded-xl border-2 border-[#0284C7] px-3 py-2.5 text-xs font-black text-[#0284C7] hover:bg-[#E0F2FE]">
                   <Plus className="h-3.5 w-3.5" /> 新增一句
                 </button>
               </div>
@@ -268,13 +268,13 @@ export function SubtitleWorkspace() {
                   <div key={i} className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                     <div className="flex items-center gap-2">
                       <span className="w-8 shrink-0 text-center text-xs font-black text-[#0284C7]">{i + 1}</span>
-                      <input type="number" step="0.1" min="0" value={s.start} onChange={(e) => updateSegment(i, { start: Number(e.target.value) })} className="w-20 rounded-lg border-2 border-[#CBD5E1] bg-white px-2 py-1 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]" aria-label="開始秒數" />
+                      <input type="number" step="0.1" min="0" value={s.start} onChange={(e) => updateSegment(i, { start: Number(e.target.value) })} className="w-20 rounded-lg border-2 border-[#CBD5E1] bg-white px-2 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]" aria-label="開始秒數" />
                       <span className="text-xs font-bold text-[#64748B]">→</span>
-                      <input type="number" step="0.1" min="0" value={s.end} onChange={(e) => updateSegment(i, { end: Number(e.target.value) })} className="w-20 rounded-lg border-2 border-[#CBD5E1] bg-white px-2 py-1 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]" aria-label="結束秒數" />
+                      <input type="number" step="0.1" min="0" value={s.end} onChange={(e) => updateSegment(i, { end: Number(e.target.value) })} className="w-20 rounded-lg border-2 border-[#CBD5E1] bg-white px-2 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]" aria-label="結束秒數" />
                       <span className="text-[11px] font-bold text-[#64748B]">{fmtTime(s.start)} – {fmtTime(s.end)}</span>
-                      <button onClick={() => removeSegment(i)} className="ml-auto p-1.5 text-[#64748B] hover:text-red-500" aria-label="刪除這句"><Trash2 className="h-4 w-4" /></button>
+                      <button onClick={() => removeSegment(i)} className="ml-auto flex min-h-11 min-w-11 items-center justify-center text-[#64748B] hover:text-red-500" aria-label="刪除這句"><Trash2 className="h-4 w-4" /></button>
                     </div>
-                    <input type="text" value={s.text} onChange={(e) => updateSegment(i, { text: e.target.value })} className="mt-2 w-full rounded-lg border-2 border-[#CBD5E1] bg-white px-2.5 py-1.5 text-sm font-bold text-[#0F172A] outline-none focus:border-[#0284C7]" aria-label="字幕文字" />
+                    <input type="text" value={s.text} onChange={(e) => updateSegment(i, { text: e.target.value })} className="mt-2 w-full rounded-lg border-2 border-[#CBD5E1] bg-white px-2.5 py-2.5 min-h-11 text-sm font-bold text-[#0F172A] outline-none focus:border-[#0284C7]" aria-label="字幕文字" />
                   </div>
                 ))}
               </div>
@@ -298,16 +298,16 @@ export function SubtitleWorkspace() {
               {results.map((r, i) => (
                 <div key={i} className="flex items-center justify-between rounded-2xl bg-white p-3.5 text-sm font-bold text-[#0F172A] border border-emerald-200 shadow-xs">
                   <span className="truncate mr-3">{r.name} · {formatBytes(r.blob.size)}</span>
-                  <button onClick={() => downloadBlob(r.blob, r.name)} className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs">
+                  <button onClick={() => downloadBlob(r.blob, r.name)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs">
                     <Download className="h-4 w-4" /> 下載
                   </button>
                 </div>
               ))}
             </div>
-            <button onClick={async () => { const { default: JSZip } = await import("jszip"); const zip = new JSZip(); results.forEach((r) => zip.file(r.name, r.blob)); downloadBlob(await zip.generateAsync({ type: "blob" }), "fluxkit_subtitles.zip"); }} className="mt-3 w-full rounded-xl border-2 border-[#0284C7] bg-white py-2.5 text-sm font-black text-[#0284C7] hover:bg-[#E0F2FE]">
+            <button onClick={async () => { const { default: JSZip } = await import("jszip"); const zip = new JSZip(); results.forEach((r) => zip.file(r.name, r.blob)); downloadBlob(await zip.generateAsync({ type: "blob" }), "fluxkit_subtitles.zip"); }} className="mt-3 w-full min-h-11 rounded-xl border-2 border-[#0284C7] bg-white py-2.5 text-sm font-black text-[#0284C7] hover:bg-[#E0F2FE]">
               全部打包為 ZIP 下載
             </button>
-            <button onClick={() => { setStep("edit"); setResults([]); }} className="mt-2 w-full rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-sm font-black text-[#0F172A] hover:border-[#0284C7]">
+            <button onClick={() => { setStep("edit"); setResults([]); }} className="mt-2 w-full min-h-11 rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-sm font-black text-[#0F172A] hover:border-[#0284C7]">
               回到編輯，改字幕後重新匯出
             </button>
           </div>

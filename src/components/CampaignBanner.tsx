@@ -155,7 +155,7 @@ export function CampaignBanner() {
       <>
         <button
           onClick={() => setDismissed(false)}
-          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full border-2 border-white bg-gradient-to-r from-[#0284C7] to-[#7C3AED] px-4 py-2 text-xs font-black text-white shadow-2xl hover:scale-105 transition"
+          className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-40 flex min-h-11 items-center gap-2 rounded-full border-2 border-white bg-gradient-to-r from-[#0284C7] to-[#7C3AED] px-4 py-2.5 text-xs font-black text-white shadow-2xl hover:scale-105 transition"
           title="開啟活動廣告與兌換碼"
         >
           <Sparkles className="h-4 w-4 text-cyan-200 animate-spin-slow" />
@@ -180,29 +180,32 @@ export function CampaignBanner() {
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        className={`relative z-40 bg-gradient-to-r ${festival.bannerGradient} px-4 py-3 sm:py-3.5 text-center text-white shadow-md transition-colors duration-500`}
+        // 手機版：公告不再是固定 h-7 單行截斷（360px 只剩「FLUX…」），
+        // 改成可換行、最多兩行，訊息完整可讀；頂部吃安全區（安裝版
+        // PWA 的瀏海/狀態列），桌機行為不變。
+        className={`relative z-40 bg-gradient-to-r ${festival.bannerGradient} px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] text-center text-white shadow-md transition-colors duration-500 sm:px-4 sm:pb-3.5 sm:pt-[max(0.875rem,env(safe-area-inset-top))]`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-3">
           {/* 左側：切換箭頭 */}
           <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             <button
               onClick={prevItem}
-              className="rounded-full p-1 text-white/90 hover:bg-white/20 hover:text-white transition"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-white/90 hover:bg-white/20 hover:text-white transition"
               aria-label="上一則"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <button
               onClick={nextItem}
-              className="rounded-full p-1 text-white/90 hover:bg-white/20 hover:text-white transition"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-white/90 hover:bg-white/20 hover:text-white transition"
               aria-label="下一則"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          {/* 中央：輪播訊息（加大字級 text-sm / font-black） */}
-          <div className="relative flex-1 min-w-0 overflow-hidden h-7 flex items-center justify-center">
+          {/* 中央：輪播訊息 — 手機可換行兩行，桌機維持單行截斷 */}
+          <div className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden">
             <AnimatePresence mode="wait">
               <motion.div
                 key={current.id}
@@ -210,7 +213,7 @@ export function CampaignBanner() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -14 }}
                 transition={{ duration: 0.3 }}
-                className="flex items-center justify-center gap-2.5 truncate"
+                className="flex min-w-0 flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5"
               >
                 <span
                   className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-black shadow-xs ${current.badgeColor}`}
@@ -218,14 +221,14 @@ export function CampaignBanner() {
                   {current.badge}
                 </span>
 
-                <span className="truncate text-xs sm:text-sm font-black tracking-wide drop-shadow-xs">
+                <span className="min-w-0 text-xs font-black leading-snug tracking-wide drop-shadow-xs line-clamp-2 sm:truncate sm:text-sm">
                   {current.text}
                 </span>
 
                 {current.actionType === "redeem" ? (
                   <button
                     onClick={() => handleAction(current)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white text-slate-900 hover:bg-slate-100 px-3.5 py-1 text-xs font-black shadow-md transition hover:scale-105"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-black text-slate-900 shadow-md transition hover:bg-slate-100 hover:scale-105 lg:min-h-0 lg:py-1"
                   >
                     <Gift className="h-3.5 w-3.5 text-red-500" />
                     <span>{current.actionText}</span>
@@ -233,7 +236,7 @@ export function CampaignBanner() {
                 ) : (
                   <Link
                     href={current.actionHref || "/tools"}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/25 hover:bg-white/35 px-3.5 py-1 text-xs font-black text-white transition hover:scale-105 border border-white/20"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/25 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/35 hover:scale-105 lg:min-h-0 lg:py-1"
                   >
                     <span>{current.actionText}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -244,10 +247,10 @@ export function CampaignBanner() {
           </div>
 
           {/* 右側：輸入流通代碼按鈕 + 關閉 */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 sm:gap-2">
             <button
               onClick={() => setRedeemOpen(true)}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-white/25 hover:bg-white/35 px-3.5 py-1 text-xs font-black text-white transition border border-white/30 shadow-xs"
+              className="hidden min-h-11 items-center gap-1.5 rounded-full border border-white/30 bg-white/25 px-3.5 py-2.5 text-xs font-black text-white shadow-xs transition hover:bg-white/35 md:inline-flex"
             >
               <Ticket className="h-3.5 w-3.5 text-cyan-200" />
               <span>輸入流通代碼</span>
@@ -255,7 +258,7 @@ export function CampaignBanner() {
 
             <button
               onClick={() => setDismissed(true)}
-              className="rounded-full p-1.5 text-white/80 hover:bg-white/20 hover:text-white transition"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-white/80 transition hover:bg-white/20 hover:text-white"
               aria-label="收起橫幅"
               title="收起橫幅"
             >
