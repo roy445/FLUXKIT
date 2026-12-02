@@ -52,6 +52,12 @@ body {
 .animate-bounce-soft { animation: bounce-soft 2.8s ease-in-out infinite; }
 .animate-twinkle { animation: twinkle 2.6s ease-in-out infinite; }
 
+@keyframes banner-gradient-shift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+/* 橫幅漸層慢速流動（跟著當前節慶主題的漸層配色走，文字對比不變）；
+   跑馬燈按住（:active / .banner-marquee-paused）時暫停。 */
+.banner-gradient-animated { background-size: 200% 100%; animation: banner-gradient-shift 16s ease-in-out infinite alternate; }
+.banner-marquee-paused, .animate-marquee:active { animation-play-state: paused; }
+
 .text-shimmer {
   background: linear-gradient(110deg, #0284C7 20%, #00F0FF 40%, #2563EB 60%, #0284C7 80%);
   background-size: 200% auto;
@@ -122,9 +128,13 @@ body {
 .animate-wiggle { animation: wiggle 2.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee, .animate-float, .animate-float2, .animate-spin-slow, .animate-glow, .animate-bounce-soft, .animate-twinkle, .animate-wiggle, .text-shimmer {
+  .animate-marquee, .animate-float, .animate-float2, .animate-spin-slow, .animate-glow, .animate-bounce-soft, .animate-twinkle, .animate-wiggle, .text-shimmer, .banner-gradient-animated {
     animation: none !important;
   }
+  /* 橫幅跑馬燈退回換行顯示：只留一份文字、可換行，不截斷代碼。 */
+  .banner-marquee-track { width: auto !important; flex-wrap: wrap !important; }
+  .banner-marquee-copy { display: none !important; }
+  .banner-marquee-text { white-space: normal !important; }
   * { transition-duration: 0.01ms !important; }
 }
 

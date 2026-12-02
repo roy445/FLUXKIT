@@ -70,16 +70,33 @@ check("InstallButton：安裝按鈕與關閉 X ≥44px、標籤在手機版選�
   assert.ok(!b.includes("hidden sm:inline"), "install label must not be hidden on mobile (menu row has room)");
 });
 
-// ---------- 3. 公告橫幅：手機版可讀、按鈕 ≥44px ----------
-check("CampaignBanner：手機版訊息最多兩行、控制鈕 ≥44px、安全區頂距", () => {
+// ---------- 3. 公告橫幅：手機版扁長細條（跑馬燈單行）、動態漸層、聖誕燈串 ----------
+check("CampaignBanner：手機版是扁長細條（跑馬燈單行、徽章隱藏、按鈕 32px）、漸層流動、安全區頂距", () => {
   const b = src("src/components/CampaignBanner.tsx");
-  assert.ok(b.includes("line-clamp-2"), "banner message must wrap to 2 lines on mobile");
-  assert.ok(!/className="[^"]*h-7/.test(b) && !/className={`[^`]*h-7/.test(b), "banner must not be fixed h-7 single line");
-  assert.ok(b.includes("min-h-11"), "banner controls must be min-h-11");
-  assert.ok(b.includes("lg:min-h-0 lg:py-1"), "banner action buttons must stay 44px until lg (tablet)");
-  assert.ok(!b.includes("sm:min-h-0"), "banner buttons must not shrink already at sm");
+  assert.ok(b.includes("banner-marquee"), "banner must use a marquee on mobile");
+  assert.ok(b.includes("animate-marquee"), "marquee must reuse the slow 28s animation");
+  assert.ok(b.includes("banner-marquee-paused"), "marquee must pause on touch-hold");
+  assert.ok(b.includes("banner-marquee-copy"), "marquee must duplicate the text for a seamless loop");
+  assert.ok(b.includes('aria-hidden="true"'), "marquee duplicate copy must be aria-hidden");
+  assert.ok(b.includes("hidden shrink-0 items-center rounded-full"), "badge must hide on mobile (text already starts with the same label)");
+  assert.ok(b.includes("min-h-8"), "banner buttons must be compact 32px on mobile (slim strip)");
+  assert.ok(b.includes("sm:min-h-11"), "banner buttons must be 44px from sm up");
+  assert.ok(b.includes("lg:min-h-0 lg:py-1"), "banner action buttons must stay compact on desktop lg");
+  assert.ok(!b.includes("line-clamp-2"), "mobile banner text must scroll (marquee), not clamp");
+  assert.ok(b.includes("banner-gradient-animated"), "banner gradient must animate");
+  assert.ok(b.includes("banner-lights"), "Christmas lights strip must exist");
+  assert.ok(b.includes('festival.key === "christmas"'), "lights must only show on the Christmas theme");
+  assert.ok(b.includes("pointer-events-none absolute inset-x-0 top-0"), "lights must sit on the top edge, background-only, never covering text/buttons");
   assert.ok(b.includes("env(safe-area-inset-top)"), "banner must pad top safe area");
   assert.ok(b.includes("env(safe-area-inset-bottom)"), "dismissed-state button must respect bottom safe area");
+});
+check("globals.css：橫幅漸層動畫 + 跑馬燈減弱動態退回換行", () => {
+  const css = src("src/app/globals.css");
+  assert.ok(css.includes("@keyframes banner-gradient-shift"), "gradient shift keyframes must exist");
+  assert.ok(css.includes(".banner-gradient-animated"), "animated gradient class must exist");
+  assert.ok(css.includes(".banner-marquee-paused"), "marquee pause class must exist");
+  assert.ok(css.includes(".banner-marquee-copy { display: none"), "reduced-motion must hide the marquee duplicate copy");
+  assert.ok(css.includes(".banner-marquee-text { white-space: normal"), "reduced-motion must let the marquee text wrap");
 });
 
 // ---------- 4. 彈窗：手機版底部彈出卡片 ----------

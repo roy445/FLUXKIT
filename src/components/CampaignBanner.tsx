@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Gift,
   Ticket,
+  Snowflake,
 } from "lucide-react";
 import { RedeemModal } from "./RedeemModal";
 import { FESTIVAL_THEMES, type FestivalThemeConfig } from "@/lib/festival";
@@ -25,6 +26,10 @@ interface BannerItem {
   code?: string;
 }
 
+// 聖誕燈串顏色（紅 / 金 / 綠循環），只在聖誕主題時出現在橫幅頂緣。
+const LIGHT_COLORS = ["#FCA5A5", "#FCD34D", "#86EFAC"];
+const LIGHT_COUNT = 22;
+
 export function CampaignBanner() {
   const [festival, setFestival] = useState<FestivalThemeConfig>(FESTIVAL_THEMES.default);
   const [items, setItems] = useState<BannerItem[]>([]);
@@ -32,6 +37,8 @@ export function CampaignBanner() {
   const [isPaused, setIsPaused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);
+  // 手機版跑馬燈：按住（touch-hold）時暫停，方便慢慢讀完整段文字。
+  const [marqueePaused, setMarqueePaused] = useState(false);
   // 管理員指定的橫幅限時代碼（真的能兌換的才有值，否則為 null）。
   const [featuredCode, setFeaturedCode] = useState<{ code: string; credits: number } | null>(null);
 
@@ -180,11 +187,32 @@ export function CampaignBanner() {
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        // 手機版：公告不再是固定 h-7 單行截斷（360px 只剩「FLUX…」），
-        // 改成可換行、最多兩行，訊息完整可讀；頂部吃安全區（安裝版
-        // PWA 的瀏海/狀態列），桌機行為不變。
-        className={`relative z-40 bg-gradient-to-r ${festival.bannerGradient} px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] text-center text-white shadow-md transition-colors duration-500 sm:px-4 sm:pb-3.5 sm:pt-[max(0.875rem,env(safe-area-inset-top))]`}
+        // 手機版是扁長細條（約 44px）：訊息改跑馬燈單行慢慢捲動，
+        // 兌換按鈕固定在旁邊不捲走；徽章在手機版隱藏（文字開頭就
+        // 是「限時代碼：」不重複）。漸層用 banner-gradient-animated
+        // 慢速流動（跟著當前節慶主題的配色走）。聖誕燈串只貼在頂
+        // 緣 6px 內，絕對定位、不佔高度、不蓋文字按鈕。頂部吃安
+        // 全區（安裝版 PWA 的瀏海/狀態列）。桌機版面不變。
+        className={`banner-gradient-animated relative z-40 bg-gradient-to-r ${festival.bannerGradient} px-3 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-center text-white shadow-md transition-colors duration-500 sm:px-4 sm:pb-3.5 sm:pt-[max(0.875rem,env(safe-area-inset-top))]`}
       >
+        {/* 聖誕燈串：只在聖誕主題出現，貼頂緣、背景層、不可點 */}
+        {festival.key === "christmas" && (
+          <div aria-hidden="true" className="banner-lights pointer-events-none absolute inset-x-0 top-0">
+            <div className="h-px w-full bg-white/30" />
+            <div className="flex justify-between px-3">
+              {Array.from({ length: LIGHT_COUNT }, (_, i) => (
+                <span
+                  key={i}
+                  className="animate-twinkle mt-[1px] h-[4px] w-[4px] shrink-0 rounded-full"
+                  style={{ backgroundColor: LIGHT_COLORS[i % LIGHT_COLORS.length], animationDelay: `${(i % 6) * 0.45}s` }}
+                />
+              ))}
+            </div>
+            <Snowflake className="animate-twinkle absolute left-[15%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "0.3s" }} />
+            <Snowflake className="animate-twinkle absolute left-[48%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "1.1s" }} />
+            <Snowflake className="animate-twinkle absolute left-[82%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "1.9s" }} />
+          </div>
+        )}
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-3">
           {/* 左側：切換箭頭 */}
           <div className="hidden sm:flex items-center gap-1.5 shrink-0">
@@ -213,22 +241,46 @@ export function CampaignBanner() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -14 }}
                 transition={{ duration: 0.3 }}
-                className="flex min-w-0 flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5"
+                className="flex min-w-0 flex-nowrap items-center justify-center gap-x-2 sm:gap-x-2.5"
               >
+                {/* 徽章：桌機版才顯示；手機版文字開頭已有同樣資訊 */}
                 <span
-                  className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-black shadow-xs ${current.badgeColor}`}
+                  className={`hidden shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-black shadow-xs sm:inline-flex ${current.badgeColor}`}
                 >
                   {current.badge}
                 </span>
 
-                <span className="min-w-0 text-xs font-black leading-snug tracking-wide drop-shadow-xs line-clamp-2 sm:truncate sm:text-sm">
+                {/* 手機版：跑馬燈單行（.animate-marquee 28 秒慢速循環，
+                    滑過暫停、按住暫停；完整文字兩份無縫銜接，代碼
+                    一定會完整出現，不截斷。按鈕在跑馬燈外面，不捲走。
+                    減弱動態偏好時退回換行顯示，見 globals.css。 */}
+                <div
+                  className="banner-marquee min-w-0 flex-1 overflow-hidden sm:hidden"
+                  onTouchStart={() => setMarqueePaused(true)}
+                  onTouchEnd={() => setMarqueePaused(false)}
+                  onTouchCancel={() => setMarqueePaused(false)}
+                >
+                  <div
+                    className={`banner-marquee-track animate-marquee flex w-max whitespace-nowrap ${marqueePaused ? "banner-marquee-paused" : ""}`}
+                  >
+                    <span className="banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
+                      {current.text}
+                    </span>
+                    <span aria-hidden="true" className="banner-marquee-copy banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
+                      {current.text}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 桌機版：單行截斷（不變） */}
+                <span className="hidden min-w-0 text-xs font-black leading-snug tracking-wide drop-shadow-xs sm:inline sm:truncate sm:text-sm">
                   {current.text}
                 </span>
 
                 {current.actionType === "redeem" ? (
                   <button
                     onClick={() => handleAction(current)}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-black text-slate-900 shadow-md transition hover:bg-slate-100 hover:scale-105 lg:min-h-0 lg:py-1"
+                    className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-slate-900 shadow-md transition hover:bg-slate-100 hover:scale-105 sm:min-h-11 sm:px-3.5 sm:py-2 sm:text-xs lg:min-h-0 lg:py-1"
                   >
                     <Gift className="h-3.5 w-3.5 text-red-500" />
                     <span>{current.actionText}</span>
@@ -236,7 +288,7 @@ export function CampaignBanner() {
                 ) : (
                   <Link
                     href={current.actionHref || "/tools"}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/25 px-3.5 py-2 text-xs font-black text-white transition hover:bg-white/35 hover:scale-105 lg:min-h-0 lg:py-1"
+                    className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/25 px-2.5 py-1 text-[11px] font-black text-white transition hover:bg-white/35 hover:scale-105 sm:min-h-11 sm:px-3.5 sm:py-2 sm:text-xs lg:min-h-0 lg:py-1"
                   >
                     <span>{current.actionText}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -258,7 +310,7 @@ export function CampaignBanner() {
 
             <button
               onClick={() => setDismissed(true)}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-white/80 transition hover:bg-white/20 hover:text-white"
+              className="flex min-h-8 min-w-8 items-center justify-center rounded-full text-white/80 transition hover:bg-white/20 hover:text-white sm:min-h-11 sm:min-w-11"
               aria-label="收起橫幅"
               title="收起橫幅"
             >
