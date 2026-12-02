@@ -54,7 +54,7 @@ export function ToolTabs() {
             >
               <Link
                 href={`/tools/${t.category}/${t.id}`}
-                className="card-hover group relative flex h-full flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm"
+                className="card-hover group relative flex h-full flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm transition active:scale-[0.98]"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -62,11 +62,18 @@ export function ToolTabs() {
                       <Sparkles className="h-3 w-3" />
                       {CATEGORY_LABEL[t.category]}
                     </span>
-                    {t.requiresPro && (
-                      <span className="badge-pro rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider">
-                        PRO 旗艦
-                      </span>
-                    )}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {t.isAi && (
+                        <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-violet-700">
+                          AI
+                        </span>
+                      )}
+                      {t.requiresPro && (
+                        <span className="badge-pro rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider">
+                          PRO 旗艦
+                        </span>
+                      )}
+                    </span>
                   </div>
                   <h3 className="mt-2.5 text-base font-black text-[#0F172A] group-hover:text-[#0284C7] transition-colors">
                     {t.name}

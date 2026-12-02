@@ -89,6 +89,15 @@ export function Header() {
     };
   }, [pathname]);
 
+  // 換頁時關掉所有選單：頁首在 layout 裡不會隨換頁重掛，若不關，
+  // 點了工具後選單還蓋在新頁面上，看起來就像點了沒反應。
+  useEffect(() => {
+    setOpen(false);
+    setMenu(false);
+    setActiveMenu(null);
+    setMobileExpanded(null);
+  }, [pathname]);
+
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     window.location.href = "/";
@@ -118,11 +127,18 @@ export function Header() {
                       className="flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#334155] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]"
                     >
                       <span className="truncate">{t.name}</span>
-                      {t.requiresPro && (
-                        <span className="badge-pro shrink-0 rounded-full px-1.5 py-0.2 text-[9px] font-black">
-                          PRO
-                        </span>
-                      )}
+                      <span className="flex shrink-0 items-center gap-1">
+                        {t.isAi && (
+                          <span className="rounded-full bg-violet-100 px-1.5 py-0.2 text-[9px] font-black text-violet-700">
+                            AI
+                          </span>
+                        )}
+                        {t.requiresPro && (
+                          <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
+                            PRO
+                          </span>
+                        )}
+                      </span>
                     </Link>
                   </li>
                 ))}
@@ -146,11 +162,18 @@ export function Header() {
                 <p className="text-sm font-black text-[#0F172A] group-hover:text-[#0284C7]">
                   {t.name}
                 </p>
-                {t.requiresPro && (
-                  <span className="badge-pro rounded-full px-2 py-0.5 text-[9px] font-black">
-                    PRO
-                  </span>
-                )}
+                <span className="flex shrink-0 items-center gap-1">
+                  {t.isAi && (
+                    <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[9px] font-black text-violet-700">
+                      AI
+                    </span>
+                  )}
+                  {t.requiresPro && (
+                    <span className="badge-pro rounded-full px-2 py-0.5 text-[9px] font-black">
+                      PRO
+                    </span>
+                  )}
+                </span>
               </div>
               <p className="mt-1 line-clamp-1 text-xs text-[#475569] font-medium">
                 {t.description}
@@ -233,12 +256,12 @@ export function Header() {
             不可壓縮——中文按字換行會被擠成直排字，之前就是這樣壞的。
             點數膠囊與安裝按鈕移出頁首列（點數進用戶下拉選單，
             安裝按鈕改放頁尾＋漢堡選單），否則預算永遠不夠。 */}
-        <nav className="hidden shrink-0 items-center gap-1 text-sm font-bold text-[#334155] xl:flex">
+        <nav className="hidden shrink-0 items-center gap-0.5 text-sm font-bold text-[#334155] xl:flex">
           {NAV.map((item) => (
             <div key={item.label} onMouseEnter={() => setActiveMenu(item.key)} className="relative">
               <Link
                 href={item.href}
-                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 transition ${
+                className={`flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-xl px-1.5 py-2 transition ${
                   activeMenu === item.key && item.key
                     ? "bg-[#E0F2FE] text-[#0284C7]"
                     : "hover:bg-[#F1F5F9] hover:text-[#0284C7]"
@@ -273,12 +296,23 @@ export function Header() {
                 }
               }}
               placeholder="搜尋工具…"
-              className="h-11 w-28 rounded-full border-2 border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7] focus:bg-white"
+              className="h-11 w-24 rounded-full border-2 border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7] focus:bg-white"
             />
           </div>
 
           {me ? (
             <>
+              {/* 點數餘額固定顯示在頁首列（不可只藏在下拉選單裡）：精簡版
+                  只有錢幣圖示＋數字，點下去進點數流水頁。手機 <sm 沒有寬度
+                  （logo＋鈴鐺＋用戶＋漢堡已佔滿），餘額維持在用戶下拉選單裡。 */}
+              <Link
+                href="/dashboard/credits"
+                title="點數餘額"
+                className="hidden min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-2 border-[#E2E8F0] bg-white px-3 py-1 text-xs font-black text-[#0369A1] transition hover:border-[#0284C7] hover:bg-[#F0F9FF] sm:flex"
+              >
+                <Coins className="h-3.5 w-3.5" />
+                {me.balance} 點
+              </Link>
               <Link href="/dashboard/notifications" aria-label="站內信箱" title="站內信箱" className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]">
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
@@ -469,11 +503,18 @@ export function Header() {
                             className="flex min-h-11 items-center justify-between rounded-lg px-6 py-2.5 text-xs font-semibold text-[#475569] hover:text-[#0284C7]"
                           >
                             <span>{t.name}</span>
-                            {t.requiresPro && (
-                              <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
-                                PRO
-                              </span>
-                            )}
+                            <span className="flex shrink-0 items-center gap-1">
+                              {t.isAi && (
+                                <span className="rounded-full bg-violet-100 px-1.5 py-0.2 text-[9px] font-black text-violet-700">
+                                  AI
+                                </span>
+                              )}
+                              {t.requiresPro && (
+                                <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
+                                  PRO
+                                </span>
+                              )}
+                            </span>
                           </Link>
                         ))}
                       </div>

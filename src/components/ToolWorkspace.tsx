@@ -214,7 +214,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       return;
     }
     setRunning(true); setError(""); setResults([]); setProgress(10);
-    setMsg("AI 雲端運算中（NVIDIA）…");
+    setMsg("AI 雲端運算中…");
     try {
       const prompt = aiPrompt.trim() || String(params.prompt ?? "").trim() || undefined;
       let data: Awaited<ReturnType<typeof runAiTool>>;
@@ -345,7 +345,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           <input ref={inputRef} type="file" multiple={tool.multiFile} accept={tool.accept} className="hidden" onChange={(e) => e.target.files && addFiles(e.target.files)} />
           <p className="mt-3 text-xs font-medium text-[#64748B]">
             {aiMode
-              ? "AI 模式：圖片會傳送至 NVIDIA 雲端 API 進行運算（僅用於本次處理），完成後即丟棄；本地模式則完全不上傳。"
+              ? "AI 模式：圖片會傳送至 AI 雲端進行運算（僅用於本次處理），完成後即丟棄；本地模式則完全不上傳。"
               : "檔案在您的瀏覽器端安全運算，不上傳第三方伺服器。"}
           </p>
         </div>
@@ -353,7 +353,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 text-center shadow-sm">
           <Sparkles className="mx-auto h-10 w-10 text-[#0284C7]" />
           <p className="mt-3 text-base font-black text-[#0F172A]">AI 文生圖不需上傳檔案</p>
-          <p className="mt-1 text-xs font-semibold text-[#475569]">在右側輸入圖片描述，AI 會依描述生成圖片（NVIDIA FLUX.1 Schnell）。</p>
+          <p className="mt-1 text-xs font-semibold text-[#475569]">在右側輸入圖片描述，AI 會依描述生成圖片。</p>
         </div>
         )}
 
@@ -499,7 +499,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                 onClick={() => setAiMode(true)}
                 className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
               >
-                AI 模式（NVIDIA）
+                AI 模式
               </button>
             </div>
             {aiMode ? (
@@ -508,7 +508,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#7C3AED]" />
                   <span>{tool.ai.note}</span>
                 </p>
-                <p className="text-[#475569]">AI 模式需登入，圖片會傳送至 NVIDIA 雲端運算，僅用於本次處理；失敗會自動退回點數。</p>
+                <p className="text-[#475569]">AI 模式需登入，圖片會傳送至 AI 雲端運算，僅用於本次處理；失敗會自動退回點數。</p>
                 {!me && (
                   <p className="rounded-xl bg-white p-2.5 text-[#0284C7] border border-[#E2E8F0]">
                     請先 <Link href="/login" className="underline font-black">登入帳號</Link> 才能使用 AI 模式。
@@ -528,7 +528,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
               </div>
             ) : (
               <p className="text-xs font-semibold leading-relaxed text-[#475569]">
-                本地模式在瀏覽器端免費運算，檔案不上傳。想用真正的 AI 模型（NVIDIA FLUX.1 / Nemotron OCR），請切換到 AI 模式。
+                本地模式在瀏覽器端免費運算，檔案不上傳。想用 AI 雲端運算，請切換到 AI 模式。
               </p>
             )}
           </div>

@@ -57,7 +57,7 @@ export function ToolsExplorer({ initialQuery = "" }: { initialQuery?: string }) 
           <Link
             key={t.id}
             href={`/tools/${t.category}/${t.id}`}
-            className="card-hover group relative flex flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm"
+            className="card-hover group relative flex flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm transition active:scale-[0.98]"
           >
             <div>
               <div className="flex items-center justify-between gap-2">

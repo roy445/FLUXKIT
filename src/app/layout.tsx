@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Script from "next/script";
 import "./globals.css";
 import { Header } from "@/components/Header";
+import { NavigationProgress } from "@/components/NavigationProgress";
 import { Footer } from "@/components/Footer";
 import { PwaRegister } from "@/components/PwaRegister";
 import { INSTALL_PROMPT_CAPTURE_SCRIPT } from "@/lib/pwa-install";
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {INSTALL_PROMPT_CAPTURE_SCRIPT}
         </Script>
         <PwaRegister />
+        <NavigationProgress />
         <FestivalThemeProvider>
           <FestivalDecorations />
           {/* Announcement strip (its own relative wrapper; the banner is

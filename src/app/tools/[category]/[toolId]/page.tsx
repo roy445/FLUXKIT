@@ -74,7 +74,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
               <Link
                 key={t.id}
                 href={`/tools/${t.category}/${t.id}`}
-                className="card-hover rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm"
+                className="card-hover rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm transition active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black text-[#0F172A]">{t.name}</h3>

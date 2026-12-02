@@ -44,19 +44,56 @@ check("Header：登入/註冊/漢堡按鈕 ≥44px、文字不換行、安裝按
   const f = src("src/components/Footer.tsx");
   assert.ok(f.includes("<InstallButton />"), "InstallButton must live in the footer on desktop");
 });
-check("Header 桌機導覽：≥xl 才顯示、連結不換行不壓縮、搜尋固定寬、點數膠囊移出", () => {
+check("Header 桌機導覽：≥xl 才顯示、連結不換行不壓縮、搜尋固定寬、點數精簡版回頁首列", () => {
   const h = src("src/components/Header.tsx");
-  assert.ok(h.includes("hidden shrink-0 items-center gap-1"), "nav must be shrink-0");
+  assert.ok(h.includes("hidden shrink-0 items-center gap-0.5"), "nav must be shrink-0");
   assert.ok(h.includes("xl:flex"), "desktop nav must show from xl (1280 container cannot fit it below xl)");
-  assert.ok(h.includes("whitespace-nowrap rounded-xl px-2"), "nav links must not wrap and use px-2");
-  assert.ok(h.includes("w-28 rounded-full"), "search must be fixed w-28");
+  assert.ok(h.includes("whitespace-nowrap rounded-xl px-1.5"), "nav links must not wrap and use px-1.5");
+  assert.ok(h.includes("w-24 rounded-full"), "search must be fixed w-24");
   assert.ok(!h.includes("focus:w-56"), "search must not grow on focus (would push the row out of the container)");
-  assert.ok(!h.includes("hover:scale-105"), "credits capsule must not sit in the header row");
-  assert.ok(h.includes("餘額 {me.balance} 點"), "balance must show in the user dropdown instead");
+  assert.ok(!h.includes("hover:scale-105"), "credits pill must not scale on hover");
+  // 點數餘額必須在頁首列看得到（不可只藏下拉選單）：精簡版只有圖示＋數字，
+  // sm+ 才顯示（手機 <sm 沒寬度，餘額維持在用戶下拉選單裡）。
+  assert.ok(h.includes('href="/dashboard/credits"'), "points pill must link to the credits page");
+  assert.ok(h.includes("{me.balance} 點"), "points pill must show the balance in the header row");
+  assert.ok(h.includes("餘額 {me.balance} 點"), "balance must still show in the user dropdown too");
   assert.ok(!h.includes("max-w-24 truncate"), "user name must not sit in the header button");
   assert.ok(h.includes("withSubtext={false}"), "header logo must drop the subtext (it is 43px wider than the wordmark)");
   assert.ok(h.includes("xl:hidden"), "hamburger + mobile menu must cover below xl");
 });
+check("AI 標籤：所有列出工具的地方，AI 工具都要有 AI 標籤", () => {
+  for (const f of ["src/components/ToolTabs.tsx", "src/components/ToolsExplorer.tsx"]) {
+    assert.ok(src(f).includes("t.isAi && ("), `${f} must render the AI badge for isAi tools`);
+  }
+  const h = src("src/components/Header.tsx");
+  const badgeCount = h.split("t.isAi && (").length - 1;
+  assert.ok(badgeCount >= 3, `Header must render the AI badge in mega-menu lists, mega-menu cards and mobile menu rows (found ${badgeCount})`);
+  assert.ok(src("src/app/tools/[category]/[toolId]/page.tsx").includes("tool.isAi && ("), "tool detail page must render the AI badge");
+});
+
+check("公開文案：工具描述／AI 說明不可提模型或供應商名稱", () => {
+  const forbidden = ["NVIDIA", "FLUX.1", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract", "Real-ESRGAN", "RMBG"];
+  for (const f of ["src/lib/tools.ts", "src/components/ToolWorkspace.tsx", "src/components/RepairWorkspace.tsx", "src/lib/pricing.ts", "src/lib/ai/config.ts"]) {
+    const lines = src(f).split("\n").filter((l) => !l.trim().startsWith("//") && !/aiModel|defaultModel|allowedModels/.test(l));
+    for (const w of forbidden) {
+      assert.ok(!lines.some((l) => l.includes(w)), `${f} must not mention ${w} in user-facing copy`);
+    }
+  }
+  // 關鍵文案已改成通用寫法（AI 還是 AI、傳統演算法還是傳統演算法，只是不提名字）
+  assert.ok(src("src/lib/tools.ts").includes("由 AI 生成圖片"), "img-generate description must say 由 AI 生成圖片");
+  assert.ok(src("src/lib/tools.ts").includes("瀏覽器端傳統辨識"), "img-ocr description must say 瀏覽器端傳統辨識");
+});
+
+check("點按工具要有過渡回饋：選單隨換頁關閉、頂部進度條、工具頁載入骨架", () => {
+  const h = src("src/components/Header.tsx");
+  assert.ok(h.includes("setOpen(false)") && h.includes("setActiveMenu(null)"), "header menus must close on pathname change");
+  assert.ok(src("src/app/layout.tsx").includes("<NavigationProgress />"), "layout must render the navigation progress bar");
+  assert.ok(src("src/components/NavigationProgress.tsx").includes("nav-progress-bar"), "progress bar must exist");
+  for (const f of ["src/app/tools/loading.tsx", "src/app/tools/[category]/loading.tsx", "src/app/tools/[category]/[toolId]/loading.tsx"]) {
+    assert.ok(src(f).includes("載入中"), `${f} must show a loading skeleton`);
+  }
+});
+
 check("Logo：手機版圖示與字標縮小、副標題只在 sm+ 顯示", () => {
   const l = src("src/components/Logo.tsx");
   assert.ok(l.includes("FILE &amp; MEDIA STUDIO"), "logo subtext must exist");

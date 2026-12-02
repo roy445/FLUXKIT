@@ -27,7 +27,7 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
     enabled: true,
     creditCost: 60,
-    note: "AI 增強：由 FLUX.1 Kontext 生成式模型重繪細節後再插值放大。細節是 AI 生成的估算，不是無損還原，也不是真正的超解析度（Real-ESRGAN）。",
+    note: "AI 增強：由 AI 生成式模型重繪細節後再插值放大。細節是 AI 生成的估算，不是無損還原，也不是真正的超解析度。",
   },
   "img-repair": {
     toolId: "img-repair",
@@ -35,7 +35,7 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
     enabled: true,
     creditCost: 50,
-    note: "AI 修復：由 FLUX.1 Kontext 生成式模型依提示重繪遮罩區域。適合小範圍修復；大範圍或複雜場景可能出現不自然的生成內容。",
+    note: "AI 修復：由 AI 生成式模型依提示重繪遮罩區域。適合小範圍修復；大範圍或複雜場景可能出現不自然的生成內容。",
   },
   "img-bgremove": {
     toolId: "img-bgremove",
@@ -43,7 +43,7 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
     enabled: true,
     creditCost: 40,
-    note: "AI 輔助去背：由 FLUX.1 Kontext 將主體重繪於純白背景，再以本地色度鍵轉為透明。不是 RMBG 神經網路去背；複雜背景或毛髮邊緣效果有限。",
+    note: "AI 輔助去背：由 AI 將主體重繪於純白背景，再以本地色度鍵轉為透明。不是 AI 影像分割去背；複雜背景或毛髮邊緣效果有限。",
   },
   "img-ocr": {
     toolId: "img-ocr",
@@ -51,7 +51,7 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     allowedModels: ["nvidia/nemotron-ocr-v1"],
     enabled: true,
     creditCost: 30,
-    note: "AI OCR：由 NVIDIA Nemotron OCR 模型辨識圖片文字，繁中與英文皆可。手寫字或模糊圖片辨識率會下降。",
+    note: "AI OCR：由 AI 雲端模型辨識圖片文字，繁中與英文皆可。手寫字或模糊圖片辨識率會下降。",
   },
   "img-generate": {
     toolId: "img-generate",
@@ -59,7 +59,7 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     allowedModels: ["black-forest-labs/flux.1-schnell"],
     enabled: true,
     creditCost: 40,
-    note: "AI 文生圖：由 FLUX.1 Schnell 依文字描述生成圖片。生成內容由模型即時產生，請勿用於冒充真實照片或侵權用途。",
+    note: "AI 文生圖：由 AI 依文字描述生成圖片。生成內容由 AI 即時產生，請勿用於冒充真實照片或侵權用途。",
   },
 };
 

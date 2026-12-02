@@ -154,7 +154,7 @@ export async function processPdf2Tool(toolId: string, files: File[], params: Rec
   if (toolId === "pdf-ocr") {
     const count = await getPageCount(f);
     const lang = String(params.lang ?? "chi_tra+eng");
-    onProgress(5, "載入 OCR 引擎（Tesseract.js）…");
+    onProgress(5, "載入 OCR 引擎…");
     // 載入 Tesseract UMD
     // L-16: Tesseract 改由兩個 CDN 依序嘗試（unpkg 失敗時改用 jsDelivr）
     await new Promise<void>((res, rej) => {

@@ -177,7 +177,7 @@ export async function POST(req: Request) {
     })
     .returning();
 
-  const spent = await spendCredits(user.id, cost, job.id, `使用 ${toolName}（AI，${model}）`);
+  const spent = await spendCredits(user.id, cost, job.id, `使用 ${toolName}（AI）`);
   if (!spent.ok) return NextResponse.json({ error: "點數不足" }, { status: 402 });
 
   const startedAt = Date.now();

@@ -122,7 +122,7 @@ export function RepairWorkspace() {
       return;
     }
     setRunning(true); setError(""); setProgress(10);
-    setMsg("AI 雲端修復中（NVIDIA FLUX.1）…");
+    setMsg("AI 雲端修復中…");
     try {
       // AI 修復：把遮罩以白色疊合到原圖上，連同提示詞送給生成式模型重繪遮罩區域
       const src = canvasRef.current!;
@@ -307,7 +307,7 @@ export function RepairWorkspace() {
               onClick={() => setAiMode(true)}
               className={`flex min-h-11 flex-1 items-center justify-center rounded-xl py-2.5 text-xs font-black transition ${aiMode ? "bg-[#7C3AED] text-white shadow-xs" : "text-[#475569] hover:text-[#0F172A]"}`}
             >
-              AI 模式（NVIDIA）
+              AI 模式
             </button>
           </div>
           {aiMode ? (
@@ -316,7 +316,7 @@ export function RepairWorkspace() {
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#7C3AED]" />
                 <span>{REPAIR_TOOL.ai?.note}</span>
               </p>
-              <p className="text-[#475569]">AI 模式需登入，圖片會傳送至 NVIDIA 雲端運算，僅用於本次處理；失敗會自動退回點數。</p>
+              <p className="text-[#475569]">AI 模式需登入，圖片會傳送至 AI 雲端運算，僅用於本次處理；失敗會自動退回點數。</p>
               {!me && (
                 <p className="rounded-xl bg-white p-2.5 text-[#0284C7] border border-[#E2E8F0]">
                   請先 <Link href="/login" className="underline font-black">登入帳號</Link> 才能使用 AI 模式。
@@ -334,7 +334,7 @@ export function RepairWorkspace() {
             </div>
           ) : (
             <p className="text-xs font-semibold leading-relaxed text-[#475569]">
-              本地模式以鄰近像素擴散填補，在瀏覽器端免費運算，檔案不上傳。想用真正的 AI 生成式修復（NVIDIA FLUX.1），請切換到 AI 模式。
+              本地模式以鄰近像素擴散填補，在瀏覽器端免費運算，檔案不上傳。想用真正的 AI 生成式修復，請切換到 AI 模式。
             </p>
           )}
         </div>

@@ -32,7 +32,7 @@ export function calculateAiToolCost(
   isPro: boolean = false,
   campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 }
 ): { totalCost: number; unitCost: number; multiplier: number; notes: string[] } {
-  const notes: string[] = [`AI 模式（NVIDIA 雲端運算，${aiBaseCost} 點/次）`];
+  const notes: string[] = [`AI 模式（AI 雲端運算，${aiBaseCost} 點/次）`];
   const multiplier = tool.requiresPro && !isPro ? 5 : 1;
   const unitCost = aiBaseCost * multiplier;
   if (tool.requiresPro && !isPro) notes.push(`PRO 旗艦體驗：${unitCost} 點（升級 PRO 會員僅需 ${aiBaseCost} 點）`);

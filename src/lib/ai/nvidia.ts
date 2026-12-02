@@ -68,7 +68,7 @@ export function isNvidiaConfigured(): boolean {
 
 function apiKey(): string {
   const key = process.env.NVIDIA_API_KEY?.trim();
-  if (!key) throw new AiError("KEY_MISSING", "尚未設定 NVIDIA API 金鑰（NVIDIA_API_KEY），請管理員於 Render 環境變數設定後再試", 503);
+  if (!key) throw new AiError("KEY_MISSING", "尚未設定 AI 服務金鑰，請管理員於 Render 環境變數設定後再試", 503);
   return key;
 }
 
@@ -139,12 +139,12 @@ async function callNvidia(url: string, body: unknown, opts: NvidiaCallOptions = 
       clearTimeout(timer);
 
       if (res.status === 401 || res.status === 403) {
-        throw new AiError("KEY_INVALID", "NVIDIA API 金鑰無效或無權限，請管理員檢查 Render 環境變數 NVIDIA_API_KEY", 401);
+        throw new AiError("KEY_INVALID", "AI 服務金鑰無效或無權限，請管理員檢查 Render 環境變數設定", 401);
       }
       if (res.status === 429 || res.status === 503) {
         const retryAfter = Number(res.headers.get("retry-after") ?? 0);
         const waitMs = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
-        lastError = new AiError("RATE_LIMITED", "NVIDIA API 速率受限（429），請稍後再試", 429, true);
+        lastError = new AiError("RATE_LIMITED", "AI 服務速率受限，請稍後再試", 429, true);
         if (attempt < maxRetries) {
           await sleep(Math.min(waitMs, 30_000));
           continue;
@@ -155,9 +155,9 @@ async function callNvidia(url: string, body: unknown, opts: NvidiaCallOptions = 
         const text = await res.text().catch(() => "");
         const msg = text.slice(0, 300);
         if (res.status >= 400 && res.status < 500) {
-          throw new AiError("BAD_INPUT", `NVIDIA API 拒絕請求（${res.status}）：${msg || "請檢查輸入圖片或提示詞"}`, res.status);
+          throw new AiError("BAD_INPUT", `AI 服務拒絕請求（${res.status}）：${msg || "請檢查輸入圖片或提示詞"}`, res.status);
         }
-        throw new AiError("UPSTREAM", `NVIDIA API 服務異常（${res.status}），請稍後再試`, 502, true);
+        throw new AiError("UPSTREAM", `AI 服務異常（${res.status}），請稍後再試`, 502, true);
       }
       return (await res.json()) as unknown;
     } catch (e) {
@@ -167,9 +167,9 @@ async function callNvidia(url: string, body: unknown, opts: NvidiaCallOptions = 
         throw e;
       }
       if (e instanceof DOMException && e.name === "AbortError") {
-        throw new AiError("TIMEOUT", "NVIDIA API 回應逾時，請稍後再試（圖片較大時生成需要較久）", 504, true);
+        throw new AiError("TIMEOUT", "AI 服務回應逾時，請稍後再試（圖片較大時生成需要較久）", 504, true);
       }
-      lastError = new AiError("UPSTREAM", `無法連線至 NVIDIA API：${e instanceof Error ? e.message : "未知錯誤"}`, 502, true);
+      lastError = new AiError("UPSTREAM", `無法連線至 AI 服務：${e instanceof Error ? e.message : "未知錯誤"}`, 502, true);
       if (attempt < maxRetries) {
         await sleep(1000 * 2 ** attempt);
         continue;
@@ -192,7 +192,7 @@ function extractImageBase64(data: unknown): string {
     return arr[0].b64_json as string;
   }
   if (typeof d?.image === "string") return d.image as string;
-  throw new AiError("UPSTREAM", "NVIDIA API 回應格式異常（未收到圖片）", 502);
+  throw new AiError("UPSTREAM", "AI 服務回應格式異常（未收到圖片）", 502);
 }
 
 export interface AiImageResult {
@@ -324,6 +324,6 @@ export async function ocrImageWithAi(opts: {
   const choices = d?.choices as Array<Record<string, unknown>> | undefined;
   const content = choices?.[0]?.message as Record<string, unknown> | undefined;
   const text = typeof content?.content === "string" ? (content.content as string) : "";
-  if (!text) throw new AiError("UPSTREAM", "NVIDIA OCR 未回傳文字", 502);
+  if (!text) throw new AiError("UPSTREAM", "AI 辨識未回傳文字", 502);
   return { text, latencyMs: Date.now() - start };
 }
