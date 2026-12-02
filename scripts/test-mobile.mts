@@ -33,13 +33,29 @@ check("自動偵測：原始碼沒有 user-agent 嗅探或手動版面切換", (
 });
 
 // ---------- 2. 頁首：手機版不擠爆 ----------
-check("Header：登入/註冊/漢堡按鈕 ≥44px、文字不換行、安裝按鈕只在桌機顯示", () => {
+check("Header：登入/註冊/漢堡按鈕 ≥44px、文字不換行、安裝按鈕不在桌機頁首列", () => {
   const h = src("src/components/Header.tsx");
   assert.ok(h.includes("min-h-11"), "header controls must be min-h-11");
   assert.ok(h.includes("whitespace-nowrap"), "login/register must not wrap");
-  assert.ok(h.includes("hidden md:block"), "InstallButton must hide on mobile header");
+  assert.ok(h.split("<InstallButton />").length - 1 === 1, "Header must render InstallButton exactly once (hamburger menu only, not the desktop row)");
+  assert.ok(h.includes("md:hidden"), "InstallButton must stay in the hamburger menu");
   assert.ok(h.includes("env(safe-area-inset-top"), "header must respect top safe area");
   assert.ok(h.includes("min-h-11"), "hamburger must be 44px");
+  const f = src("src/components/Footer.tsx");
+  assert.ok(f.includes("<InstallButton />"), "InstallButton must live in the footer on desktop");
+});
+check("Header 桌機導覽：≥xl 才顯示、連結不換行不壓縮、搜尋固定寬、點數膠囊移出", () => {
+  const h = src("src/components/Header.tsx");
+  assert.ok(h.includes("hidden shrink-0 items-center gap-1"), "nav must be shrink-0");
+  assert.ok(h.includes("xl:flex"), "desktop nav must show from xl (1280 container cannot fit it below xl)");
+  assert.ok(h.includes("whitespace-nowrap rounded-xl px-2"), "nav links must not wrap and use px-2");
+  assert.ok(h.includes("w-28 rounded-full"), "search must be fixed w-28");
+  assert.ok(!h.includes("focus:w-56"), "search must not grow on focus (would push the row out of the container)");
+  assert.ok(!h.includes("hover:scale-105"), "credits capsule must not sit in the header row");
+  assert.ok(h.includes("餘額 {me.balance} 點"), "balance must show in the user dropdown instead");
+  assert.ok(!h.includes("max-w-24 truncate"), "user name must not sit in the header button");
+  assert.ok(h.includes("withSubtext={false}"), "header logo must drop the subtext (it is 43px wider than the wordmark)");
+  assert.ok(h.includes("xl:hidden"), "hamburger + mobile menu must cover below xl");
 });
 check("Logo：手機版圖示與字標縮小、副標題只在 sm+ 顯示", () => {
   const l = src("src/components/Logo.tsx");

@@ -1,10 +1,12 @@
 export function FluxLogo({
   size = 36,
   withText = true,
+  withSubtext = true,
   animated = false,
 }: {
   size?: number;
   withText?: boolean;
+  withSubtext?: boolean;
   animated?: boolean;
 }) {
   // 手機版量身縮小：預設尺寸時圖示 28px（桌機 36px）、字標 15px
@@ -127,10 +129,14 @@ export function FluxLogo({
             </span>
             <span>KIT</span>
           </span>
-          {/* 9px 副標在手機上看不清，<sm 直接隱藏 */}
-          <span className="mt-1 hidden text-[9px] font-bold tracking-[0.26em] text-[#64748B] sm:block">
-            FILE &amp; MEDIA STUDIO
-          </span>
+          {/* 9px 副標在手機上看不清，<sm 直接隱藏；頁首也不渲染——
+              副標（141px）比字標（98px）寬，是頁首寬度預算的大頭，
+              頁尾與其他地方仍保留完整標誌。 */}
+          {withSubtext && (
+            <span className="mt-1 hidden text-[9px] font-bold tracking-[0.26em] text-[#64748B] sm:block">
+              FILE &amp; MEDIA STUDIO
+            </span>
+          )}
         </span>
       )}
     </span>

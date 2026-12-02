@@ -224,15 +224,21 @@ export function Header() {
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
         <Link href="/" className="flex min-h-11 shrink-0 items-center transition hover:opacity-90">
-          <FluxLogo />
+          {/* 頁首標誌不帶副標：副標比字標寬 43px，頁首預算塞不下 */}
+          <FluxLogo withSubtext={false} />
         </Link>
 
-        <nav className="hidden lg:flex items-center gap-1 text-sm font-bold text-[#334155]">
+        {/* 桌機導覽：1280px 容器塞不下 7 個連結＋logo＋搜尋＋登入/用戶列，
+            所以導覽只在 ≥xl 出現（以下用漢堡選單），連結一律不換行、
+            不可壓縮——中文按字換行會被擠成直排字，之前就是這樣壞的。
+            點數膠囊與安裝按鈕移出頁首列（點數進用戶下拉選單，
+            安裝按鈕改放頁尾＋漢堡選單），否則預算永遠不夠。 */}
+        <nav className="hidden shrink-0 items-center gap-1 text-sm font-bold text-[#334155] xl:flex">
           {NAV.map((item) => (
             <div key={item.label} onMouseEnter={() => setActiveMenu(item.key)} className="relative">
               <Link
                 href={item.href}
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-2 transition ${
+                className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 transition ${
                   activeMenu === item.key && item.key
                     ? "bg-[#E0F2FE] text-[#0284C7]"
                     : "hover:bg-[#F1F5F9] hover:text-[#0284C7]"
@@ -253,10 +259,9 @@ export function Header() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
-          {/* 安裝按鈕：手機上移進漢堡選單（頁首塞不下），≥md 才放頁首 */}
-          <div className="hidden md:block">
-            <InstallButton />
-          </div>
+          {/* 安裝按鈕已移出頁首列（頁首寬度預算不夠）：桌機版在頁尾，
+              手機版在漢堡選單裡。搜尋框固定 w-28，不再 focus 放大——
+              放大會把整列推出 1280px 容器，造成橫向捲動。 */}
           <div className="relative hidden md:block">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
             <input
@@ -268,7 +273,7 @@ export function Header() {
                 }
               }}
               placeholder="搜尋工具…"
-              className="h-11 w-40 rounded-full border-2 border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs font-bold text-[#0F172A] outline-none transition focus:w-56 focus:border-[#0284C7] focus:bg-white"
+              className="h-11 w-28 rounded-full border-2 border-[#E2E8F0] bg-[#F8FAFC] pl-9 pr-3 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7] focus:bg-white"
             />
           </div>
 
@@ -278,29 +283,8 @@ export function Header() {
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </Link>
-              {/* 專屬會員方案主題膠囊與點數展示 */}
-              <Link
-                href="/dashboard/credits"
-                className={`hidden sm:flex items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-xs font-black transition shadow-xs hover:scale-105 ${
-                  (me.planName || "").toLowerCase().includes("ultimate")
-                    ? "border-cyan-300 bg-gradient-to-r from-slate-900 to-slate-800 text-cyan-300 shadow-cyan-500/20"
-                    : Boolean(me.canProMode)
-                    ? "border-purple-300 bg-purple-50 text-purple-950 shadow-purple-500/15"
-                    : "border-[#BAE6FD] bg-[#F0F9FF] text-[#0369A1]"
-                }`}
-              >
-                <Coins className={`w-4 h-4 ${Boolean(me.canProMode) ? "text-purple-600" : "text-[#0284C7]"}`} />
-                <span>{me.balance} 點</span>
-                {(me.planName || "").toLowerCase().includes("ultimate") ? (
-                  <span className="rounded-full bg-cyan-400 text-black px-1.5 py-0.2 text-[9px] font-black uppercase">
-                    ULTIMATE
-                  </span>
-                ) : Boolean(me.canProMode) ? (
-                  <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black uppercase">
-                    PRO
-                  </span>
-                ) : null}
-              </Link>
+              {/* 點數膠囊已移出頁首列（寬度預算不夠）：餘額改顯示在下方
+                  用戶下拉選單頂部，點數流水頁不變。 */}
 
               <div className="relative">
                 <button
@@ -324,7 +308,8 @@ export function Header() {
                   >
                     {me.name.slice(0, 1).toUpperCase()}
                   </span>
-                  <span className="hidden sm:block max-w-24 truncate">{me.name}</span>
+                  {/* 名字不放頁首按鈕（寬度預算不夠，長名字會把整列推出容器）；
+                      名字與餘額都在下方下拉選單頂部顯示。 */}
                   <ChevronDown
                     className={`w-3.5 h-3.5 text-[#64748B] transition-transform duration-300 ${
                       menu ? "rotate-180" : ""
@@ -345,6 +330,10 @@ export function Header() {
                         <p className="text-sm font-black text-[#0F172A]">{me.name}</p>
                         <p className="text-xs font-semibold text-[#64748B]">
                           {me.email} · {me.planName}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1.5 text-xs font-black text-[#0369A1]">
+                          <Coins className="h-3.5 w-3.5" />
+                          餘額 {me.balance} 點
                         </p>
                       </div>
                       {[
@@ -402,7 +391,7 @@ export function Header() {
           )}
 
           <button
-            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl hover:bg-[#F1F5F9] lg:hidden"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl hover:bg-[#F1F5F9] xl:hidden"
             onClick={() => setOpen(!open)}
             aria-label="選單"
           >
@@ -420,7 +409,7 @@ export function Header() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onMouseEnter={() => setActiveMenu(activeMenu)}
-            className="absolute inset-x-0 top-full hidden border-b-2 border-[#E2E8F0] bg-white/98 shadow-xl backdrop-blur-xl lg:block"
+            className="absolute inset-x-0 top-full hidden border-b-2 border-[#E2E8F0] bg-white/98 shadow-xl backdrop-blur-xl xl:block"
           >
             <div className={`mx-auto max-w-7xl px-6 py-6 ${activeMenu === "tools" ? "" : "max-w-3xl"}`}>
               <MegaPanel menuKey={activeMenu} />
@@ -437,7 +426,7 @@ export function Header() {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.3 }}
-            className="overflow-hidden border-t-2 border-[#E2E8F0] bg-white lg:hidden"
+            className="overflow-hidden border-t-2 border-[#E2E8F0] bg-white xl:hidden"
           >
             <div className="px-4 py-3 flex flex-col gap-1 text-sm max-h-[70vh] overflow-y-auto scrollbar-thin">
               {/* 安裝按鈕：<md 時只在漢堡選單裡出現（頁首塞不下） */}
