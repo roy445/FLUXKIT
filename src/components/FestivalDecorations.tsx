@@ -2,9 +2,10 @@
 // Rendered from the root layout on every page (inside
 // FestivalThemeProvider, so the theme comes from context — the header
 // picker, the admin-set server theme, or the date schedule).
-// Christmas / Halloween use the WEIYUEN.DEV treatment: inline-SVG trees,
-// CSS falling snow, twinkling string lights, moon, bats, pumpkins,
-// cobwebs. The other festivals keep their existing emoji decorations.
+// Christmas / Halloween use the WEIYUEN.DEV treatment: CSS falling
+// snow, twinkling string lights, moon, bats, pumpkins, cobwebs.
+// (Christmas trees were removed 2026-12-03 at Wei's request.)
+// The other festivals keep their existing emoji decorations.
 // All decorative: pointer-events-none, aria-hidden, fixed inside a
 // clipped container (body already uses overflow-x: hidden, so nothing
 // here can widen the page). CSS/SVG only, no new images, no new
@@ -50,27 +51,8 @@ const SNOWFLAKES = (() => {
   }));
 })();
 
-// Inline-SVG evergreen tree: layered green tiers, cranberry + gold
-// ornaments, gold star. No external files.
-function ChristmasTree({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 120 170" className={className} aria-hidden="true" focusable="false">
-      <polygon points="60,4 66,16 54,16" fill="#D4AF37" />
-      <polygon points="60,18 88,62 32,62" fill="#2E9E63" />
-      <polygon points="60,48 96,100 24,100" fill="#27875A" />
-      <polygon points="60,82 104,138 16,138" fill="#1E7A4C" />
-      <rect x="52" y="138" width="16" height="22" rx="2" fill="#7A4A2B" />
-      <circle cx="48" cy="52" r="4" fill="#C0392B" />
-      <circle cx="70" cy="58" r="4" fill="#D4AF37" />
-      <circle cx="58" cy="88" r="4" fill="#C0392B" />
-      <circle cx="80" cy="94" r="4" fill="#D4AF37" />
-      <circle cx="42" cy="96" r="4" fill="#F5F0E6" />
-      <circle cx="64" cy="122" r="4" fill="#D4AF37" />
-      <circle cx="88" cy="126" r="4" fill="#C0392B" />
-      <circle cx="36" cy="126" r="4" fill="#C0392B" />
-    </svg>
-  );
-}
+// 聖誕樹已於 2026-12-03 整組移除（Wei：聖誕樹不好看）。聖誕節只留
+// 飄雪＋燈串＋花圈；不要在這裡重新加入樹的 SVG。
 
 // Jack-o'-lantern: orange body with ridges, triangle eyes, jagged mouth.
 function Pumpkin({ className }: { className?: string }) {
@@ -131,19 +113,7 @@ function ChristmasDecor() {
           </span>
         </span>
       ))}
-      {/* Christmas trees, bottom-left cluster (desktop only so they never
-          cover footer links on a phone). */}
-      <div className="absolute bottom-0 left-0 hidden md:block">
-        <ChristmasTree className="h-44 w-32 lg:h-52 lg:w-40" />
-      </div>
-      <div className="absolute bottom-0 left-24 hidden lg:block">
-        <ChristmasTree className="h-28 w-20" />
-      </div>
-      {/* One small tree bottom-right on wide screens only, clear of the
-          dismiss-banner floating button (bottom-right, z-40). */}
-      <div className="absolute bottom-0 right-40 hidden xl:block">
-        <ChristmasTree className="h-24 w-[4.5rem]" />
-      </div>
+      {/* 聖誕樹已移除（2026-12-03，Wei 要求）：聖誕節只留飄雪。 */}
     </>
   );
 }

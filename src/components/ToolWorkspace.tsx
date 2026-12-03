@@ -5,6 +5,7 @@ import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, S
 import { getTool, type ProParam } from "@/lib/tools";
 import { processTool, formatBytes, type OutFile } from "@/lib/engine";
 import { removeBackground } from "@/lib/engine/repair";
+import { measureSharpness, BLURRY_LAP_VAR_THRESHOLD } from "@/lib/engine/deblur";
 import { processUpscaleImage } from "@/lib/engine/upscale";
 import { RegionSelector } from "./RegionSelector";
 import { BeforeAfter } from "./BeforeAfter";
@@ -111,6 +112,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const [results, setResults] = useState<OutFile[]>([]);
   const [error, setError] = useState("");
   const [me, setMe] = useState<Me | null>(null);
+  const [meChecked, setMeChecked] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [dragOver, setDragOver] = useState(false);
@@ -121,6 +123,8 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const [aiPrompt, setAiPrompt] = useState("");
   // 區域選取遮罩（僅支援區域的圖片工具、單張圖片時顯示；遮罩屬於目前那張圖，換檔即清除）
   const [regionMask, setRegionMask] = useState<File | null>(null);
+  // 模糊輸入提示（僅 img-upscale）：圖片本身若已模糊，插值放大無法還原細節，先提醒使用者
+  const [blurryInput, setBlurryInput] = useState(false);
   // RegionSelector 回傳遮罩畫布（放開時才 commit）：有選取才轉成 PNG File 供引擎使用
   const handleRegionMask = useCallback(async (maskCanvas: HTMLCanvasElement | null, hasMask: boolean) => {
     if (!maskCanvas || !hasMask) { setRegionMask(null); return; }
@@ -136,7 +140,8 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setMe(d.user))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setMeChecked(true));
 
     fetch("/api/campaigns")
       .then((r) => (r.ok ? r.json() : null))
@@ -152,6 +157,27 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   }, [toolId]);
 
   useEffect(() => { loadPresets(); }, [loadPresets]);
+
+  // 模糊輸入偵測（僅 img-upscale）：量測第一張圖的銳利度，模糊就顯示提醒
+  useEffect(() => {
+    if (toolId !== "img-upscale" || !files[0]?.type.startsWith("image/")) { setBlurryInput(false); return; }
+    let alive = true;
+    (async () => {
+      try {
+        const url = URL.createObjectURL(files[0]);
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const ctx = c.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0);
+        const d = ctx.getImageData(0, 0, c.width, c.height);
+        if (alive) setBlurryInput(measureSharpness(d.data, c.width, c.height).laplacianVariance < BLURRY_LAP_VAR_THRESHOLD);
+        URL.revokeObjectURL(url);
+      } catch { /* 量測失敗就當作不模糊，不擋流程 */ }
+    })();
+    return () => { alive = false; };
+  }, [files, toolId]);
 
   const activeParams = mode === "pro" ? tool.proParams : tool.basicParams;
   const totalSize = useMemo(() => files.reduce((a, f) => a + f.size, 0), [files]);
@@ -259,6 +285,10 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   }
 
   async function run() {
+    // 登入門檻（縱深防禦）：即使工作區在沒有 ToolLoginGate 的地方被渲染，
+    // 匿名也絕不能執行。登入狀態還沒確認完之前先擋下，避免誤判。
+    if (!meChecked) { setError("正在確認登入狀態，請稍候再按開始處理"); return; }
+    if (!me) { setError("請先登入才能使用工具：使用任何工具都需要登入帳號。"); return; }
     if (aiMode) { await runAi(); return; }
     if (!files.length) { setError("請先選擇檔案"); return; }
     if (tool.comingSoon) { setError("此工具尚未開放，敬請期待"); return; }
@@ -385,6 +415,12 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {toolId === "img-upscale" && blurryInput && (
+          <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-800">
+            這張圖片本身較模糊：插值放大無法還原原圖沒有的細節，只能強化現有邊緣、讓觀感更銳利。已自動開啟去模糊；若處理後仍幾乎沒有差異，本次不會扣點。想要重繪細節，請登入後使用 AI 模式。
           </div>
         )}
 
@@ -621,7 +657,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             <div className="flex justify-between font-semibold text-[#334155]">
               <span>預估消耗點數</span>
               <span className={`font-black text-base ${!me || displayCost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
-                {!me ? "免費體驗" : displayCost === 0 ? "免費 (0 點)" : `${displayCost} 點`}
+                {!me ? "需登入" : displayCost === 0 ? "免費 (0 點)" : `${displayCost} 點`}
               </span>
             </div>
             <div className="flex justify-between font-semibold text-[#334155] border-t border-[#F1F5F9] pt-2">
@@ -636,7 +672,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             className="btn-shine mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
             {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
-            {tool.comingSoon ? "尚未開放，敬請期待" : !me ? (aiMode ? "AI 模式需先登入" : "開始處理（免費體驗）") : aiMode ? `開始 AI 處理（消耗 ${displayCost} 點）` : displayCost === 0 ? "開始處理（免費）" : `開始處理（消耗 ${displayCost} 點）`}
+            {tool.comingSoon ? "尚未開放，敬請期待" : !me ? "請先登入才能使用" : aiMode ? `開始 AI 處理（消耗 ${displayCost} 點）` : displayCost === 0 ? "開始處理（免費）" : `開始處理（消耗 ${displayCost} 點）`}
           </button>
           {!me && (
             <p className="mt-2 text-center text-xs font-semibold text-[#475569]">

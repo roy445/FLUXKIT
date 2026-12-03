@@ -443,7 +443,10 @@ export function Header() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onMouseEnter={() => setActiveMenu(activeMenu)}
-            className="absolute inset-x-0 top-full hidden border-b-2 border-[#E2E8F0] bg-white/98 shadow-xl backdrop-blur-xl xl:block"
+            // 桌機 mega menu 必須有自己的高度上限＋內部捲軸：圖片分類面板
+            // 實測 708px 高，1440x768 視窗下底部超出 76px、且 absolute 面板
+            // 不跟頁面捲動，底部項目永遠點不到。cap 扣掉橫幅＋頁首高度。
+            className="absolute inset-x-0 top-full hidden max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain border-b-2 border-[#E2E8F0] bg-white/98 shadow-xl backdrop-blur-xl scrollbar-thin xl:block"
           >
             <div className={`mx-auto max-w-7xl px-6 py-6 ${activeMenu === "tools" ? "" : "max-w-3xl"}`}>
               <MegaPanel menuKey={activeMenu} />
@@ -479,49 +482,53 @@ export function Header() {
                   className={`h-4 w-4 transition ${mobileExpanded === "tools" ? "rotate-180" : ""}`}
                 />
               </button>
-              <AnimatePresence initial={false}>
-                {mobileExpanded === "tools" && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    className="overflow-hidden pl-4"
-                  >
-                    {(Object.keys(CATEGORY_LABEL) as ToolCategory[]).map((cat) => (
-                      <div key={cat} className="py-1">
+              {/* 展開清單不用 framer-motion 的 height:"auto"：實測它量出 79px
+                  固定高度後把 3136px 的清單夾住（70 個連結只剩 13 個可見），
+                  而外層 max-h-[70vh] 捲軸又以為內容只有 591px 而不捲——
+                  展開的項目永遠到不了。改用 grid-template-rows 0fr/1fr
+                  展開（內在高度，不經量測），捲動交給外層 overflow-y-auto
+                  容器；收起時內容設 invisible，避免鍵盤 Tab 進收起的連結。 */}
+              <div
+                className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+                  mobileExpanded === "tools" ? "[grid-template-rows:1fr] opacity-100" : "[grid-template-rows:0fr] opacity-0"
+                }`}
+                aria-hidden={mobileExpanded === "tools" ? undefined : true}
+              >
+                <div className={`min-h-0 overflow-hidden pl-4 ${mobileExpanded === "tools" ? "" : "invisible"}`}>
+                  {(Object.keys(CATEGORY_LABEL) as ToolCategory[]).map((cat) => (
+                    <div key={cat} className="py-1">
+                      <Link
+                        href={`/tools/${cat}`}
+                        className="flex min-h-11 items-center gap-2 px-3 py-2.5 font-black text-[#0284C7]"
+                      >
+                        {CAT_ICON[cat]}
+                        {CATEGORY_LABEL[cat]}
+                      </Link>
+                      {toolsByCat(cat).map((t) => (
                         <Link
-                          href={`/tools/${cat}`}
-                          className="flex min-h-11 items-center gap-2 px-3 py-2.5 font-black text-[#0284C7]"
+                          key={t.id}
+                          href={`/tools/${cat}/${t.id}`}
+                          className="flex min-h-11 items-center justify-between rounded-lg px-6 py-2.5 text-xs font-semibold text-[#475569] hover:text-[#0284C7]"
                         >
-                          {CAT_ICON[cat]}
-                          {CATEGORY_LABEL[cat]}
+                          <span>{t.name}</span>
+                          <span className="flex shrink-0 items-center gap-1">
+                            {t.isAi && (
+                              <span className="rounded-full bg-violet-100 px-1.5 py-0.2 text-[9px] font-black text-violet-700">
+                                AI
+                              </span>
+                            )}
+                            {t.requiresPro && (
+                              <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
+                                PRO
+                              </span>
+                            )}
+                          </span>
                         </Link>
-                        {toolsByCat(cat).map((t) => (
-                          <Link
-                            key={t.id}
-                            href={`/tools/${cat}/${t.id}`}
-                            className="flex min-h-11 items-center justify-between rounded-lg px-6 py-2.5 text-xs font-semibold text-[#475569] hover:text-[#0284C7]"
-                          >
-                            <span>{t.name}</span>
-                            <span className="flex shrink-0 items-center gap-1">
-                              {t.isAi && (
-                                <span className="rounded-full bg-violet-100 px-1.5 py-0.2 text-[9px] font-black text-violet-700">
-                                  AI
-                                </span>
-                              )}
-                              {t.requiresPro && (
-                                <span className="badge-pro rounded-full px-1.5 py-0.2 text-[9px] font-black">
-                                  PRO
-                                </span>
-                              )}
-                            </span>
-                          </Link>
-                        ))}
-                      </div>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
               {[
                 ["圖片工具", "/tools/image"],
                 ["影片工具", "/tools/video"],

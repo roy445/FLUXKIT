@@ -12,9 +12,12 @@
     "test:subtitles": "tsx scripts/test-subtitles.mts",
     "test:festival": "tsx scripts/test-festival.mts",
     "test:region": "tsx scripts/test-region.mts",
+    "test:watermark": "tsx scripts/test-watermark.mts",
     "test:gift": "tsx scripts/test-gift.mts",
     "test:pwa": "tsx scripts/test-pwa.mts",
-    "test:mobile": "tsx scripts/test-mobile.mts"
+    "test:mobile": "tsx scripts/test-mobile.mts",
+    "test:deblur": "tsx scripts/test-deblur.mts",
+    "test:formats": "tsx scripts/test-formats.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

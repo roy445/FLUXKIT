@@ -1,5 +1,7 @@
 import * as exifr from "exifr";
 import { compositeRegionCanvases, loadMaskCanvas } from "./region";
+import { encodeIcoFromPng } from "./ico";
+import { encodeTiffFromRgb } from "./tiff";
 
 export interface OutFile { name: string; blob: Blob; }
 export type ProgressFn = (pct: number, msg: string) => void;
@@ -11,11 +13,11 @@ async function loadImage(file: File): Promise<HTMLImageElement> {
   return img;
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number = 1): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("編碼失敗"))), type, quality));
 }
 
-function extFor(mime: string) { return mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/avif" ? "avif" : "jpg"; }
+function extFor(mime: string) { return mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/avif" ? "avif" : mime === "image/x-icon" ? "ico" : mime === "image/tiff" ? "tiff" : "jpg"; }
 function baseName(name: string) { return name.replace(/\.[^.]+$/, ""); }
 
 function fitSize(w: number, h: number, maxW: number, maxH: number, lock: boolean) {
@@ -32,21 +34,55 @@ async function drawImage(img: HTMLImageElement, params: Record<string, unknown>)
   const canvas = document.createElement("canvas"); canvas.width = nw; canvas.height = nh;
   const ctx = canvas.getContext("2d")!;
   const bg = String(params.background ?? "white");
-  if (bg === "white" || bg === "black") { ctx.fillStyle = bg; ctx.fillRect(0, 0, nw, nh); }
+  // ICO 必須保留透明通道（圖示去背的意義就在此），一律不填底色。
+  if (String(params.outputFormat ?? "") !== "image/x-icon" && (bg === "white" || bg === "black")) { ctx.fillStyle = bg; ctx.fillRect(0, 0, nw, nh); }
   ctx.drawImage(img, 0, 0, nw, nh);
   return canvas;
 }
 
 async function encode(canvas: HTMLCanvasElement, file: File, params: Record<string, unknown>): Promise<OutFile> {
-  let mime = String(params.outputFormat ?? "image/jpeg");
+  const mime = String(params.outputFormat ?? "image/jpeg");
   const quality = Number(params.quality ?? 85) / 100;
-  // AVIF encoding may not be supported; fallback to webp
-  const test = document.createElement("canvas");
-  if (mime === "image/avif" && !test.toDataURL("image/avif").startsWith("data:image/avif")) mime = "image/webp";
-  const blob = await canvasToBlob(canvas, mime, quality);
   const rule = String(params.outputName ?? "{name}_fluxkit");
-  const name = rule.replace("{name}", baseName(file.name)) + "." + extFor(mime);
-  return { name, blob };
+  const outName = rule.replace("{name}", baseName(file.name)) + "." + extFor(mime);
+  // ICO：Canvas 沒有 ICO 編碼器，取 PNG 包進 ICO 容器（長邊上限 256 px，等比縮放、保留透明）。
+  if (mime === "image/x-icon") {
+    const scale = Math.min(1, 256 / Math.max(canvas.width, canvas.height));
+    const w = Math.max(1, Math.round(canvas.width * scale));
+    const h = Math.max(1, Math.round(canvas.height * scale));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d")!.drawImage(canvas, 0, 0, w, h);
+    const png = await canvasToBlob(c, "image/png");
+    const ico = encodeIcoFromPng(new Uint8Array(await png.arrayBuffer()), w, h);
+    return { name: outName, blob: new Blob([ico as BlobPart], { type: "image/x-icon" }) };
+  }
+  // TIFF：Canvas 沒有 TIFF 編碼器，以 baseline 未壓縮 TIFF 編碼（RGB 8-bit，
+  // 透明像素合成在白底上，因為 TIFF RGB 不帶 alpha）。
+  if (mime === "image/tiff") {
+    const ctx = canvas.getContext("2d")!;
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const rgb = new Uint8Array(canvas.width * canvas.height * 3);
+    for (let p = 0, q = 0; p < img.data.length; p += 4, q += 3) {
+      const a = img.data[p + 3] / 255;
+      rgb[q] = Math.round(img.data[p] * a + 255 * (1 - a));
+      rgb[q + 1] = Math.round(img.data[p + 1] * a + 255 * (1 - a));
+      rgb[q + 2] = Math.round(img.data[p + 2] * a + 255 * (1 - a));
+    }
+    const tiff = encodeTiffFromRgb(rgb, canvas.width, canvas.height);
+    return { name: outName, blob: new Blob([tiff as BlobPart], { type: "image/tiff" }) };
+  }
+  // AVIF：實測證實目前沒有瀏覽器能以 Canvas 原生編碼 AVIF（Chromium 131
+  // 的 toBlob("image/avif") 會靜默回傳 PNG）。絕不靜默改出其他格式：
+  // 不支援時直接報錯，請使用者改用 WebP。日後若接 WASM AVIF 編碼器，
+  // 在此分支改走編碼器即可。
+  if (mime === "image/avif") {
+    const test = document.createElement("canvas");
+    if (!test.toDataURL("image/avif").startsWith("data:image/avif")) {
+      throw new Error("此瀏覽器不支援 AVIF 編碼，請改用 WebP 或 JPG（AVIF 輸出需瀏覽器原生編碼支援）");
+    }
+  }
+  const blob = await canvasToBlob(canvas, mime, quality);
+  return { name: outName, blob };
 }
 
 const REGION_EFFECT_TOOLS = new Set(["img-effects", "img-tint", "img-threshold"]);

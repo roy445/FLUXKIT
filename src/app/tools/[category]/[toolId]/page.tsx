@@ -4,6 +4,11 @@ import { getTool, toolsByCategory, CATEGORY_LABEL, type ToolCategory } from "@/l
 import { ToolWorkspace } from "@/components/ToolWorkspace";
 import { RepairWorkspace } from "@/components/RepairWorkspace";
 import { SubtitleWorkspace } from "@/components/SubtitleWorkspace";
+import { WatermarkWorkspace } from "@/components/WatermarkWorkspace";
+import { WatermarkRemoveWorkspace } from "@/components/WatermarkRemoveWorkspace";
+import { VideoWatermarkWorkspace } from "@/components/VideoWatermarkWorkspace";
+import { VideoWatermarkRemoveWorkspace } from "@/components/VideoWatermarkRemoveWorkspace";
+import { ToolLoginGate } from "@/components/ToolLoginGate";
 import { ChevronRight, Sparkles, ArrowLeft } from "lucide-react";
 
 const VALID_CATS = ["image", "video", "pdf", "audio", "document", "converter", "file"];
@@ -64,7 +69,10 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
         </div>
       </div>
 
-      {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+      {/* 登入門檻：全部工具都要登入才能使用（含直接開工具 URL）；瀏覽工具列表不受影響 */}
+      <ToolLoginGate toolName={tool.name}>
+        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+      </ToolLoginGate>
 
       {related.length > 0 && (
         <div className="mt-14">

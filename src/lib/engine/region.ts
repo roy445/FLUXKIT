@@ -138,6 +138,62 @@ export function displayToImage(
   };
 }
 
+/** 點是否在多邊形內（射線法，even-odd；邊界上的點視為內）。 */
+export function pointInPolygon(x: number, y: number, points: { x: number; y: number }[]): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const xi = points[i]!.x, yi = points[i]!.y;
+    const xj = points[j]!.x, yj = points[j]!.y;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** 套繩多邊形轉遮罩陣列：多邊形內為 1，其餘為 0（少於 3 點回空遮罩）。 */
+export function polygonToMaskArray(points: { x: number; y: number }[], width: number, height: number): Uint8Array {
+  const mask = new Uint8Array(width * height);
+  if (points.length < 3) return mask;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (const p of points) {
+    minX = Math.min(minX, Math.floor(p.x)); maxX = Math.max(maxX, Math.ceil(p.x));
+    minY = Math.min(minY, Math.floor(p.y)); maxY = Math.max(maxY, Math.ceil(p.y));
+  }
+  minX = Math.max(0, minX); minY = Math.max(0, minY);
+  maxX = Math.min(width - 1, maxX); maxY = Math.min(height - 1, maxY);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (pointInPolygon(x + 0.5, y + 0.5, points)) mask[y * width + x] = 1;
+    }
+  }
+  return mask;
+}
+
+/** 圓圈/橢圓轉遮罩陣列：橢圓內為 1，其餘為 0。 */
+export function ellipseToMaskArray(rect: ImageRect, width: number, height: number): Uint8Array {
+  const mask = new Uint8Array(width * height);
+  const r = clampRect(rect, width, height);
+  if (r.w < 1 || r.h < 1) return mask;
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const rx = r.w / 2, ry = r.h / 2;
+  for (let y = Math.floor(r.y); y < Math.ceil(r.y + r.h); y++) {
+    if (y < 0 || y >= height) continue;
+    for (let x = Math.floor(r.x); x < Math.ceil(r.x + r.w); x++) {
+      if (x < 0 || x >= width) continue;
+      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+      if (dx * dx + dy * dy <= 1) mask[y * width + x] = 1;
+    }
+  }
+  return mask;
+}
+
+/** 遮罩覆蓋比例（0–1）：供誠實文案判斷修復難度。 */
+export function maskFraction(mask: Uint8Array): number {
+  if (mask.length === 0) return 0;
+  let n = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]! > 0) n++;
+  return n / mask.length;
+}
+
 // ---------- 瀏覽器 canvas 操作 ----------
 
 function loadImageFromFile(file: File): Promise<HTMLImageElement> {

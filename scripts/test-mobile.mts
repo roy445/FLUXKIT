@@ -134,6 +134,32 @@ check("globals.css：橫幅漸層動畫 + 跑馬燈減弱動態退回換行", ()
   assert.ok(css.includes(".banner-marquee-paused"), "marquee pause class must exist");
   assert.ok(css.includes(".banner-marquee-copy { display: none"), "reduced-motion must hide the marquee duplicate copy");
   assert.ok(css.includes(".banner-marquee-text { white-space: normal"), "reduced-motion must let the marquee text wrap");
+  // 2026-12-03：漸層必須「明顯可見」——舊版 16 秒、200% 寬、綠→綠幾乎
+  // 看不出變化；新版 8 秒循環、300% 寬、50% 中段來回掃，色相變化一眼可見。
+  assert.ok(css.includes("background-size: 300% 100%"), "banner gradient must be 300% wide so the sweep visibly changes colour");
+  assert.ok(css.includes("banner-gradient-shift 8s"), "banner gradient must cycle in 8s (was 16s, too subtle to notice)");
+  assert.ok(!css.includes("banner-gradient-shift 16s"), "old 16s banner cycle must be gone");
+  assert.ok(css.includes("50% { background-position: 100% 0; }"), "gradient keyframes must sweep to the far end at 50%");
+  assert.ok(css.includes("text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45)"), "banner text must keep a dark shadow so it stays readable over the bright gold band");
+});
+check("聖誕主題：聖誕樹已整組移除（只留飄雪＋燈串＋花圈），聖誕漸層金色佔比提高", () => {
+  const d = src("src/components/FestivalDecorations.tsx");
+  assert.ok(!d.includes("ChristmasTree"), "no ChristmasTree component or usage may remain");
+  assert.ok(!d.includes("polygon points=\"60,4"), "no tree SVG polygons may remain");
+  assert.ok(d.includes("fest-snow"), "Christmas snow must stay");
+  assert.ok(d.includes("ChristmasLights"), "Christmas string lights / garland must stay");
+  const f = src("src/lib/festival.ts");
+  assert.ok(f.includes('via-[#D4AF37]'), "Christmas banner gradient must run through bright gold #D4AF37");
+  assert.ok(!f.includes('via-[#16A34A]'), "old green-mid Christmas gradient must be gone");
+});
+check("Header 選單捲動：桌機 mega menu 有高度上限＋內部捲軸；手機展開清單不用 height:auto 量測", () => {
+  const h = src("src/components/Header.tsx");
+  assert.ok(h.includes("max-h-[calc(100dvh-9rem)] overflow-y-auto"), "desktop mega menu must cap height and scroll internally (image panel is 708px tall, overflows a 768px viewport)");
+  assert.ok(h.includes("overscroll-contain"), "mega menu scroll must not leak to the page behind it");
+  assert.ok(h.includes("[grid-template-rows:1fr]"), "mobile expanded tool list must expand via grid-template-rows 1fr (intrinsic height, no framer measurement)");
+  assert.ok(h.includes("[grid-template-rows:0fr]"), "mobile tool list must collapse to grid-template-rows 0fr");
+  assert.ok(!h.includes('className="overflow-hidden pl-4"'), "old accordion (framer height:auto, measured 79px and clipped a 3136px list) must be gone");
+  assert.ok(h.includes("max-h-[70vh] overflow-y-auto"), "mobile menu outer container must stay the scroll boundary");
 });
 
 // ---------- 4. 彈窗：手機版底部彈出卡片 ----------

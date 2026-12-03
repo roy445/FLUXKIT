@@ -51,12 +51,15 @@ export async function processAudioTool(toolId: string, files: File[], params: Re
       if (filters.length) args.push("-af", filters.join(","));
       if (fmt === "wav") args.push("-c:a", "pcm_s16le");
       else if (fmt === "ogg") args.push("-c:a", "libvorbis", "-q:a", "5");
+      else if (fmt === "flac") args.push("-c:a", "flac"); // 無損，不吃 bitrate
+      else if (fmt === "m4a") args.push("-c:a", "aac", "-b:a", `${abitrate}k`);
       else args.push("-c:a", "libmp3lame", "-b:a", `${abitrate}k`);
       args.push("-ar", String(sr), "-ac", ch, `out.${fmt}`);
       const exit = await ff.exec(args);
       if (exit !== 0) throw new Error("音訊轉換失敗");
       const data = await ff.readFile(`out.${fmt}`);
-      outs.push({ name: `${baseName(f.name)}.${fmt}`, blob: new Blob([data as BlobPart], { type: fmt === "wav" ? "audio/wav" : fmt === "ogg" ? "audio/ogg" : "audio/mpeg" }) });
+      const outMime = fmt === "wav" ? "audio/wav" : fmt === "ogg" ? "audio/ogg" : fmt === "flac" ? "audio/flac" : fmt === "m4a" ? "audio/mp4" : "audio/mpeg";
+      outs.push({ name: `${baseName(f.name)}.${fmt}`, blob: new Blob([data as BlobPart], { type: outMime }) });
       await ff.deleteFile(`out.${fmt}`).catch(() => {});
     } else if (toolId === "aud-volume") {
       const gain = Number(params.gain ?? 2.0);

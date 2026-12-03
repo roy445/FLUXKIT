@@ -215,10 +215,14 @@ const decorations = readFileSync("src/components/FestivalDecorations.tsx", "utf-
 check("decorations 在預設主題時什麼都不渲染", () => {
   assert.ok(decorations.includes('if (themeKey === "default") return null;'));
 });
-check("decorations 用 SVG 樹/南瓜/蝙蝠/蜘蛛網，不用 emoji 做聖誕萬聖", () => {
-  for (const token of ["ChristmasTree", "Pumpkin", "Bat", "Cobweb", "ChristmasLights"]) {
+check("decorations 用 SVG 南瓜/蝙蝠/蜘蛛網，不用 emoji 做聖誕萬聖；聖誕樹已移除", () => {
+  // 2026-12-03：聖誕樹整組移除（Wei：聖誕樹不好看）。聖誕節只留飄雪＋
+  // 燈串＋花圈；萬聖節的南瓜/蝙蝠/蜘蛛網不受影響。
+  for (const token of ["Pumpkin", "Bat", "Cobweb", "ChristmasLights"]) {
     assert.ok(decorations.includes(token), token);
   }
+  assert.ok(!decorations.includes("ChristmasTree"), "ChristmasTree must be gone (removed 2026-12-03)");
+  assert.ok(!decorations.includes('polygon points="60,4'), "no tree SVG polygons may remain");
   assert.ok(!decorations.includes("🎄"), "christmas emoji must be gone");
   assert.ok(!decorations.includes("🎃"), "halloween emoji must be gone");
   assert.ok(!decorations.includes("🦇"), "bat emoji must be gone");

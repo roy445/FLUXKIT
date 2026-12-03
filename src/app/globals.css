@@ -55,10 +55,12 @@ body {
 .animate-bounce-soft { animation: bounce-soft 2.8s ease-in-out infinite; }
 .animate-twinkle { animation: twinkle 2.6s ease-in-out infinite; }
 
-@keyframes banner-gradient-shift { from { background-position: 0% 0; } to { background-position: 100% 0; } }
-/* 橫幅漸層慢速流動（跟著當前節慶主題的漸層配色走，文字對比不變）；
-   跑馬燈按住（:active / .banner-marquee-paused）時暫停。 */
-.banner-gradient-animated { background-size: 200% 100%; animation: banner-gradient-shift 16s ease-in-out infinite alternate; }
+@keyframes banner-gradient-shift { 0% { background-position: 0% 0; } 50% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
+/* 橫幅漸層「明顯可見」地流動（2026-12-03：舊版 16 秒、200% 寬、綠→綠
+   幾乎看不出變化）：8 秒一循環、300% 寬漸層讓三段色帶輪流掃過整條
+   橫幅，紅→金→綠的色相變化一眼可見；跑馬燈按住（:active /
+   .banner-marquee-paused）時暫停。文字加深色陰影，亮金掃過時仍可讀。 */
+.banner-gradient-animated { background-size: 300% 100%; animation: banner-gradient-shift 8s ease-in-out infinite; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
 .banner-marquee-paused, .animate-marquee:active { animation-play-state: paused; }
 
 .text-shimmer {
@@ -142,8 +144,9 @@ body {
 }
 
 /* ---------- Festival themes (Christmas / Halloween / Lunar New Year) ----------
-   Same treatment as WEIYUEN.DEV: inline-SVG trees, CSS snow, twinkling
+   Same treatment as WEIYUEN.DEV: CSS snow, twinkling
    string lights, moon/bats/pumpkins/cobwebs (FestivalDecorations.tsx).
+   Christmas trees were removed 2026-12-03 at Wei's request.
    The real limited-time redeem code shows inside the campaign banner
    itself (CampaignBanner + src/lib/redeem.ts) — there is no decorative
    code chip any more (removed 2026-12-01).

@@ -90,7 +90,9 @@ export const FESTIVAL_THEMES: Record<FestivalThemeKey, FestivalThemeConfig> = {
     subtitle: "浪漫飄雪 · 聖誕紅綠金 · 佳節暖心大特惠",
     tag: "聖誕限定",
     badgeBg: "bg-red-100 text-red-800",
-    bannerGradient: "from-[#DC2626] via-[#16A34A] to-[#B45309]",
+    // 金色佔比提高（2026-12-03）：中段由綠改為亮金 #D4AF37，尾段改為
+    // 深綠 #166534——紅→亮金→深綠，金色是視覺中段、佔比最大。
+    bannerGradient: "from-[#DC2626] via-[#D4AF37] to-[#166534]",
     bannerMessage: "🎄【Merry Christmas!】聖誕飄雪慶典！輸入代碼【XMAS2026】立領 150 點聖誕禮金！",
     accentColor: "#DC2626",
     promoCode: "XMAS2026",

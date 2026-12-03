@@ -9,9 +9,13 @@ import {
   clampSlider,
   compositePixels,
   displayToImage,
+  ellipseToMaskArray,
   featherMask,
   maskBounds,
+  maskFraction,
   normalizeRect,
+  pointInPolygon,
+  polygonToMaskArray,
   rectToMaskArray,
 } from "../src/lib/engine/region";
 import { getTool, TOOLS } from "../src/lib/tools";
@@ -95,10 +99,29 @@ check("registry: 恰好六個工具支援區域（升頻/去背/特效/色調/�
   const expected = ["img-upscale", "img-bgremove", "img-effects", "img-tint", "img-threshold", "img-ocr"];
   for (const id of expected) assert.equal(getTool(id)?.supportsRegion, true, id);
   const imageTools = TOOLS.filter((t) => t.category === "image");
-  assert.equal(imageTools.length, 18);
+  assert.equal(imageTools.length, 19); // 18 原有 + img-watermark-remove（vid-watermark / vid-watermark-remove 是影片類）
   for (const t of imageTools) {
     if (!expected.includes(t.id)) assert.equal(t.supportsRegion ?? false, false, `${t.id} 不應支援區域`);
   }
+});
+
+check("polygonToMaskArray: 套繩多邊形內為 1，外為 0；少於 3 點為空", () => {
+  const tri = polygonToMaskArray([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 4 }], 5, 5);
+  assert.equal(tri[0], 1);
+  assert.equal(tri[6], 1); // (1,1) 在三角形內
+  assert.equal(tri[24], 0); // (4,4) 在外
+  assert.equal(tri[18], 0); // (3,3) 在外
+  assert.deepEqual(polygonToMaskArray([{ x: 0, y: 0 }, { x: 1, y: 1 }], 3, 3), new Uint8Array(9));
+  assert.equal(pointInPolygon(1, 1, [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 4 }]), true);
+  assert.equal(pointInPolygon(4, 4, [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 4 }]), false);
+});
+check("ellipseToMaskArray: 橢圓內為 1，外為 0", () => {
+  const m = ellipseToMaskArray({ x: 0, y: 0, w: 4, h: 4 }, 5, 5);
+  assert.equal(m[12], 1); // 中心 (2,2)
+  assert.equal(m[0], 0); // 角落 (0,0)
+  assert.equal(m[2], 1); // 上緣中點 (2,0) 附近
+  assert.equal(maskFraction(m) > 0 && maskFraction(m) < 1, true);
+  assert.equal(maskFraction(new Uint8Array(4)), 0);
 });
 
 // ---------- 元件接線 ----------
@@ -112,20 +135,40 @@ check("ToolWorkspace: 區域卡片只在單張圖片時出現，遮罩畫布轉�
   assert.ok(src.includes("checkerboard={toolId === \"img-bgremove\"}"));
   assert.ok(src.includes("results.length === files.length"));
 });
-check("RepairWorkspace: 遮罩維持既有畫筆，結果改用共用 BeforeAfter 滑桿", () => {
+check("RepairWorkspace: 上傳 → 選取步驟 → 確認處理 → 完成，修復引擎維持 inpaintImage", () => {
   const src = readFileSync("src/components/RepairWorkspace.tsx", "utf-8");
   assert.ok(src.includes("import { BeforeAfter }"));
   assert.ok(src.includes("<BeforeAfter beforeUrl={originalUrl}"));
   assert.ok(!src.includes("setCompare"), "舊的切換式比對應已移除");
   assert.ok(!src.includes("查看原圖遮罩"), "舊的切換按鈕應已移除");
+  assert.ok(src.includes("<SelectionStep"), "修復流程改用專用選取步驟");
+  assert.ok(src.includes("handleConfirm"), "選取確認後才開始修復");
+  assert.ok(src.includes("inpaintImage(file, maskFile"), "修復引擎維持既有 inpaintImage");
+  assert.ok(src.includes("<StepIndicator current={1}"), "步驟指示器從上傳開始");
+  assert.ok(!src.includes("onMouseDown"), "舊的畫布手繪遮罩已由 SelectionStep 取代");
 });
-check("RegionSelector: 畫筆 + 框選 + 復原/清除，遮罩以紅色通道 >128 為準（白筆）", () => {
+check("RegionSelector: 畫筆 + 框選 + 套繩 + 圓圈 + 復原/清除，遮罩以紅色通道 >128 為準（白筆）", () => {
   const src = readFileSync("src/components/RegionSelector.tsx", "utf-8");
   assert.ok(src.includes("onMaskChange: (maskCanvas: HTMLCanvasElement | null, hasMask: boolean) => void"));
   assert.ok(src.includes("onPointerDown"));
   assert.ok(src.includes("maskCanvasHasContent"));
   assert.ok(src.includes("rgba(255,255,255,0.92)"), "遮罩以白色塗抹（紅色通道 255）");
   assert.ok(src.includes("commit()"), "遮罩只在放開時回傳");
+  assert.ok(src.includes('"lasso"'), "套繩模式");
+  assert.ok(src.includes('"ellipse"'), "圓圈模式");
+  assert.ok(src.includes("fillPolygon"), "套繩放開後閉合填滿");
+  assert.ok(src.includes("ctx.ellipse"), "圓圈以橢圓填滿");
+  assert.ok(src.includes("Lasso"), "套繩圖示");
+});
+check("SelectionStep: 專用選取步驟，四種工具 + 步驟指示器 + 未選取時擋下確認", () => {
+  const src = readFileSync("src/components/SelectionStep.tsx", "utf-8");
+  assert.ok(src.includes("export function SelectionStep"));
+  assert.ok(src.includes("export function StepIndicator"));
+  assert.ok(src.includes('["上傳", "選取範圍", "確認處理", "完成"]') || src.includes('DEFAULT_STEPS'));
+  assert.ok(src.includes("<RegionSelector"), "選取步驟內嵌 RegionSelector");
+  assert.ok(src.includes("onConfirm: (maskCanvas: HTMLCanvasElement) => void"), "確認回傳遮罩畫布");
+  assert.ok(src.includes("請先選取要處理的範圍"), "未選取時有明確提示");
+  assert.ok(src.includes("disabled={disabled || !hasMask || !maskCanvas}"), "未選取時確認按鈕停用");
 });
 check("BeforeAfter: 拖曳 + 鍵盤 + role=slider，夾取共用 clampSlider", () => {
   const src = readFileSync("src/components/BeforeAfter.tsx", "utf-8");

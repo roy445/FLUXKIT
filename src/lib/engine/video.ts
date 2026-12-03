@@ -6,6 +6,9 @@ type FFmpeg = any;
 
 function baseName(name: string) { return name.replace(/\.[^.]+$/, ""); }
 
+// 容器對應的輸出 MIME：MOV 必須是 video/quicktime（舊版一律回 video/mp4 是錯的）。
+function videoMime(fmt: string) { return fmt === "webm" ? "video/webm" : fmt === "mov" ? "video/quicktime" : "video/mp4"; }
+
 // M-2: atempo 只接受 0.5–2.0；把倍率拆成多個合法因子相乘（0.25x = 0.5 × 0.5，4x = 2 × 2）
 export function atempoChain(speed: number): string {
   if (!Number.isFinite(speed) || speed <= 0) throw new Error("速度倍率無效");
@@ -75,14 +78,16 @@ export async function processVideoTool(toolId: string, files: File[], params: Re
     onProgress(Math.round((i / files.length) * 20), `準備 ${f.name}`);
     if (toolId === "vid-convert" || toolId === "vid-compress") {
       const out = `out.${fmt}`;
-      const args: string[] = ["-vf", `${fpsFilter}${scaleFilter}`, "-c:v", String(params.vcodec ?? "libx264"), "-preset", preset, "-crf", crf];
+      // MOV 容器只接受 H.264（VP9 裝進 MOV 幾乎沒有播放器認得）：選 MOV 時強制 libx264。
+      const vcodec = fmt === "mov" ? "libx264" : String(params.vcodec ?? "libx264");
+      const args: string[] = ["-vf", `${fpsFilter}${scaleFilter}`, "-c:v", vcodec, "-preset", preset, "-crf", crf];
       if (vbitrate > 0) args.push("-b:v", `${vbitrate}k`);
       args.push("-c:a", "aac", "-b:a", `${abitrate}k`);
       if (params.keepMeta) args.push("-map_metadata", "0");
-      outs.push(await runSingle(ff, f, args, out, fmt === "webm" ? "video/webm" : "video/mp4"));
+      outs.push(await runSingle(ff, f, args, out, videoMime(fmt)));
     } else if (toolId === "vid-trim") {
       const start = String(params.start ?? 0), dur = String(params.duration ?? 10);
-      outs.push(await runSingle(ff, f, ["-ss", start, "-t", dur, "-c:v", "libx264", "-preset", preset, "-crf", crf, "-c:a", "aac"], `trimmed.${fmt}`, fmt === "webm" ? "video/webm" : "video/mp4"));
+      outs.push(await runSingle(ff, f, ["-ss", start, "-t", dur, "-c:v", "libx264", "-preset", preset, "-crf", crf, "-c:a", "aac"], `trimmed.${fmt}`, videoMime(fmt)));
     } else if (toolId === "vid-rotate") {
       const angle = Number(params.angle ?? 90), flip = String(params.flip ?? "none");
       // M-3: 只支援 90/180/270；任意角度以前會用 "null" 濾鏡靜默輸出「未旋轉」的影片還照常扣點

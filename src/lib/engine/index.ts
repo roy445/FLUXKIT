@@ -10,6 +10,7 @@ import { processOcrTool } from "./ocr";
 import { processFileTool } from "./fileutil";
 import { inpaintImage, removeBackground } from "./repair";
 import { processUpscaleImage } from "./upscale";
+import { removeImageWatermark, removeVideoWatermark, addVideoWatermark, renderTextWatermarkPNG } from "./watermark";
 
 export type { OutFile } from "./image";
 export { formatBytes } from "@/lib/format";
@@ -24,6 +25,28 @@ export async function processTool(toolId: string, files: File[], params: Record<
     // 需要遮罩檔（由修復工作區傳入第二個檔案）
     if (files.length < 2) throw new Error("圖片修復需要遮罩：請使用修復工作區塗抹區域");
     return [await inpaintImage(files[0], files[1], params, onProgress)];
+  }
+  if (toolId === "img-watermark-remove") {
+    // 遮罩由去浮水印工作區的 SelectionStep 傳入（regionMask 優先，其次 files[1]）
+    const mask = regionMask ?? (files.length > 1 ? files[1] : null);
+    if (!mask) throw new Error("圖片去浮水印需要遮罩：請使用去浮水印工作區選取範圍");
+    return [await removeImageWatermark(files[0], mask, params, onProgress)];
+  }
+  if (toolId === "vid-watermark-remove") {
+    // 矩形由去浮水印工作區在影格上框出，以影片像素傳入 wmX/wmY/wmW/wmH
+    const rect = { x: Number(params.wmX ?? 0), y: Number(params.wmY ?? 0), w: Number(params.wmW ?? 0), h: Number(params.wmH ?? 0) };
+    if (!rect.w || !rect.h) throw new Error("影片去浮水印需要範圍：請先在影格上框出浮水印位置");
+    return [await removeVideoWatermark(files[0], rect, params, onProgress)];
+  }
+  if (toolId === "vid-watermark") {
+    // 文字圖層由瀏覽器 Canvas 產 PNG 後以 overlay 燒入；位置為影片像素 wmX/wmY
+    const png = await renderTextWatermarkPNG(String(params.wmText ?? "FLUXKIT"), {
+      fontSizePx: Number(params.wmSizePx ?? 48),
+      color: String(params.wmColor ?? "#ffffff"),
+      opacity: Number(params.wmOpacity ?? 0.6),
+      angleDeg: Number(params.wmAngle ?? 0),
+    });
+    return [await addVideoWatermark(files[0], png, Number(params.wmX ?? 0), Number(params.wmY ?? 0), params, onProgress)];
   }
   if (toolId === "img-bgremove") {
     const outs: OutFile[] = [];

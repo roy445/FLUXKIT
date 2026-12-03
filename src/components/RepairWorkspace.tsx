@@ -1,9 +1,14 @@
+// 圖片修復工作區：上傳 → 選取範圍（專用步驟，四種選取工具）→ 確認處理 → 完成。
+// 選取步驟用共用 SelectionStep（畫筆 / 框框 / 套繩 / 圓圈），確認後才開始修復；
+// 修復引擎維持既有 inpaintImage（擴散填補），本地模式免費、AI 模式走生成式重繪。
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Brush, Sparkles } from "lucide-react";
+import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Sparkles } from "lucide-react";
 import { BeforeAfter } from "./BeforeAfter";
+import { SelectionStep, StepIndicator } from "./SelectionStep";
 import { inpaintImage } from "@/lib/engine/repair";
+import { maskCanvasToFile } from "@/lib/engine/region";
 import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
 import { getTool } from "@/lib/tools";
@@ -14,9 +19,11 @@ const REPAIR_TOOL = getTool("img-repair")!;
 
 interface Me { balance: number; canProMode: boolean; maxFileSizeMb: number; }
 
+type Step = 1 | 2 | 3 | 4;
+
 export function RepairWorkspace() {
+  const [step, setStep] = useState<Step>(1);
   const [file, setFile] = useState<File | null>(null);
-  const [brush, setBrush] = useState(30);
   const [feather, setFeather] = useState(2);
   const [smooth, setSmooth] = useState(3);
   const [running, setRunning] = useState(false);
@@ -26,10 +33,7 @@ export function RepairWorkspace() {
   const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const maskRef = useRef<HTMLCanvasElement>(null);
-  const historyRef = useRef<string[]>([]);
-  const paintingRef = useRef(false);
+  const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -50,7 +54,7 @@ export function RepairWorkspace() {
   const isPro = me?.canProMode ?? false;
   const baseCost = 35;
   const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
-  // AI 模式（NVIDIA FLUX.1 Kontext 生成式修復）：本地模式永遠保留
+  // AI 模式（生成式修復）：本地模式永遠保留
   const [aiMode, setAiMode] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const aiCost = isFreeTrial ? 0 : calculateAiToolCost(REPAIR_TOOL, REPAIR_TOOL.ai?.cost ?? 50, isPro, { isFreeTrial, discountPercent: 0 }).totalCost;
@@ -64,58 +68,22 @@ export function RepairWorkspace() {
       return;
     }
     setFile(f); setResult(null); setError("");
+    maskCanvasRef.current = null;
     const url = URL.createObjectURL(f);
     setOriginalUrl(url);
-    const img = new Image();
-    img.onload = () => {
-      const c = canvasRef.current!, m = maskRef.current!;
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      m.width = img.naturalWidth; m.height = img.naturalHeight;
-      const ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0);
-      const mctx = m.getContext("2d")!; mctx.clearRect(0, 0, m.width, m.height);
-      historyRef.current = [];
-    };
-    img.src = url;
+    setStep(2);
   }
 
-  function pushHistory() {
-    const m = maskRef.current!;
-    historyRef.current.push(m.toDataURL());
-    if (historyRef.current.length > 20) historyRef.current.shift();
-  }
-
-  function paint(e: React.MouseEvent | React.TouchEvent) {
-    if (!paintingRef.current) return;
-    const m = maskRef.current!; const rect = m.getBoundingClientRect();
-    const clientX = "touches" in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY = "touches" in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-    const x = ((clientX - rect.left) / rect.width) * m.width;
-    const y = ((clientY - rect.top) / rect.height) * m.height;
-    const ctx = m.getContext("2d")!;
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.beginPath(); ctx.arc(x, y, brush / 2, 0, Math.PI * 2); ctx.fill();
-  }
-
-  function undo() {
-    const prev = historyRef.current.pop();
-    if (!prev) return;
-    const img = new Image();
-    img.onload = () => {
-      const m = maskRef.current!;
-      m.getContext("2d")!.clearRect(0, 0, m.width, m.height);
-      m.getContext("2d")!.drawImage(img, 0, 0);
-    };
-    img.src = prev;
-  }
-
-  function resetMask() {
-    pushHistory();
-    const m = maskRef.current!;
-    m.getContext("2d")!.clearRect(0, 0, m.width, m.height);
+  function resetAll() {
+    setFile(null); setResult(null); setError(""); setOriginalUrl(null);
+    maskCanvasRef.current = null;
+    setStep(1);
   }
 
   async function runAi() {
     if (!file) { setError("請先上傳圖片"); return; }
+    const maskCanvas = maskCanvasRef.current;
+    if (!maskCanvas) { setError("請先選取要修復的範圍"); return; }
     if (!me) { setError("AI 模式需登入：請先登入帳號（本地模式不需登入）"); return; }
     if (me.balance < aiCost) {
       setError(`點數不足：AI 模式需要 ${aiCost} 點，目前餘額 ${me.balance} 點`);
@@ -125,12 +93,15 @@ export function RepairWorkspace() {
     setMsg("AI 雲端修復中…");
     try {
       // AI 修復：把遮罩以白色疊合到原圖上，連同提示詞送給生成式模型重繪遮罩區域
-      const src = canvasRef.current!;
+      const img = new Image();
+      const imgUrl = URL.createObjectURL(file);
+      await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = rej; img.src = imgUrl; });
+      URL.revokeObjectURL(imgUrl);
       const masked = document.createElement("canvas");
-      masked.width = src.width; masked.height = src.height;
+      masked.width = img.naturalWidth; masked.height = img.naturalHeight;
       const ctx = masked.getContext("2d")!;
-      ctx.drawImage(src, 0, 0);
-      ctx.drawImage(maskRef.current!, 0, 0);
+      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(maskCanvas, 0, 0);
       const maskedBlob = await new Promise<Blob>((res, rej) => masked.toBlob((b) => (b ? res(b) : rej(new Error("遮罩合成失敗"))), "image/png"));
       const { base64, mime } = await fileToBase64(maskedBlob);
       setProgress(30);
@@ -141,15 +112,18 @@ export function RepairWorkspace() {
       setResult({ blob, url: URL.createObjectURL(blob) });
       setMe((m) => (m ? { ...m, balance: m.balance - (data.creditsCharged ?? aiCost) } : m));
       setProgress(100); setMsg("AI 修復完成");
+      setStep(4);
     } catch (e) {
       const message = e instanceof Error ? e.message : "AI 修復失敗";
       setError(message);
+      setStep(2);
     } finally { setRunning(false); }
   }
 
-  async function run() {
-    if (aiMode) { await runAi(); return; }
+  async function runLocal() {
     if (!file) { setError("請先上傳圖片"); return; }
+    const maskCanvas = maskCanvasRef.current;
+    if (!maskCanvas) { setError("請先選取要修復的範圍"); return; }
     if (me && me.balance < cost) {
       setError(`點數不足：需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
@@ -167,8 +141,7 @@ export function RepairWorkspace() {
         if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
         jid = data.job.id;
       }
-      const maskBlob = await new Promise<Blob>((res, rej) => maskRef.current!.toBlob((b) => (b ? res(b) : rej(new Error("遮罩編碼失敗"))), "image/png"));
-      const maskFile = new File([maskBlob], "mask.png", { type: "image/png" });
+      const maskFile = await maskCanvasToFile(maskCanvas);
       const out = await inpaintImage(file, maskFile, { feather, smooth }, (pct, m) => { setProgress(pct); setMsg(m); });
       setResult({ blob: out.blob, url: URL.createObjectURL(out.blob) });
       if (jid) {
@@ -180,9 +153,11 @@ export function RepairWorkspace() {
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
       setProgress(100); setMsg("修復完成");
+      setStep(4);
     } catch (e) {
       const message = e instanceof Error ? e.message : "修復失敗";
       setError(message);
+      setStep(2);
       if (jid) {
         await fetch("/api/jobs", {
           method: "PATCH",
@@ -193,40 +168,50 @@ export function RepairWorkspace() {
     } finally { setRunning(false); }
   }
 
+  // SelectionStep 確認 = 步驟 3，立即開始處理
+  function handleConfirm(maskCanvas: HTMLCanvasElement) {
+    maskCanvasRef.current = maskCanvas;
+    setStep(3);
+    if (aiMode) void runAi();
+    else void runLocal();
+  }
+
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-5">
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-black text-[#0F172A]">畫布選取塗抹區域</h3>
-            <span className="badge-pro rounded-full px-2.5 py-0.5 text-[10px] font-black">PRO 旗艦</span>
-          </div>
-          <p className="mt-1 text-xs text-[#475569] font-medium">使用畫筆塗抹白色覆蓋想消除的區域（如水印、雜污瑕疵），系統將自適應鄰近紋理擴散填補。</p>
-
-          {!file ? (
-            <label className="mt-5 flex cursor-pointer flex-col items-center rounded-3xl border-2 border-dashed border-[#CBD5E1] p-12 text-center hover:border-[#0284C7] bg-[#F8FAFC] transition">
-              <UploadCloud className="h-12 w-12 text-[#0284C7]" />
-              <span className="mt-3 text-sm font-black text-[#0F172A]">上傳欲修復的圖片</span>
-              <span className="text-xs text-[#64748B] mt-0.5">支援 JPG / PNG / WebP</span>
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && loadFile(e.target.files[0])} />
-            </label>
-          ) : (
-            <div className="relative mt-4 select-none overflow-hidden rounded-2xl bg-slate-900 border border-slate-700 shadow-inner">
-              <canvas ref={canvasRef} className="block w-full" />
-              <canvas
-                ref={maskRef}
-                className="absolute inset-0 h-full w-full cursor-crosshair opacity-70"
-                onMouseDown={() => { paintingRef.current = true; pushHistory(); }}
-                onMouseUp={() => { paintingRef.current = false; }}
-                onMouseLeave={() => { paintingRef.current = false; }}
-                onMouseMove={paint}
-                onTouchStart={() => { paintingRef.current = true; pushHistory(); }}
-                onTouchEnd={() => { paintingRef.current = false; }}
-                onTouchMove={paint}
-              />
-            </div>
-          )}
-          {file && <p className="mt-2.5 text-xs font-bold text-[#475569]">{file.name} · {formatBytes(file.size)}</p>}
+          {step === 1 ? (
+            <>
+              <StepIndicator current={1} />
+              <div className="mt-4 flex items-center justify-between">
+                <h3 className="text-base font-black text-[#0F172A]">步驟 1：上傳圖片</h3>
+                <span className="badge-pro rounded-full px-2.5 py-0.5 text-[10px] font-black">PRO 旗艦</span>
+              </div>
+              <p className="mt-1 text-xs text-[#475569] font-medium">使用畫筆、框框、套繩或圓圈圈出想消除的區域（如水印、刮痕與雜物瑕疵），系統將自適應鄰近紋理擴散填補。</p>
+              <label className="mt-5 flex cursor-pointer flex-col items-center rounded-3xl border-2 border-dashed border-[#CBD5E1] p-12 text-center hover:border-[#0284C7] bg-[#F8FAFC] transition">
+                <UploadCloud className="h-12 w-12 text-[#0284C7]" />
+                <span className="mt-3 text-sm font-black text-[#0F172A]">上傳欲修復的圖片</span>
+                <span className="text-xs text-[#64748B] mt-0.5">支援 JPG / PNG / WebP</span>
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && loadFile(e.target.files[0])} />
+              </label>
+            </>
+          ) : file && step === 2 ? (
+            <SelectionStep
+              file={file}
+              onConfirm={handleConfirm}
+              onBack={resetAll}
+              confirmLabel={running ? "修復運算中…" : aiMode ? `確認選取，開始 AI 修復（${displayCost} 點）` : displayCost === 0 ? "確認選取，開始修復" : `確認選取，開始修復（${displayCost} 點）`}
+              disabled={running}
+              hint="把想消除的區域完整圈起來，留一點邊距效果更好；選太大會把周圍有用的細節一起重建。"
+            />
+          ) : file && step === 3 ? (
+            <>
+              <StepIndicator current={3} />
+              <p className="mt-4 text-sm font-black text-[#0F172A]">步驟 3：確認處理中…</p>
+              <p className="mt-1 text-xs font-medium text-[#475569]">已確認選取範圍，正在修復，稍候即可在下方看到結果。</p>
+            </>
+          ) : null}
+          {file && step !== 1 && <p className="mt-2.5 text-xs font-bold text-[#475569]">{file.name} · {formatBytes(file.size)}</p>}
         </div>
 
         {running && (
@@ -271,9 +256,10 @@ export function RepairWorkspace() {
           </div>
         )}
 
-        {result && (
+        {result && step === 4 && (
           <div className="rounded-3xl border-2 border-emerald-300 bg-emerald-50/70 p-6 shadow-sm">
-            <div className="flex items-center gap-2 font-black text-emerald-800">
+            <StepIndicator current={4} />
+            <div className="mt-3 flex items-center gap-2 font-black text-emerald-800">
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               修復完成（{formatBytes(result.blob.size)}）
             </div>
@@ -288,6 +274,18 @@ export function RepairWorkspace() {
                 className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載修復成果
+              </button>
+              <button
+                onClick={() => { setResult(null); setError(""); setStep(2); }}
+                className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                <RotateCcw className="h-4 w-4" /> 調整選取重修
+              </button>
+              <button
+                onClick={resetAll}
+                className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                再修一張
               </button>
             </div>
           </div>
@@ -340,25 +338,9 @@ export function RepairWorkspace() {
         </div>
 
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm space-y-4">
-          <h3 className="flex items-center gap-2 text-base font-black text-[#0F172A]">
-            <Brush className="h-4 w-4 text-[#0284C7]" />
+          <h3 className="text-base font-black text-[#0F172A]">
             修復參數調節
           </h3>
-
-          <div>
-            <div className="flex justify-between text-xs font-bold text-[#0F172A] mb-1">
-              <span>畫筆半徑</span>
-              <span className="text-[#0284C7]">{brush}px</span>
-            </div>
-            <input
-              type="range"
-              min={5}
-              max={120}
-              value={brush}
-              onChange={(e) => setBrush(Number(e.target.value))}
-              className="w-full accent-[#0284C7]"
-            />
-          </div>
 
           <div>
             <div className="flex justify-between text-xs font-bold text-[#0F172A] mb-1">
@@ -390,22 +372,6 @@ export function RepairWorkspace() {
             />
           </div>
 
-          <div className="flex gap-2 pt-1">
-            <button
-              onClick={undo}
-              className="flex min-h-11 flex-1 items-center justify-center rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              復原上一筆
-            </button>
-            <button
-              onClick={resetMask}
-              className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              清空遮罩
-            </button>
-          </div>
-
           {me && !isPro && !isFreeTrial && (
             <div className="rounded-2xl border-2 border-purple-200 bg-purple-50 p-3.5 text-xs text-purple-950 font-medium">
               <div className="flex items-center gap-1.5 font-black text-purple-900">
@@ -432,13 +398,9 @@ export function RepairWorkspace() {
             </div>
           </div>
 
-          <button
-            onClick={run}
-            disabled={running || !file}
-            className="btn-shine w-full rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
-          >
-            {running ? "修復運算中…" : !me ? (aiMode ? "AI 模式需先登入" : "開始修復（免費體驗）") : aiMode ? `開始 AI 修復（消耗 ${displayCost} 點）` : displayCost === 0 ? "開始修復（免費）" : `開始修復（消耗 ${displayCost} 點）`}
-          </button>
+          <p className="text-[11px] font-medium leading-relaxed text-[#64748B]">
+            選取完成後，在選取步驟按「確認選取」即開始修復。修復是鄰近像素的估算填補，小範圍、背景單純時效果最好。
+          </p>
         </div>
       </aside>
     </div>

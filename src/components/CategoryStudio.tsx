@@ -4,6 +4,7 @@ import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 import { ToolWorkspace } from "./ToolWorkspace";
 import { RepairWorkspace } from "./RepairWorkspace";
 import { SubtitleWorkspace } from "./SubtitleWorkspace";
+import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
 export function CategoryStudio({ category }: { category: ToolCategory }) {
@@ -73,13 +74,16 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
             </p>
           </div>
 
-          {tool.id === "img-repair" ? (
-            <RepairWorkspace key={tool.id} />
-          ) : tool.id === "vid-subtitles" ? (
-            <SubtitleWorkspace key={tool.id} />
-          ) : (
-            <ToolWorkspace key={tool.id} toolId={tool.id} />
-          )}
+          {/* 登入門檻：分類頁內嵌的工作室也要登入才能使用；工具列表本身保持公開 */}
+          <ToolLoginGate toolName={tool.name}>
+            {tool.id === "img-repair" ? (
+              <RepairWorkspace key={tool.id} />
+            ) : tool.id === "vid-subtitles" ? (
+              <SubtitleWorkspace key={tool.id} />
+            ) : (
+              <ToolWorkspace key={tool.id} toolId={tool.id} />
+            )}
+          </ToolLoginGate>
         </div>
       )}
     </div>
