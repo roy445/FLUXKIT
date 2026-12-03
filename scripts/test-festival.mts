@@ -4,7 +4,13 @@
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import {
+  FESTIVAL_SCHEDULE_OVERRIDES_KEY,
   autoFestivalTheme,
+  defaultFestivalWindows,
+  getFestivalCountdown,
+  getFestivalSchedule,
+  getNextScheduleEvent,
+  parseScheduleOverrides,
   resolveFestivalTheme,
 } from "../src/lib/festival";
 import {
@@ -185,13 +191,14 @@ check("CSS: text-shimmer 節慶覆寫必須用 background-image（不得用 back
   assert.ok(!css.includes('[data-festival="halloween"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
   assert.ok(!css.includes('[data-festival="lunar_new_year"] .text-shimmer { background:'), "background 簡寫會把 background-clip 重置回 border-box，標題變成實色色塊");
 });
-check("CSS: 整頁背景跟隨主題（body + 白色區塊 + 點陣格 + 頁首）", () => {
+check("CSS: 整頁背景跟隨主題（body + 點陣格 + 頁首；白色段落帶保持白色）", () => {
   const css = readFileSync("src/app/globals.css", "utf-8");
   assert.ok(css.includes('html[data-festival="christmas"] body { background-color: #E7F3EC; }'));
   assert.ok(css.includes('html[data-festival="halloween"] body { background-color: #FBF0E4; }'));
   assert.ok(css.includes('html[data-festival="lunar_new_year"] body { background-color: #FCEEE4; }'));
-  assert.ok(css.includes('[data-festival="christmas"] [class~="bg-white"]:not([class*="rounded-"])'));
-  assert.ok(css.includes('[data-festival="lunar_new_year"] [class~="bg-white"]:not([class*="rounded-"])'));
+  // 白色全寬段落帶刻意不改成頁面底色（2026-12-03 P3）：舊規則讓首頁
+  // 每個段落都變成同一片薄荷綠、整頁沒有節奏；白帶與底色交替才有節奏。
+  assert.ok(!css.includes('[class~="bg-white"]:not([class*="rounded-"])'), "bg-white bands must stay white");
   assert.ok(css.includes('[data-festival="christmas"] .bg-grid { background-image: radial-gradient(#B7D9C2'));
   assert.ok(css.includes('[data-festival="halloween"] .bg-grid { background-image: radial-gradient(#F0C391'));
   assert.ok(css.includes('[data-festival="lunar_new_year"] .bg-grid { background-image: radial-gradient(#EFC08F'));
@@ -301,6 +308,212 @@ check("自訂 404 頁存在且用主題主色按鈕", () => {
   const src = readFileSync("src/app/not-found.tsx", "utf-8");
   assert.ok(src.includes('bg-[#0284C7]'), "404 button uses the remapped sky-blue token");
   assert.ok(src.includes('href="/"'), "404 links back home");
+});
+
+// ---------- 主題排程管理（2026-12-03：後台可延長/縮短窗口，不用改程式） ----------
+check("排程覆寫：延長聖誕節窗口到 12/31", () => {
+  const ov = { christmas: { start: "2026-12-01", end: "2026-12-31" } };
+  assert.equal(autoFestivalTheme(new Date(2026, 11, 27), ov), "christmas");
+  assert.equal(autoFestivalTheme(new Date(2026, 11, 31), ov), "christmas");
+  assert.equal(autoFestivalTheme(new Date(2027, 0, 1), ov), "default");
+  // 覆寫只對該年份生效：2027 年聖誕節還是預設窗口。
+  assert.equal(autoFestivalTheme(new Date(2027, 11, 30), ov), "default");
+  assert.equal(resolveFestivalTheme("default", new Date(2026, 11, 27), ov), "christmas");
+});
+check("排程覆寫：縮短聖誕節窗口到 12/20", () => {
+  const ov = { christmas: { start: "2026-12-01", end: "2026-12-20" } };
+  assert.equal(autoFestivalTheme(new Date(2026, 11, 20), ov), "christmas");
+  assert.equal(autoFestivalTheme(new Date(2026, 11, 21), ov), "default");
+});
+check("排程覆寫：解析只留有效窗口（未知主題/壞日期/開始晚於結束都丟棄）", () => {
+  assert.deepEqual(parseScheduleOverrides(null), {});
+  assert.deepEqual(parseScheduleOverrides("nope"), {});
+  assert.deepEqual(
+    parseScheduleOverrides({
+      christmas: { start: "2026-12-01", end: "2026-12-31" },
+      black_friday: { start: "2026-11-20", end: "2026-11-30" },
+      halloween: { start: "2026-13-01", end: "2026-10-31" },
+      lunar_new_year: { start: "2027-02-20", end: "2027-02-01" },
+    }),
+    { christmas: { start: "2026-12-01", end: "2026-12-31" } },
+  );
+  assert.equal(FESTIVAL_SCHEDULE_OVERRIDES_KEY, "festival_schedule_overrides");
+});
+check("排程表：預設窗口正確，覆寫標示正確", () => {
+  const rows = getFestivalSchedule({}, new Date(2026, 11, 3));
+  const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
+  assert.equal(byKey.halloween.start, "2026-10-01");
+  assert.equal(byKey.halloween.end, "2026-10-31");
+  assert.equal(byKey.christmas.start, "2026-12-01");
+  assert.equal(byKey.christmas.end, "2026-12-26");
+  assert.equal(byKey.christmas.isActive, true);
+  assert.equal(byKey.christmas.isOverridden, false);
+  assert.equal(byKey.lunar_new_year.start, "2027-02-01");
+  assert.equal(byKey.lunar_new_year.end, "2027-02-20");
+  const ovRows = getFestivalSchedule(
+    { christmas: { start: "2026-12-01", end: "2026-12-31" } },
+    new Date(2026, 11, 3),
+  );
+  const ovXmas = ovRows.find((r) => r.key === "christmas")!;
+  assert.equal(ovXmas.end, "2026-12-31");
+  assert.equal(ovXmas.isOverridden, true);
+  // 預設窗口本身：2028 年沒有農曆新年窗口（要另外加或由管理員覆寫）。
+  assert.equal(defaultFestivalWindows(2028).some((w) => w.key === "lunar_new_year"), false);
+});
+check("下一個排程事件：進行中取結束日，結束後取下一個開始日", () => {
+  const e1 = getNextScheduleEvent(new Date(2026, 11, 20), {});
+  assert.equal(e1?.key, "christmas");
+  assert.equal(e1?.kind, "end");
+  assert.equal(e1?.date, "2026-12-26");
+  const e2 = getNextScheduleEvent(new Date(2026, 11, 27), {});
+  assert.equal(e2?.key, "lunar_new_year");
+  assert.equal(e2?.kind, "start");
+  assert.equal(e2?.date, "2027-02-01");
+});
+
+// ---------- 節慶倒數（橫幅跟著排程窗口倒數） ----------
+check("倒數：進行中算到窗口結束（還剩幾天；最後一天是 0）", () => {
+  assert.deepEqual(getFestivalCountdown(new Date(2026, 11, 22), "christmas"), {
+    state: "active",
+    label: "聖誕節",
+    daysLeft: 4,
+    end: "2026-12-26",
+  });
+  assert.deepEqual(getFestivalCountdown(new Date(2026, 11, 26), "christmas"), {
+    state: "active",
+    label: "聖誕節",
+    daysLeft: 0,
+    end: "2026-12-26",
+  });
+  assert.deepEqual(getFestivalCountdown(new Date(2027, 1, 10), "lunar_new_year"), {
+    state: "active",
+    label: "農曆新年",
+    daysLeft: 10,
+    end: "2027-02-20",
+  });
+});
+check("倒數：未開始算到下一個窗口開始；沒有窗口就不顯示", () => {
+  assert.deepEqual(getFestivalCountdown(new Date(2026, 10, 20), "christmas"), {
+    state: "upcoming",
+    label: "聖誕節",
+    daysUntilStart: 11,
+    start: "2026-12-01",
+  });
+  assert.equal(getFestivalCountdown(new Date(2026, 11, 22), "default"), null);
+  assert.equal(getFestivalCountdown(new Date(2026, 11, 22), "black_friday"), null);
+  // 2027 農曆新年結束後、沒有 2028 窗口，就沒有倒數。
+  assert.equal(getFestivalCountdown(new Date(2027, 1, 21), "lunar_new_year"), null);
+  // 覆寫會跟著延長倒數。
+  assert.deepEqual(
+    getFestivalCountdown(new Date(2026, 11, 30), "christmas", {
+      christmas: { start: "2026-12-01", end: "2026-12-31" },
+    }),
+    { state: "active", label: "聖誕節", daysLeft: 1, end: "2026-12-31" },
+  );
+});
+
+// ---------- /api/festival 接線（排程＋倒數＋恢復自動排程） ----------
+check("API：GET 回傳生效主題、排程、倒數、下一個事件（台北日期）", () => {
+  const api = readFileSync("src/app/api/festival/route.ts", "utf-8");
+  assert.ok(api.includes("effectiveTheme"), "GET must return the resolved effective theme");
+  assert.ok(api.includes("getFestivalSchedule"), "GET must return the schedule table");
+  assert.ok(api.includes("getFestivalCountdown"), "GET must return the banner countdown");
+  assert.ok(api.includes("getNextScheduleEvent"), "GET must return the next schedule event");
+  assert.ok(api.includes("taipeiISODate"), "schedule boundaries must use Taipei dates, not UTC");
+  assert.ok(api.includes("FESTIVAL_SCHEDULE_OVERRIDES_KEY"), "overrides must live in systemSettings");
+});
+check("API：POST 支援排程覆寫與恢復自動排程", () => {
+  const api = readFileSync("src/app/api/festival/route.ts", "utf-8");
+  assert.ok(api.includes("scheduleOverrides"), "POST must accept schedule overrides");
+  assert.ok(api.includes("clearOverride"), "POST must support clearing the manual override");
+  assert.ok(api.includes("parseScheduleOverrides"), "POST must validate overrides before storing");
+  assert.ok(api.includes("恢復自動排程"), "clear-override must confirm the return to auto-schedule");
+  assert.ok(api.includes("update_festival_schedule"), "schedule changes must be audited");
+});
+check("provider：排程覆寫要傳進主題解析（否則後台改了排程，前台不跟）", () => {
+  const p = readFileSync("src/components/FestivalThemeProvider.tsx", "utf-8");
+  assert.ok(p.includes("scheduleOverrides"), "provider must read schedule overrides from /api/festival");
+  assert.ok(p.includes("resolveFestivalTheme(serverTheme, new Date(), scheduleOverrides)"), "provider must resolve with overrides");
+});
+
+// ---------- 後台排程管理 UI ----------
+check("後台：排程管理區塊（目前生效、恢復自動排程、日期編輯、儲存）", () => {
+  const admin = readFileSync("src/app/admin/campaigns/page.tsx", "utf-8");
+  for (const token of [
+    "主題排程管理",
+    "目前生效：",
+    "恢復自動排程",
+    "儲存排程",
+    "恢復預設",
+    "已自訂",
+    "下一個排程",
+    'type="date"',
+    "handleSaveSchedule",
+    "handleRestoreRowDefault",
+    "handleClearOverride",
+  ]) {
+    assert.ok(admin.includes(token), token);
+  }
+  assert.ok(admin.includes("手動指定"), "admin must show whether the effective theme is manual or auto");
+  assert.ok(admin.includes("（手動指定）") && admin.includes("（自動排程）"), "admin must label the source of the effective theme");
+});
+
+// ---------- 橫幅節慶倒數 ----------
+check("橫幅：倒數藥丸（桌機）＋跑馬燈倒數文字（手機），只在節慶特惠那張", () => {
+  const banner = readFileSync("src/components/CampaignBanner.tsx", "utf-8");
+  assert.ok(banner.includes("countdown"), "banner must read the countdown from /api/festival");
+  assert.ok(banner.includes("還剩"), "banner must show days left while the festival is active");
+  assert.ok(banner.includes("還有"), "banner must show days until the next festival window");
+  assert.ok(banner.includes("今天是最後一天"), "banner must handle the last day of the window");
+  assert.ok(banner.includes('current.id === "festival-promo"'), "countdown must only show on the festival-promo slide");
+  assert.ok(banner.includes("Timer"), "countdown pill must use a Timer icon, not emoji");
+  assert.ok(banner.includes("sm:inline-flex"), "countdown pill must be desktop-only (mobile uses the marquee text)");
+  assert.ok(banner.includes("｜ ${countdownText}"), "mobile marquee must append the countdown text");
+});
+
+// ---------- 稽核 P3/P4/P5/P8：聖誕紅色重音＋節奏、乾淨橫幅色帶、雪在內容下層、主題指示＋跑馬燈代碼固定 ----------
+check("P3：聖誕主題要有紅色重音＋白色段落帶（不再整頁同一片薄荷綠）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  // 白色全寬段落帶不再被改成頁面底色（舊規則讓首頁每個段落都變薄荷綠）。
+  assert.ok(!css.includes('[class~="bg-white"]:not([class*="rounded-"])'), "bg-white bands must stay white so sections alternate with the tinted page");
+  // 三個眉標籤在聖誕主題是正紅底白字。
+  assert.ok(css.includes('[data-festival="christmas"] .home-eyebrow'), "Christmas must restyle the home eyebrow pills");
+  assert.ok(css.includes("background-color: #DC2626; color: #FFFFFF"), "eyebrow pills must be red with white text");
+  const home = readFileSync("src/app/page.tsx", "utf-8");
+  assert.equal(home.split("home-eyebrow").length - 1, 3, "exactly the REWARDS / WHY / TOOL STUDIO pills get the red treatment");
+});
+check("P4：聖誕橫幅色帶乾淨（短混合帶，金色以節慶金呈現；文字陰影不變）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('[data-festival="christmas"] .banner-gradient-animated'), "Christmas banner must override the gradient with short blend zones");
+  assert.ok(css.includes("#DC2626 27%, #D4AF37 39%"), "red-to-gold blend must be short (no long olive stretch)");
+  assert.ok(css.includes("#D4AF37 61%, #166534 73%"), "gold-to-green blend must be short");
+  assert.ok(css.includes("background-size: 300% 100%"), "the 300% sweep stays so the colour animation is still obvious");
+  assert.ok(css.includes("text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45)"), "banner text shadow must stay for readability over bright gold");
+});
+check("P5：飄雪在內容下層（-z-10），絕不飄到按鈕或文字上", () => {
+  const d = readFileSync("src/components/FestivalDecorations.tsx", "utf-8");
+  assert.ok(d.includes("fixed inset-0 -z-10"), "snow layer must sit behind page content");
+  assert.ok(d.includes("LegacySnow"), "legacy snow must move to the behind-content layer too");
+  assert.ok(d.includes('fixed inset-0 z-30'), "other decorations (moon/bats/pumpkins) stay above the page background");
+  assert.ok(d.includes('themeKey === "christmas" ? null : themeKey === "halloween"'), "the z-30 layer must render nothing for Christmas (its only decor is snow, now behind content)");
+});
+check("P8a：頁尾主題指示（目前主題＋結束日，與橫幅倒數互補不重複）", () => {
+  const ind = readFileSync("src/components/ThemeIndicator.tsx", "utf-8");
+  assert.ok(ind.includes("目前主題："), "footer indicator must show the current theme");
+  assert.ok(ind.includes("countdown.end"), "indicator must use the active window end date (至 12/26)");
+  assert.ok(ind.includes("FESTIVAL_SHORT_NAMES"), "indicator must use the short theme name");
+  assert.ok(ind.includes("/api/festival"), "indicator must read the same /api/festival source as the banner");
+  const footer = readFileSync("src/components/Footer.tsx", "utf-8");
+  assert.ok(footer.includes("<ThemeIndicator />"), "footer must render the indicator");
+  assert.ok(!footer.includes("本地安全沙盒運算"), "footer badge must not claim all processing is local");
+});
+check("P8b：手機跑馬燈代碼固定、只捲後半句；兌換按鈕手機版縮短", () => {
+  const banner = readFileSync("src/components/CampaignBanner.tsx", "utf-8");
+  assert.ok(banner.includes("isFestivalCodeSlide"), "banner must split the festival-code slide for mobile");
+  assert.ok(banner.includes("限時代碼：{featuredCode.code}"), "the code must render as a fixed span on mobile");
+  assert.ok(banner.includes("，趕緊把握機會輸入來領取禮物"), "the marquee must scroll only the rest of the sentence");
+  assert.ok(banner.includes('<span className="sm:hidden">兌換</span>'), "mobile redeem button must shorten to 兌換 so the fixed code and marquee have room");
+  assert.ok(banner.includes("TOOLS.length"), "free-trial banner text must use the real tool total, not 50+");
 });
 
 console.log(`\nAll ${passed} festival checks passed.`);

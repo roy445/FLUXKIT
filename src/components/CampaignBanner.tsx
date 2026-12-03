@@ -11,9 +11,11 @@ import {
   Gift,
   Ticket,
   Snowflake,
+  Timer,
 } from "lucide-react";
 import { RedeemModal } from "./RedeemModal";
-import { FESTIVAL_THEMES, type FestivalThemeConfig } from "@/lib/festival";
+import { FESTIVAL_THEMES, type FestivalThemeConfig, type FestivalCountdown } from "@/lib/festival";
+import { TOOLS } from "@/lib/tools";
 
 interface BannerItem {
   id: string;
@@ -41,6 +43,9 @@ export function CampaignBanner() {
   const [marqueePaused, setMarqueePaused] = useState(false);
   // 管理員指定的橫幅限時代碼（真的能兌換的才有值，否則為 null）。
   const [featuredCode, setFeaturedCode] = useState<{ code: string; credits: number } | null>(null);
+  // 節慶倒數（/api/festival 依目前生效主題的排程窗口算出）：進行中是
+  // 「還剩 X 天」，未開始是「還有 X 天」；沒有窗口的節慶不顯示。
+  const [countdown, setCountdown] = useState<FestivalCountdown | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -50,6 +55,7 @@ export function CampaignBanner() {
       .then(([festData, campData]) => {
         const festConfig = festData?.config || FESTIVAL_THEMES.default;
         setFestival(festConfig);
+        setCountdown(festData?.countdown ?? null);
         // 橫幅限時代碼：只顯示管理員指定且目前真的能兌換的代碼；
         // 沒有代碼時為 null，該行隱藏，橫幅顯示一般節慶文案。
         const featured = campData?.featuredCode ?? null;
@@ -88,7 +94,7 @@ export function CampaignBanner() {
             id: "free-trial-banner",
             badge: "全站免點數",
             badgeColor: "bg-emerald-400 text-emerald-950 font-black",
-            text: "全站 50+ 專業工具限時免費試用進行中！所有功能 0 點任您使用！",
+            text: `全站 ${TOOLS.length} 個專業工具限時免費試用進行中！所有功能 0 點任您使用！`,
             actionType: "link",
             actionText: "立即免費體驗",
             actionHref: "/tools",
@@ -182,6 +188,23 @@ export function CampaignBanner() {
   if (!items.length) return null;
   const current = items[currentIndex];
 
+  // 節慶倒數只跟著「節慶特惠」那張輪播（其他張不顯示）：進行中是
+  // 「聖誕節還剩 4 天」，今天最後一天就寫「今天是最後一天」，
+  // 未開始是「聖誕節還有 12 天」。
+  const countdownText =
+    current.id === "festival-promo" && countdown
+      ? countdown.state === "active"
+        ? countdown.daysLeft === 0
+          ? `${countdown.label}今天是最後一天`
+          : `${countdown.label}還剩 ${countdown.daysLeft} 天`
+        : `${countdown.label}還有 ${countdown.daysUntilStart} 天`
+      : null;
+
+  // 手機跑馬燈：兌換碼那張把「限時代碼：XMAS2026」固定在左邊不捲走，
+  // 只捲後半句「，趕緊把握機會輸入來領取禮物 ｜ 倒數」（P8b——跑馬燈
+  // 開頭在左緣被切掉時，代碼永遠可讀）。其餘輪播維持整句跑馬燈。
+  const isFestivalCodeSlide = current.id === "festival-promo" && featuredCode !== null;
+
   return (
     <>
       <div
@@ -253,29 +276,70 @@ export function CampaignBanner() {
                 {/* 手機版：跑馬燈單行（.animate-marquee 28 秒慢速循環，
                     滑過暫停、按住暫停；完整文字兩份無縫銜接，代碼
                     一定會完整出現，不截斷。按鈕在跑馬燈外面，不捲走。
-                    減弱動態偏好時退回換行顯示，見 globals.css。 */}
-                <div
-                  className="banner-marquee min-w-0 flex-1 overflow-hidden sm:hidden"
-                  onTouchStart={() => setMarqueePaused(true)}
-                  onTouchEnd={() => setMarqueePaused(false)}
-                  onTouchCancel={() => setMarqueePaused(false)}
-                >
+                    減弱動態偏好時退回換行顯示，見 globals.css。
+                    兌換碼那張：代碼固定在左邊（見 isFestivalCodeSlide），
+                    跑馬燈只捲後半句＋倒數，代碼永遠可讀。 */}
+                {isFestivalCodeSlide ? (
+                  <>
+                    <span className="shrink-0 text-xs font-black leading-snug tracking-wide drop-shadow-xs sm:hidden">
+                      限時代碼：{featuredCode.code}
+                    </span>
+                    <div
+                      className="banner-marquee min-w-0 flex-1 overflow-hidden sm:hidden"
+                      onTouchStart={() => setMarqueePaused(true)}
+                      onTouchEnd={() => setMarqueePaused(false)}
+                      onTouchCancel={() => setMarqueePaused(false)}
+                    >
+                      <div
+                        className={`banner-marquee-track animate-marquee flex w-max whitespace-nowrap ${marqueePaused ? "banner-marquee-paused" : ""}`}
+                      >
+                        <span className="banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
+                          ，趕緊把握機會輸入來領取禮物
+                          {countdownText ? ` ｜ ${countdownText}` : ""}
+                        </span>
+                        <span aria-hidden="true" className="banner-marquee-copy banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
+                          ，趕緊把握機會輸入來領取禮物
+                          {countdownText ? ` ｜ ${countdownText}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
                   <div
-                    className={`banner-marquee-track animate-marquee flex w-max whitespace-nowrap ${marqueePaused ? "banner-marquee-paused" : ""}`}
+                    className="banner-marquee min-w-0 flex-1 overflow-hidden sm:hidden"
+                    onTouchStart={() => setMarqueePaused(true)}
+                    onTouchEnd={() => setMarqueePaused(false)}
+                    onTouchCancel={() => setMarqueePaused(false)}
                   >
-                    <span className="banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
-                      {current.text}
-                    </span>
-                    <span aria-hidden="true" className="banner-marquee-copy banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
-                      {current.text}
-                    </span>
+                    <div
+                      className={`banner-marquee-track animate-marquee flex w-max whitespace-nowrap ${marqueePaused ? "banner-marquee-paused" : ""}`}
+                    >
+                      <span className="banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
+                        {current.text}
+                        {countdownText ? ` ｜ ${countdownText}` : ""}
+                      </span>
+                      <span aria-hidden="true" className="banner-marquee-copy banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
+                        {current.text}
+                        {countdownText ? ` ｜ ${countdownText}` : ""}
+                      </span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* 桌機版：單行截斷（不變） */}
                 <span className="hidden min-w-0 text-xs font-black leading-snug tracking-wide drop-shadow-xs sm:inline sm:truncate sm:text-sm">
                   {current.text}
                 </span>
+
+                {/* 桌機版節慶倒數藥丸：只在節慶特惠那張顯示，獨立元素、
+                    不捲進跑馬燈、不蓋文字按鈕；手機版藏起來（手機用
+                    上面跑馬燈裡的倒數文字）。 */}
+                {countdownText && (
+                  <span className="hidden shrink-0 items-center gap-1 rounded-full bg-white/25 px-2.5 py-1 text-xs font-black text-white shadow-xs sm:inline-flex">
+                    <Timer className="h-3.5 w-3.5 text-amber-200" />
+                    {countdownText}
+                  </span>
+                )}
 
                 {current.actionType === "redeem" ? (
                   <button
@@ -283,7 +347,10 @@ export function CampaignBanner() {
                     className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-slate-900 shadow-md transition hover:bg-slate-100 hover:scale-105 sm:min-h-11 sm:px-3.5 sm:py-2 sm:text-xs lg:min-h-0 lg:py-1"
                   >
                     <Gift className="h-3.5 w-3.5 text-red-500" />
-                    <span>{current.actionText}</span>
+                    {/* 手機版只留「兌換」二字：固定代碼＋跑馬燈要留足寬度
+                        （P8b），桌機版維持完整按鈕文字。 */}
+                    <span className="sm:hidden">兌換</span>
+                    <span className="hidden sm:inline">{current.actionText}</span>
                   </button>
                 ) : (
                   <Link

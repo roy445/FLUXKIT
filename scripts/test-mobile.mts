@@ -72,7 +72,7 @@ check("AI 標籤：所有列出工具的地方，AI 工具都要有 AI 標籤", 
 });
 
 check("公開文案：工具描述／AI 說明不可提模型或供應商名稱", () => {
-  const forbidden = ["NVIDIA", "FLUX.1", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract", "Real-ESRGAN", "RMBG"];
+  const forbidden = ["NVIDIA", "FLUX.1", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract", "Real-ESRGAN", "RMBG", "Stirling"];
   for (const f of ["src/lib/tools.ts", "src/components/ToolWorkspace.tsx", "src/components/RepairWorkspace.tsx", "src/lib/pricing.ts", "src/lib/ai/config.ts"]) {
     const lines = src(f).split("\n").filter((l) => !l.trim().startsWith("//") && !/aiModel|defaultModel|allowedModels/.test(l));
     for (const w of forbidden) {
@@ -246,6 +246,45 @@ check("表格：所有 admin/dashboard 表格都有 overflow-x-auto 包裝", () 
     assert.ok(existsSync(t), `${t} must exist`);
     assert.ok(src(t).includes("overflow-x-auto"), `${t} table must scroll inside its container`);
   }
+});
+
+// ---------- 5. 稽核 P1/P2/P6/P7：工具數量、誠實文案、即將推出、登入門檻留白 ----------
+check("P1：/tools 副標題的工具數量要綁定真實總數（不是空字串）", () => {
+  const p = src("src/app/tools/page.tsx");
+  assert.ok(p.includes("TOOLS.length"), "tools subtitle must bind the real tool total");
+  assert.ok(!p.includes('共 {""}'), "the empty-string count must be gone");
+  assert.ok(src("src/components/ToolsExplorer.tsx").includes("全部分類 ({TOOLS.length})"), "explorer filter must use the same total");
+});
+check("P2：首頁數字與本地運算文案要誠實（66 個工具；AI 工具會傳送檔案）", () => {
+  const home = src("src/app/page.tsx");
+  assert.ok(!home.includes("50+"), "homepage must not say 50+ anywhere (registry has 66 tools)");
+  assert.ok(!home.includes("52"), "homepage must not say 52 anywhere");
+  assert.ok(!home.includes("，全在瀏覽器端安全運算"), "hero must not claim all processing is browser-side (the honest wording scopes it: 本地工具全在瀏覽器端安全運算)");
+  assert.ok(!home.includes("私人檔案絕不上傳第三方"), "hero must not claim files never leave the device");
+  assert.ok(!home.includes("私人檔案 100% 本地隔離處理"), "WHY card must not claim 100% local processing");
+  assert.ok(home.includes("TOOLS.length"), "homepage counts must bind the registry total so they cannot go stale");
+  assert.ok(home.includes("AI 工具會將檔案傳送至 AI 服務處理"), "hero and WHY card must qualify that AI tools send files to the AI service");
+  assert.ok(home.includes("本地工具 100% 瀏覽器端隔離處理"), "WHY card title must scope the 100% claim to local tools");
+  for (const f of ["src/components/CampaignBanner.tsx", "src/lib/seed.ts", "src/lib/festival.ts"]) {
+    assert.ok(!src(f).includes("50+"), `${f} must not say 50+ either`);
+  }
+});
+check("P6：即將推出的工具卡片不可點、顯示「即將推出」；公開文案不提供應商名", () => {
+  for (const f of ["src/components/ToolTabs.tsx", "src/components/ToolsExplorer.tsx"]) {
+    const c = src(f);
+    assert.ok(c.includes("t.comingSoon"), `${f} must handle comingSoon tools`);
+    assert.ok(c.includes("即將推出"), `${f} must show 即將推出 for comingSoon tools`);
+    assert.ok(c.includes("<div className={cardCls}>{cardBody}</div>") || c.includes("<div key={t.id} className={cardCls}>"), `${f} must render comingSoon cards as a plain div, not a link`);
+  }
+  assert.ok(!src("src/lib/tools.ts").includes("Stirling"), "tool descriptions must not name the PDF provider");
+  assert.ok(!src("src/components/ToolWorkspace.tsx").includes("Stirling-PDF 服務"), "workspace copy must not name the PDF provider");
+});
+check("P7：登入門檻卡片收緊、相關工具貼近（未登入工具頁不留大段空白）", () => {
+  const g = src("src/components/ToolLoginGate.tsx");
+  assert.ok(g.includes("sm:p-8"), "gate card padding must be tightened (was sm:p-10)");
+  assert.ok(!g.includes("sm:p-10"), "old loose gate padding must be gone");
+  const tool = src("src/app/tools/[category]/[toolId]/page.tsx");
+  assert.ok(tool.includes('<div className="mt-8">'), "related tools must sit close under the gate (was mt-14)");
 });
 
 console.log(`\n${passed} mobile checks passed.`);

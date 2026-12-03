@@ -44,7 +44,7 @@ export function ToolLoginGate({ children, toolName }: { children: ReactNode; too
 
   if (state === "anon") {
     return (
-      <div className="rounded-3xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-6 text-center shadow-sm sm:p-10">
+      <div className="rounded-3xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-6 text-center shadow-sm sm:p-8">
         <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#0284C7] text-white shadow-md shadow-[#0284C7]/20">
           <LockKeyhole className="h-7 w-7" />
         </span>
@@ -53,7 +53,7 @@ export function ToolLoginGate({ children, toolName }: { children: ReactNode; too
           {toolName ? `「${toolName}」` : "本站工具"}需要登入帳號才能使用。
           瀏覽工具介紹不用登入，登入後即可開始處理，也能記錄任務歷史與點數。
         </p>
-        <div className="mx-auto mt-6 flex max-w-sm flex-col gap-3 sm:flex-row">
+        <div className="mx-auto mt-5 flex max-w-sm flex-col gap-3 sm:flex-row">
           <Link
             href={`/login?next=${next}`}
             className="btn-shine flex min-h-11 flex-1 items-center justify-center rounded-2xl bg-[#0284C7] px-6 py-3 text-sm font-black text-white shadow-md shadow-[#0284C7]/20 transition hover:bg-[#0369A1]"
@@ -67,7 +67,7 @@ export function ToolLoginGate({ children, toolName }: { children: ReactNode; too
             註冊新帳號
           </Link>
         </div>
-        <p className="mt-4 text-xs font-medium text-[#64748B]">
+        <p className="mt-3 text-xs font-medium text-[#64748B]">
           還沒有帳號？註冊不用錢，登入後就能使用全部工具。
         </p>
       </div>

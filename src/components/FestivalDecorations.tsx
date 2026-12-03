@@ -14,9 +14,12 @@
 // The decorations sit at z-30, under the sticky header (z-50) and under
 // the announcement banner (relative z-40, opaque gradient) — they never
 // cover banner text, header text, tool workspaces, buttons, inputs or
-// results. The string lights are NOT fixed over the top of the viewport
-// any more (that draped them across the banner): they now hang below the
-// sticky header, rendered by FestivalBelowHeader in the root layout.
+// results. The SNOW is one layer lower still (fixed, -z-10, behind all
+// page content): flakes show only against the page background, never
+// over buttons or text. The string lights are NOT fixed over the top of
+// the viewport any more (that draped them across the banner): they now
+// hang below the sticky header, rendered by FestivalBelowHeader in the
+// root layout.
 // No text of any kind is rendered here.
 //
 // NOTE: there used to be a timed "mystery code" chip (FestivalCodeLayer.tsx
@@ -194,42 +197,45 @@ function HalloweenDecor() {
   );
 }
 
+// 其他節慶的飄雪（LNY 以外有 hasSnow 的主題，例如跨年）：與聖誕雪
+// 一樣放在內容下層，見 FestivalDecorations 的雪層說明。
+function LegacySnow() {
+  return (
+    <div className="absolute inset-0">
+      {[...Array(26)].map((_, i) => {
+        const left = (i * 3.8 + Math.sin(i) * 3) % 100;
+        const delay = (i * 0.4) % 6;
+        const duration = 4.5 + (i % 5);
+        const size = 10 + (i % 14);
+        const opacity = 0.4 + (i % 6) * 0.1;
+        return (
+          <span
+            key={i}
+            className="absolute text-white"
+            style={{
+              left: `${left}%`,
+              top: "-20px",
+              fontSize: `${size}px`,
+              opacity,
+              animation: `snow-fall ${duration}s linear infinite`,
+              animationDelay: `${delay}s`,
+              filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.15))",
+            }}
+          >
+            ❄
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 // Pre-existing decorations for the other festivals (emoji-based, kept
 // as-is). They render from the same resolved theme config the banner
-// already uses.
+// already uses. （飄雪已移出，見上方的 LegacySnow。）
 function LegacyFestivalDecor({ config }: { config: FestivalThemeConfig }) {
   return (
     <>
-      {/* 1. 飄雪特效 (Snowflakes) */}
-      {config.hasSnow && (
-        <div className="absolute inset-0">
-          {[...Array(26)].map((_, i) => {
-            const left = (i * 3.8 + Math.sin(i) * 3) % 100;
-            const delay = (i * 0.4) % 6;
-            const duration = 4.5 + (i % 5);
-            const size = 10 + (i % 14);
-            const opacity = 0.4 + (i % 6) * 0.1;
-            return (
-              <span
-                key={i}
-                className="absolute text-white"
-                style={{
-                  left: `${left}%`,
-                  top: "-20px",
-                  fontSize: `${size}px`,
-                  opacity,
-                  animation: `snow-fall ${duration}s linear infinite`,
-                  animationDelay: `${delay}s`,
-                  filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.15))",
-                }}
-              >
-                ❄
-              </span>
-            );
-          })}
-        </div>
-      )}
-
       {/* 2. 新春燈籠與福字 (Lunar New Year) */}
       {config.hasLanterns && (
         <>
@@ -319,14 +325,28 @@ export function FestivalDecorations() {
   if (themeKey === "default") return null;
   return (
     <>
+      {/* Snow layer: BEHIND the page content (fixed, -z-10). White flakes
+          read against the page background, but never drift over buttons,
+          text or cards — decorations must not affect the experience
+          (P5: flakes used to land on the login button, the 404 button
+          and tool-card text). -z-10 paints above the canvas background
+          and below all in-flow content; the header, banner and cards
+          all have their own backgrounds/layers, so snow only shows in
+          the page's open areas. Hidden under prefers-reduced-motion
+          together with the decor layer (same .fest-decorations class). */}
+      <div className="fest-decorations pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        {themeKey === "christmas" ? (
+          <ChristmasDecor />
+        ) : themeKey === "halloween" ? null : config.hasSnow ? (
+          <LegacySnow />
+        ) : null}
+      </div>
       {/* Main layer: under the sticky header (z-50) and under the
           announcement banner (relative z-40, opaque gradient). The
           Christmas string lights live below the header instead — see
           FestivalBelowHeader. */}
       <div className="fest-decorations pointer-events-none fixed inset-0 z-30 overflow-hidden" aria-hidden="true">
-        {themeKey === "christmas" ? (
-          <ChristmasDecor />
-        ) : themeKey === "halloween" ? (
+        {themeKey === "christmas" ? null : themeKey === "halloween" ? (
           <HalloweenDecor />
         ) : (
           <LegacyFestivalDecor config={config} />

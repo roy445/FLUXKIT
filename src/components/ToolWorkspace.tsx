@@ -654,7 +654,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
 
         {tool.comingSoon && (
           <div className="rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 text-xs font-bold leading-relaxed text-amber-900">
-            此工具尚未開放，敬請期待。PDF 加密需要額外部署的 Stirling-PDF 服務，正在準備中。
+            此工具尚未開放，敬請期待。PDF 加密功能正在準備中。
           </div>
         )}
 

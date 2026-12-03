@@ -61,6 +61,13 @@ body {
    橫幅，紅→金→綠的色相變化一眼可見；跑馬燈按住（:active /
    .banner-marquee-paused）時暫停。文字加深色陰影，亮金掃過時仍可讀。 */
 .banner-gradient-animated { background-size: 300% 100%; animation: banner-gradient-shift 8s ease-in-out infinite; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
+/* 聖誕橫幅：短混合帶，紅/金/綠三段乾淨分明——舊版平滑紅→金→綠漸層
+   在 8 秒掃動中大半時間停在橄欖黃/泥濁的中間色，金色很少以節慶金
+   呈現。這條只改 background-image（未分層，蓋過 Tailwind 的漸層），
+   300% 寬＋8 秒掃動＋文字陰影都不變。 */
+[data-festival="christmas"] .banner-gradient-animated {
+  background-image: linear-gradient(90deg, #DC2626 0%, #DC2626 27%, #D4AF37 39%, #D4AF37 61%, #166534 73%, #166534 100%);
+}
 .banner-marquee-paused, .animate-marquee:active { animation-play-state: paused; }
 
 .text-shimmer {
@@ -354,10 +361,15 @@ body {
 [data-festival="lunar_new_year"] [class~="hover:bg-[#F1F5F9]"]:hover { background-color: #FEE2E2; }
 
 /* Whole-page background follows the theme (2026-12-01): the page body
-   and full-width white section bands take a soft theme tint; rounded
-   cards/panels keep their white surface so text stays readable and
-   tool workspaces stay usable. The dotted grid and the sticky header
-   tint with it — no mismatched blue-grey grid on a green page.
+   takes a soft theme tint; rounded cards/panels keep their white surface
+   so text stays readable and tool workspaces stay usable. The dotted
+   grid and the sticky header tint with it — no mismatched blue-grey
+   grid on a green page.
+   NOTE: full-width white section bands deliberately STAY white (2026-12-03):
+   an earlier rule remapped non-rounded bg-white to the page tint, which
+   made every homepage band the same colour as the page — one flat
+   5200px stretch with no rhythm. White bands alternating with the tinted
+   page give the sections their rhythm back.
    NOTE: the body rules need the attribute on <html> (the provider sets
    documentElement.dataset.festival after mount) because the wrapper
    div's data-festival cannot select its ancestor <body>. */
@@ -367,9 +379,9 @@ html[data-festival="halloween"] { background-color: #FBF0E4; }
 html[data-festival="halloween"] body { background-color: #FBF0E4; }
 html[data-festival="lunar_new_year"] { background-color: #FCEEE4; }
 html[data-festival="lunar_new_year"] body { background-color: #FCEEE4; }
-[data-festival="christmas"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #E7F3EC; }
-[data-festival="halloween"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #FBF0E4; }
-[data-festival="lunar_new_year"] [class~="bg-white"]:not([class*="rounded-"]) { background-color: #FCEEE4; }
+/* 首頁眉標籤（REWARDS / WHY / TOOL STUDIO）：聖誕主題用正紅底白字，
+   給幾乎全綠的聖誕配色加紅色重音；其他節慶不改。圖示繼承文字色。 */
+[data-festival="christmas"] .home-eyebrow { background-color: #DC2626; color: #FFFFFF; }
 [data-festival="christmas"] header[class~="bg-white/95"] { background-color: rgb(231 243 236 / 0.95); }
 [data-festival="halloween"] header[class~="bg-white/95"] { background-color: rgb(251 240 228 / 0.95); }
 [data-festival="lunar_new_year"] header[class~="bg-white/95"] { background-color: rgb(252 238 228 / 0.95); }

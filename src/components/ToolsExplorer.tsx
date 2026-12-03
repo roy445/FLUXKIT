@@ -53,46 +53,68 @@ export function ToolsExplorer({ initialQuery = "" }: { initialQuery?: string }) 
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((t) => (
-          <Link
-            key={t.id}
-            href={`/tools/${t.category}/${t.id}`}
-            className="card-hover group relative flex flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm transition active:scale-[0.98]"
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-xs font-black text-[#0284C7]">
-                  <Sparkles className="h-3 w-3" />
-                  {CATEGORY_LABEL[t.category]}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  {t.isAi && (
-                    <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-violet-700">
-                      AI
-                    </span>
-                  )}
-                  {t.requiresPro && (
-                    <span className="badge-pro rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider">
-                      PRO 旗艦
-                    </span>
-                  )}
-                </span>
+        {filtered.map((t) => {
+          // 即將推出的工具不給「開始使用」連結：卡片不可點，底部顯示
+          // 「即將推出」（P6——未開放的功能不能像可用工具一樣承諾開始使用）。
+          const cardBody = (
+            <>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-black text-[#0284C7]">
+                    <Sparkles className="h-3 w-3" />
+                    {CATEGORY_LABEL[t.category]}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {t.isAi && (
+                      <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-violet-700">
+                        AI
+                      </span>
+                    )}
+                    {t.requiresPro && (
+                      <span className="badge-pro rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider">
+                        PRO 旗艦
+                      </span>
+                    )}
+                    {t.comingSoon && (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-700">
+                        即將推出
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <h3 className="mt-2.5 text-base font-black text-[#0F172A] group-hover:text-[#0284C7] transition-colors">
+                  {t.name}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#334155] line-clamp-2">
+                  {t.description}
+                </p>
               </div>
-              <h3 className="mt-2.5 text-base font-black text-[#0F172A] group-hover:text-[#0284C7] transition-colors">
-                {t.name}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#334155] line-clamp-2">
-                {t.description}
-              </p>
-            </div>
 
-            <div className="mt-5 pt-3 border-t border-[#F1F5F9] flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0284C7] group-hover:translate-x-1 transition-transform">
-                開始使用 <ArrowRight className="h-4 w-4" />
-              </span>
+              <div className="mt-5 pt-3 border-t border-[#F1F5F9] flex items-center justify-between">
+                {t.comingSoon ? (
+                  <span className="inline-flex items-center gap-1.5 text-sm font-black text-amber-700">
+                    即將推出
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0284C7] group-hover:translate-x-1 transition-transform">
+                    開始使用 <ArrowRight className="h-4 w-4" />
+                  </span>
+                )}
+              </div>
+            </>
+          );
+          const cardCls =
+            "card-hover group relative flex flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm transition active:scale-[0.98]";
+          return t.comingSoon ? (
+            <div key={t.id} className={cardCls}>
+              {cardBody}
             </div>
-          </Link>
-        ))}
+          ) : (
+            <Link key={t.id} href={`/tools/${t.category}/${t.id}`} className={cardCls}>
+              {cardBody}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

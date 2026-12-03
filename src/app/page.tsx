@@ -95,7 +95,7 @@ export default function HomePage() {
                 custom={2}
                 className="mt-5 max-w-xl text-lg leading-relaxed text-[#334155] font-medium"
               >
-                圖片、影片、文件與音訊，一個平台完成所有處理。內建 <b>50+ 真實處理工具</b>，包含圖片插值升頻與 4K 影片處理，全在瀏覽器端安全運算 — 私人檔案絕不上傳第三方。
+                圖片、影片、文件與音訊，一個平台完成所有處理。內建 <b>{TOOLS.length} 個真實處理工具</b>，包含圖片插值升頻與 4K 影片處理。本地工具全在瀏覽器端安全運算；AI 工具會將檔案傳送至 AI 服務處理。
               </motion.p>
 
               <motion.div
@@ -130,7 +130,7 @@ export default function HomePage() {
               >
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-[#0284C7]" />
-                  瀏覽器端安全處理
+                  本地工具安全處理
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Zap className="h-4 w-4 text-[#0284C7]" />
@@ -138,7 +138,7 @@ export default function HomePage() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Lock className="h-4 w-4 text-[#0284C7]" />
-                  檔案不離開裝置
+                  本地檔案不離開裝置
                 </span>
               </motion.div>
 
@@ -147,12 +147,12 @@ export default function HomePage() {
                 initial="hidden"
                 animate="show"
                 custom={5}
-                // md:ml-40：與上方信任列同理，避開左下角節慶裝飾遮住「52+」。
+                // md:ml-40：與上方信任列同理，避開左下角節慶裝飾遮住「66」。
                 className="mt-9 grid max-w-md grid-cols-3 gap-4 border-t-2 border-[#F1F5F9] pt-6 md:ml-40"
               >
                 <div>
                   <p className="text-3xl font-black text-[#0284C7]">
-                    <AnimatedCounter value={52} suffix="+" />
+                    <AnimatedCounter value={TOOLS.length} suffix="+" />
                   </p>
                   <p className="text-xs font-bold text-[#64748B] mt-0.5">真實功能模組</p>
                 </div>
@@ -166,7 +166,7 @@ export default function HomePage() {
                   <p className="text-3xl font-black text-[#0284C7]">
                     <AnimatedCounter value={100} suffix="%" />
                   </p>
-                  <p className="text-xs font-bold text-[#64748B] mt-0.5">本地隔離運算</p>
+                  <p className="text-xs font-bold text-[#64748B] mt-0.5">本地工具隔離運算</p>
                 </div>
               </motion.div>
             </div>
@@ -243,7 +243,7 @@ export default function HomePage() {
       {/* ===== REWARDS ===== */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-20">
         <Reveal className="text-center">
-          <p className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-[#0284C7] bg-[#E0F2FE] px-3.5 py-1 rounded-full">
+          <p className="home-eyebrow inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-[#0284C7] bg-[#E0F2FE] px-3.5 py-1 rounded-full">
             <PartyPopper className="h-4 w-4" /> REWARDS &amp; MISSIONS
           </p>
           <h2 className="mt-3 text-3xl font-black text-[#0F172A] sm:text-4xl">豐富好康活動</h2>
@@ -269,7 +269,7 @@ export default function HomePage() {
                 </motion.div>
                 <h3 className="mt-3.5 text-base font-black text-[#0F172A]">首次註冊送 50 點</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#475569] font-medium">
-                  免信用卡立即開通，即刻暢享全站 50+ 工具。
+                  免信用卡立即開通，即刻暢享全站 {TOOLS.length} 個工具。
                 </p>
               </div>
               <Link href="/register" className="mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs">
@@ -334,7 +334,7 @@ export default function HomePage() {
       {/* ===== FEATURES BENTO ===== */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24">
         <Reveal className="text-center">
-          <p className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-[#0284C7] bg-[#E0F2FE] px-3.5 py-1 rounded-full">
+          <p className="home-eyebrow inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-[#0284C7] bg-[#E0F2FE] px-3.5 py-1 rounded-full">
             <Heart className="h-4 w-4" /> WHY FLUXKIT
           </p>
           <h2 className="mt-3 text-3xl font-black text-[#0F172A] sm:text-4xl">強大、安全、透明</h2>
@@ -349,9 +349,9 @@ export default function HomePage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E0F2FE]">
                 <ShieldCheck className="h-6 w-6 text-[#0284C7]" />
               </div>
-              <h3 className="mt-5 text-xl font-black text-[#0F172A]">私人檔案 100% 本地隔離處理</h3>
+              <h3 className="mt-5 text-xl font-black text-[#0F172A]">本地工具 100% 瀏覽器端隔離處理</h3>
               <p className="mt-2 text-sm leading-relaxed text-[#334155] font-medium">
-                所有處理引擎（Canvas、FFmpeg.wasm、pdf-lib、SheetJS、JSZip）直接在您的瀏覽器沙盒中運作。原始照片、影片與合約文件絕不傳送至未經授權的第三方伺服器，捍衛最高機密隱私。
+                本地工具的處理引擎（Canvas、FFmpeg.wasm、pdf-lib、SheetJS、JSZip）直接在您的瀏覽器沙盒中運作，檔案不離開裝置。AI 工具會將檔案傳送至 AI 服務處理。
               </p>
             </div>
           </StaggerItem>
@@ -410,7 +410,7 @@ export default function HomePage() {
       <section className="border-y-2 border-[#E2E8F0] bg-white py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <Reveal className="text-center">
-            <p className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-[#0284C7] bg-[#E0F2FE] px-3.5 py-1 rounded-full">
+            <p className="home-eyebrow inline-flex items-center gap-1.5 text-xs font-black tracking-widest text-[#0284C7] bg-[#E0F2FE] px-3.5 py-1 rounded-full">
               <Wand2 className="h-4 w-4" /> TOOL STUDIO
             </p>
             <h2 className="mt-3 text-3xl font-black text-[#0F172A] sm:text-4xl">探索工具中心</h2>
@@ -428,7 +428,7 @@ export default function HomePage() {
               href="/tools"
               className="group inline-flex items-center gap-2 rounded-2xl border-2 border-[#E2E8F0] bg-white px-7 py-3.5 text-sm font-black text-[#0F172A] transition hover:border-[#0284C7] hover:bg-[#F8FAFC]"
             >
-              檢視所有 50+ 工具清單 <ArrowRight className="h-4 w-4 text-[#0284C7] transition group-hover:translate-x-1" />
+              檢視全部 {TOOLS.length} 個工具 <ArrowRight className="h-4 w-4 text-[#0284C7] transition group-hover:translate-x-1" />
             </Link>
           </Reveal>
         </div>

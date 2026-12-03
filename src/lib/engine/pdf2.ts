@@ -191,7 +191,7 @@ export async function processPdf2Tool(toolId: string, files: File[], params: Rec
   if (toolId === "pdf-encrypt") {
     // pdf-lib 不支援加密；此工具需 Stirling-PDF 服務（環境變數 STIRLING_PDF_URL）
     // 前端無法直接呼叫（CORS/安全），故明確提示並提供替代：使用壓縮/浮水印等內建工具
-    throw new Error("PDF 加密需要 Stirling-PDF 服務（請在伺服器設定 STIRLING_PDF_URL 並部署 Stirling-PDF）。瀏覽器端 pdf-lib 不支援 PDF 加密，此為已知限制。");
+    throw new Error("PDF 加密尚未開放，敬請期待。瀏覽器端 pdf-lib 不支援 PDF 加密，此為已知限制。");
   }
 
   throw new Error("不支援的 PDF 工具：" + toolId);

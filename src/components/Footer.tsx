@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FluxLogo } from "./Logo";
 import { InstallButton } from "./InstallButton";
+import { ThemeIndicator } from "./ThemeIndicator";
 import {
   Image as ImageIcon,
   Video,
@@ -27,7 +28,7 @@ export function Footer() {
             圖片、影片、文件與音訊，單一站點完成所有專業處理。
           </p>
           <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#E0F2FE] px-3 py-1 text-xs font-black text-[#0284C7]">
-            <Sparkles className="h-3.5 w-3.5" /> 本地安全沙盒運算
+            <Sparkles className="h-3.5 w-3.5" /> 本地工具沙盒運算
           </div>
           {/* 桌面版安裝按鈕：頁首列寬度預算不夠，改放頁尾（手機版仍在漢堡選單）。
               元件本身只在瀏覽器可安裝時才顯示，不可安裝時不佔任何位置。 */}
@@ -119,6 +120,7 @@ export function Footer() {
 
       <div className="border-t border-[#F1F5F9] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-xs font-bold text-[#64748B]">
         © {new Date().getFullYear()} FLUXKIT STUDIO. All rights reserved.
+        <ThemeIndicator />
       </div>
     </footer>
   );

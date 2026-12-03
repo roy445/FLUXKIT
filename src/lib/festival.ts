@@ -12,7 +12,8 @@ export type FestivalThemeKey =
 // 2026-12-01 起移除訪客選擇器：舊版存在 localStorage 的選擇一律忽略，
 // 避免殘留選擇蓋過管理員設定。解析順序：管理員設定的伺服器主題 →
 // 日期自動排程（萬聖節 10/1–10/31、聖誕節 12/1–12/26、2027 農曆新年
-// 2/1–2/20）→ 預設主題。舊選擇的 localStorage 鍵（fluxkit-festival-choice）由 provider 在
+// 2/1–2/20；管理員可在後台延長/縮短窗口，見下方的排程覆寫）→ 預設主題。
+// 舊選擇的 localStorage 鍵（fluxkit-festival-choice）由 provider 在
 // 掛載時清除，見 FestivalThemeProvider。
 export const FESTIVAL_CHOICE_STORAGE_KEY = "fluxkit-festival-choice";
 
@@ -20,15 +21,17 @@ export const FESTIVAL_CHOICE_STORAGE_KEY = "fluxkit-festival-choice";
 // Christmas Dec 1–26, Lunar New Year 2027 Feb 1–20 (New Year's Eve
 // 2027-02-05, New Year's Day 2027-02-06, Lantern Festival 2027-02-20 —
 // verified dates), otherwise the default theme. Lunar New Year moves
-// every year, so the 2028 window must be added separately when it comes;
-// the admin can always set any festival manually.
-export function autoFestivalTheme(d: Date): FestivalThemeKey {
-  const year = d.getFullYear();
-  const month = d.getMonth() + 1;
-  const day = d.getDate();
-  if (month === 10) return "halloween";
-  if (month === 12 && day <= 26) return "christmas";
-  if (year === 2027 && month === 2 && day >= 1 && day <= 20) return "lunar_new_year";
+// every year, so the 2028 window must be added separately when it comes
+// (or set by the admin as a schedule override); the admin can always set
+// any festival manually.
+export function autoFestivalTheme(
+  d: Date,
+  overrides: FestivalScheduleOverrides = {},
+): FestivalThemeKey {
+  const iso = isoOfDate(d);
+  for (const w of resolveFestivalWindows(d.getFullYear(), overrides)) {
+    if (iso >= w.start && iso <= w.end) return w.key;
+  }
   return "default";
 }
 
@@ -36,12 +39,240 @@ export function autoFestivalTheme(d: Date): FestivalThemeKey {
 // is a festival; otherwise the date-based schedule. `serverTheme` is
 // null until /api/festival answers (or when the request fails) — the
 // date rule fills that gap so decorations still render without a database.
+// `overrides` are the admin-set schedule windows from /api/festival.
 export function resolveFestivalTheme(
   serverTheme: FestivalThemeKey | null,
   d: Date,
+  overrides: FestivalScheduleOverrides = {},
 ): FestivalThemeKey {
   if (serverTheme && serverTheme !== "default") return serverTheme;
-  return autoFestivalTheme(d);
+  return autoFestivalTheme(d, overrides);
+}
+
+// ---------- 節慶排程（管理員可在後台調整，不用改程式） ----------
+// 有排程窗口的節慶只有三個：萬聖節、聖誕節、農曆新年。其他主題
+// （黑五、雙十、雙十一、跨年）沒有自動窗口，只能由管理員手動指定。
+export type ScheduledFestivalKey = "halloween" | "christmas" | "lunar_new_year";
+export const SCHEDULED_THEME_KEYS: ScheduledFestivalKey[] = [
+  "halloween",
+  "christmas",
+  "lunar_new_year",
+];
+
+// 排程覆寫存在 systemSettings，key 就是這個。值是 { [theme]: { start, end } }，
+// 日期是完整日期（YYYY-MM-DD），只對該覆寫的年份生效；沒有覆寫的年份
+// 一律用預設窗口。覆寫只改「日期」，不改主題本身。
+export const FESTIVAL_SCHEDULE_OVERRIDES_KEY = "festival_schedule_overrides";
+
+export interface FestivalWindow {
+  key: FestivalThemeKey;
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD
+}
+
+export type FestivalScheduleOverrides = Partial<
+  Record<FestivalThemeKey, { start: string; end: string }>
+>;
+
+// 倒數顯示用的節慶短名（橫幅倒數藥丸、後台排程表共用）。
+export const FESTIVAL_SHORT_NAMES: Record<FestivalThemeKey, string> = {
+  default: "標準版",
+  christmas: "聖誕節",
+  lunar_new_year: "農曆新年",
+  halloween: "萬聖節",
+  black_friday: "黑色星期五",
+  double_10: "雙十節",
+  double_11: "雙十一",
+  new_year: "跨年",
+};
+
+function isISODate(s: unknown): s is string {
+  if (typeof s !== "string") return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+// 驗證並清理管理員傳入的排程覆寫：未知的主題、格式錯誤的日期、
+// 開始晚於結束的窗口一律丟棄（不讓髒資料蓋掉預設排程）。
+export function parseScheduleOverrides(value: unknown): FestivalScheduleOverrides {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: FestivalScheduleOverrides = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!SCHEDULED_THEME_KEYS.includes(key as ScheduledFestivalKey)) continue;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const { start, end } = raw as { start?: unknown; end?: unknown };
+    if (!isISODate(start) || !isISODate(end) || start > end) continue;
+    out[key as ScheduledFestivalKey] = { start, end };
+  }
+  return out;
+}
+
+// 某年的預設窗口。農曆新年每年移動，目前只定義了 2027 年
+//（2/1–2/20）；2028 年的窗口要另外加上（或由管理員在後台用覆寫設定）。
+export function defaultFestivalWindows(year: number): FestivalWindow[] {
+  const windows: FestivalWindow[] = [
+    { key: "halloween", start: `${year}-10-01`, end: `${year}-10-31` },
+    { key: "christmas", start: `${year}-12-01`, end: `${year}-12-26` },
+  ];
+  if (year === 2027) {
+    windows.push({ key: "lunar_new_year", start: "2027-02-01", end: "2027-02-20" });
+  }
+  return windows;
+}
+
+// 某年的有效窗口：該年份的覆寫取代預設窗口。
+export function resolveFestivalWindows(
+  year: number,
+  overrides: FestivalScheduleOverrides = {},
+): FestivalWindow[] {
+  const windows = defaultFestivalWindows(year);
+  for (const key of SCHEDULED_THEME_KEYS) {
+    const o = overrides[key];
+    if (!o) continue;
+    if (Number(o.start.slice(0, 4)) !== year) continue;
+    const win: FestivalWindow = { key, start: o.start, end: o.end };
+    const idx = windows.findIndex((w) => w.key === key);
+    if (idx >= 0) windows[idx] = win;
+    else windows.push(win);
+  }
+  return windows;
+}
+
+// 本地日期 → YYYY-MM-DD（用本地年月日，不用 UTC，避免時區差一天）。
+export function isoOfDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+// 台北今天（Asia/Taipei）："2026-12-03"。伺服器在 UTC，訪客在台
+// 灣——排程邊界（例如 12/26 午夜）必須用台北日期算，否則會差一天。
+export function taipeiISODate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+// YYYY-MM-DD → 本地午夜 Date（給 resolveFestivalTheme 等 Date 參數用）。
+export function dateFromISO(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function daysBetween(aISO: string, bISO: string): number {
+  const ms = Date.parse(`${bISO}T00:00:00Z`) - Date.parse(`${aISO}T00:00:00Z`);
+  return Math.round(ms / 86400000);
+}
+
+export interface FestivalScheduleRow {
+  key: FestivalThemeKey;
+  name: string;
+  shortName: string;
+  start: string;
+  end: string;
+  isOverridden: boolean;
+  isActive: boolean;
+}
+
+// 後台排程表：萬聖節/聖誕節用今年，農曆新年用 2027 年（目前唯一
+// 有定義的年份；管理員改覆寫的年份就能設定 2028 年的窗口）。
+export function getFestivalSchedule(
+  overrides: FestivalScheduleOverrides = {},
+  today: Date = new Date(),
+): FestivalScheduleRow[] {
+  const iso = isoOfDate(today);
+  const year = today.getFullYear();
+  const rows: FestivalScheduleRow[] = [];
+  for (const key of SCHEDULED_THEME_KEYS) {
+    const winYear =
+      key === "lunar_new_year"
+        ? overrides.lunar_new_year
+          ? Number(overrides.lunar_new_year.start.slice(0, 4))
+          : 2027
+        : year;
+    const win = resolveFestivalWindows(winYear, overrides).find((w) => w.key === key);
+    if (!win) continue;
+    rows.push({
+      key,
+      name: FESTIVAL_THEMES[key].name,
+      shortName: FESTIVAL_SHORT_NAMES[key],
+      start: win.start,
+      end: win.end,
+      isOverridden: Boolean(overrides[key]),
+      isActive: iso >= win.start && iso <= win.end,
+    });
+  }
+  return rows;
+}
+
+export interface FestivalScheduleEvent {
+  key: FestivalThemeKey;
+  name: string;
+  kind: "start" | "end";
+  date: string; // YYYY-MM-DD
+}
+
+// 下一個排程邊界（開始或結束）：看今年與明年的窗口，取最近一個
+// 不早於今天的邊界；今天正在進行中的窗口，其結束日也算（今天就是邊界）。
+export function getNextScheduleEvent(
+  d: Date,
+  overrides: FestivalScheduleOverrides = {},
+): FestivalScheduleEvent | null {
+  const iso = isoOfDate(d);
+  const year = d.getFullYear();
+  const events: FestivalScheduleEvent[] = [];
+  for (const y of [year, year + 1]) {
+    for (const w of resolveFestivalWindows(y, overrides)) {
+      if (w.start >= iso) {
+        events.push({ key: w.key, name: FESTIVAL_THEMES[w.key].name, kind: "start", date: w.start });
+      }
+      if (w.end >= iso) {
+        events.push({ key: w.key, name: FESTIVAL_THEMES[w.key].name, kind: "end", date: w.end });
+      }
+    }
+  }
+  events.sort((a, b) =>
+    a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === "end" ? -1 : 1,
+  );
+  return events[0] ?? null;
+}
+
+export type FestivalCountdown =
+  | { state: "active"; label: string; daysLeft: number; end: string }
+  | { state: "upcoming"; label: string; daysUntilStart: number; start: string };
+
+// 節慶倒數：進行中算到窗口結束（還剩幾天；0 表示今天是最後一天），
+// 未開始算到下一個窗口開始。只對有排程窗口的節慶有倒數；沒有窗口
+//（例如手動指定的黑五、雙十一）就不顯示。end / start 是窗口的 ISO
+// 日期，頁尾主題指示（目前主題：聖誕節（至 12/26））用它顯示結束日。
+export function getFestivalCountdown(
+  d: Date,
+  themeKey: FestivalThemeKey,
+  overrides: FestivalScheduleOverrides = {},
+): FestivalCountdown | null {
+  if (!SCHEDULED_THEME_KEYS.includes(themeKey as ScheduledFestivalKey)) return null;
+  const iso = isoOfDate(d);
+  const year = d.getFullYear();
+  const label = FESTIVAL_SHORT_NAMES[themeKey];
+  const windows: FestivalWindow[] = [];
+  for (const y of [year, year + 1]) {
+    windows.push(
+      ...resolveFestivalWindows(y, overrides).filter((w) => w.key === themeKey),
+    );
+  }
+  for (const w of windows) {
+    if (iso >= w.start && iso <= w.end) {
+      return { state: "active", label, daysLeft: daysBetween(iso, w.end), end: w.end };
+    }
+  }
+  const next = windows.find((w) => w.start > iso);
+  if (next) return { state: "upcoming", label, daysUntilStart: daysBetween(iso, next.start), start: next.start };
+  return null;
 }
 
 export interface FestivalThemeConfig {
@@ -72,7 +303,7 @@ export const FESTIVAL_THEMES: Record<FestivalThemeKey, FestivalThemeConfig> = {
     tag: "經典版",
     badgeBg: "bg-blue-100 text-blue-800",
     bannerGradient: "from-[#0284C7] via-[#0369A1] to-[#7C3AED]",
-    bannerMessage: "💎 FLUXKIT 點數永久累積不歸零！全平台支援 50+ 真實檔案處理工具",
+    bannerMessage: "💎 FLUXKIT 點數永久累積不歸零！全平台支援 66 個真實檔案處理工具",
     accentColor: "#0284C7",
     promoCode: "FLUXKIT2026",
     promoCredits: 100,

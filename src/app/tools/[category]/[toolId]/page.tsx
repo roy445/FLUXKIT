@@ -75,7 +75,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
       </ToolLoginGate>
 
       {related.length > 0 && (
-        <div className="mt-14">
+        <div className="mt-8">
           <h2 className="text-xl font-black text-[#0F172A]">更多相關工具</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((t) => (

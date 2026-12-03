@@ -65,7 +65,7 @@ async function seedDatabase() {
       {
         slug: "free-trial-all",
         title: "全站功能限時免費試用",
-        description: "開啟後全站 50+ 工具全部免扣除點數 (0 點)，供會員盡情體驗！",
+        description: `開啟後全站 ${TOOLS.length} 個工具全部免扣除點數 (0 點)，供會員盡情體驗！`,
         type: "free_trial",
         discountPercent: 100,
         bannerMessage: "🎉【限時慶典】全站功能免費試用進行中，所有工具 0 點任您使用！",

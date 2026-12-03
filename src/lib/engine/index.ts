@@ -65,7 +65,7 @@ export async function processTool(toolId: string, files: File[], params: Record<
     if (toolId === "pdf-encrypt") {
       // M-6: PDF 加密需要額外部署的 Stirling-PDF 服務（未設定 STIRLING_PDF_URL 時 live 站永遠 503）；
       // 已標示為「即將推出」，此處直接拒絕，避免使用者以為可以加密卻拿到錯誤。
-      throw new Error("PDF 加密尚未開放（需要額外部署 Stirling-PDF 服務），敬請期待");
+      throw new Error("PDF 加密尚未開放，敬請期待");
     }
     return processPdf2Tool(toolId, files, params, onProgress);
   }

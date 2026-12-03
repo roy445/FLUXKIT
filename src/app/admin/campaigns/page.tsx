@@ -15,7 +15,13 @@ import {
   Layers,
   Palette,
 } from "lucide-react";
-import { FESTIVAL_THEMES, type FestivalThemeKey, type FestivalThemeConfig } from "@/lib/festival";
+import {
+  FESTIVAL_THEMES,
+  defaultFestivalWindows,
+  type FestivalScheduleEvent,
+  type FestivalScheduleRow,
+  type FestivalThemeKey,
+} from "@/lib/festival";
 
 interface Campaign {
   id: string;
@@ -48,9 +54,17 @@ export default function AdminCampaignsPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
-  // 節慶主題狀態
+  // 節慶主題狀態（currentTheme 是手動指定值，"default" 代表沒有手動
+  // 指定、跟隨自動排程；effectiveTheme 是訪客實際看到的主題）
   const [currentTheme, setCurrentTheme] = useState<FestivalThemeKey>("default");
   const [switchingTheme, setSwitchingTheme] = useState(false);
+  // 主題排程管理
+  const [effectiveTheme, setEffectiveTheme] = useState<FestivalThemeKey>("default");
+  const [schedule, setSchedule] = useState<FestivalScheduleRow[]>([]);
+  const [scheduleEdits, setScheduleEdits] = useState<Record<string, { start: string; end: string }>>({});
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [clearingOverride, setClearingOverride] = useState(false);
+  const [nextEvent, setNextEvent] = useState<FestivalScheduleEvent | null>(null);
 
   // 兌換代碼列表
   const [redeemCodes, setRedeemCodes] = useState<RedeemCode[]>([]);
@@ -93,6 +107,13 @@ export default function AdminCampaignsPage() {
       if (festRes.ok) {
         const d = await festRes.json();
         setCurrentTheme(d.currentTheme || "default");
+        setEffectiveTheme(d.effectiveTheme || d.currentTheme || "default");
+        const rows: FestivalScheduleRow[] = d.schedule || [];
+        setSchedule(rows);
+        setNextEvent(d.nextEvent ?? null);
+        const edits: Record<string, { start: string; end: string }> = {};
+        for (const r of rows) edits[r.key] = { start: r.start, end: r.end };
+        setScheduleEdits(edits);
       }
       if (codeRes.ok) {
         const d = await codeRes.json();
@@ -131,6 +152,102 @@ export default function AdminCampaignsPage() {
       setMessage({ text: "切換主題連線失敗", type: "error" });
     } finally {
       setSwitchingTheme(false);
+    }
+  };
+
+  // 儲存排程：只把「跟預設窗口不同」的節慶寫進覆寫；跟預設相同就不寫
+  //（等於恢復預設）。全部跟預設相同時傳空物件，就是清除全部覆寫。
+  const handleSaveSchedule = async () => {
+    const overrides: Record<string, { start: string; end: string }> = {};
+    for (const row of schedule) {
+      const edit = scheduleEdits[row.key];
+      if (!edit) continue;
+      if (!edit.start || !edit.end) {
+        setMessage({ text: `請填寫${row.shortName}的開始與結束日期`, type: "error" });
+        return;
+      }
+      if (edit.start > edit.end) {
+        setMessage({ text: `${row.shortName}的開始日不可晚於結束日`, type: "error" });
+        return;
+      }
+      const year = Number(edit.start.slice(0, 4));
+      const defaults = defaultFestivalWindows(year).find((w) => w.key === row.key);
+      if (!defaults || defaults.start !== edit.start || defaults.end !== edit.end) {
+        overrides[row.key] = { start: edit.start, end: edit.end };
+      }
+    }
+    setSavingSchedule(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/festival", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduleOverrides: overrides }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setMessage({ text: d.message, type: "success" });
+        loadData();
+      } else {
+        setMessage({ text: d.error || "儲存排程失敗", type: "error" });
+      }
+    } catch {
+      setMessage({ text: "儲存排程連線失敗", type: "error" });
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  // 單列恢復預設：只清掉該列的覆寫（其他列維持現狀），立刻儲存。
+  const handleRestoreRowDefault = async (row: FestivalScheduleRow) => {
+    const overrides: Record<string, { start: string; end: string }> = {};
+    for (const r of schedule) {
+      if (r.key === row.key) continue;
+      if (r.isOverridden) overrides[r.key] = { start: r.start, end: r.end };
+    }
+    setSavingSchedule(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/festival", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduleOverrides: overrides }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setMessage({ text: `${row.shortName}已恢復預設窗口`, type: "success" });
+        loadData();
+      } else {
+        setMessage({ text: d.error || "恢復預設失敗", type: "error" });
+      }
+    } catch {
+      setMessage({ text: "連線失敗", type: "error" });
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  // 恢復自動排程：清掉手動指定，之後完全跟日期排程走。
+  const handleClearOverride = async () => {
+    setClearingOverride(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/festival", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearOverride: true }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setMessage({ text: d.message, type: "success" });
+        loadData();
+      } else {
+        setMessage({ text: d.error || "恢復自動排程失敗", type: "error" });
+      }
+    } catch {
+      setMessage({ text: "連線失敗", type: "error" });
+    } finally {
+      setClearingOverride(false);
     }
   };
 
@@ -344,6 +461,11 @@ export default function AdminCampaignsPage() {
   }
 
   const themeList = Object.values(FESTIVAL_THEMES);
+  // 今天（本地日期），排程狀態「進行中／即將開始／已結束」用。
+  const todayISO = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
 
   return (
     <div className="space-y-8">
@@ -377,21 +499,26 @@ export default function AdminCampaignsPage() {
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B] font-medium">
               點擊立即套用至全站（包含飄雪動畫、節慶裝飾、大特惠橫幅與專屬禮券碼）。
+              手動切換會立即生效並覆蓋自動排程；想回到自動排程，請到下方「主題排程管理」按「恢復自動排程」。
             </p>
           </div>
           <div className="rounded-full bg-[#E0F2FE] px-3.5 py-1 text-xs font-black text-[#0284C7]">
-            目前主題：{FESTIVAL_THEMES[currentTheme]?.name || "標準版"}
+            目前生效：{FESTIVAL_THEMES[effectiveTheme]?.name || "標準版"}
+            {currentTheme !== "default" ? "（手動指定）" : "（自動排程）"}
           </div>
         </div>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {themeList.map((th) => {
-            const isCurrent = currentTheme === th.key;
+            const isEffective = effectiveTheme === th.key;
+            const isManual = currentTheme === th.key && currentTheme !== "default";
+            const isAutoFollowing = th.key === "default" && currentTheme === "default";
+            const disabled = switchingTheme || clearingOverride || isManual || isAutoFollowing;
             return (
               <div
                 key={th.key}
                 className={`relative flex flex-col justify-between rounded-2xl border-2 p-4 transition-all ${
-                  isCurrent
+                  isEffective
                     ? "border-[#0284C7] bg-[#F0F9FF] shadow-md ring-2 ring-[#0284C7]/20"
                     : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]"
                 }`}
@@ -401,9 +528,9 @@ export default function AdminCampaignsPage() {
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${th.badgeBg}`}>
                       {th.tag}
                     </span>
-                    {isCurrent && (
+                    {isEffective && (
                       <span className="flex items-center gap-1 text-[10px] font-black text-emerald-600">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> 生效中
+                        <CheckCircle2 className="h-3.5 w-3.5" /> 生效中{isManual ? "（手動）" : "（自動）"}
                       </span>
                     )}
                   </div>
@@ -417,19 +544,156 @@ export default function AdminCampaignsPage() {
                 </div>
 
                 <button
-                  onClick={() => handleSwitchTheme(th.key)}
-                  disabled={switchingTheme || isCurrent}
+                  onClick={() =>
+                    th.key === "default" && currentTheme !== "default"
+                      ? handleClearOverride()
+                      : handleSwitchTheme(th.key)
+                  }
+                  disabled={disabled}
                   className={`mt-4 w-full rounded-xl py-2 text-xs font-black transition ${
-                    isCurrent
+                    isManual || isAutoFollowing
                       ? "bg-[#0284C7] text-white shadow-xs cursor-default"
                       : "border-2 border-[#CBD5E1] bg-white text-[#334155] hover:border-[#0284C7] hover:text-[#0284C7]"
                   }`}
                 >
-                  {isCurrent ? "✓ 目前正在套用" : "立即切換為此主題"}
+                  {isManual
+                    ? "✓ 目前正在套用"
+                    : isAutoFollowing
+                      ? "✓ 已跟隨自動排程"
+                      : th.key === "default"
+                        ? "恢復自動排程"
+                        : "立即切換為此主題"}
                 </button>
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* 區塊 1b: 主題排程管理（自動排程的日期窗口） */}
+      <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-4">
+          <div>
+            <h2 className="text-lg font-black text-[#0F172A] flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-[#0284C7]" />
+              主題排程管理
+            </h2>
+            <p className="mt-0.5 text-xs text-[#64748B] font-medium">
+              沒有手動指定時，全站主題依下面的日期自動切換。改開始／結束日期可以延長或縮短節慶期間，儲存後立即生效；手動指定的主題優先於排程。
+            </p>
+          </div>
+          {currentTheme !== "default" && (
+            <button
+              onClick={handleClearOverride}
+              disabled={clearingOverride || switchingTheme}
+              className="rounded-2xl border-2 border-[#0284C7] bg-white px-4 py-2 text-xs font-black text-[#0284C7] hover:bg-[#F0F9FF] disabled:opacity-50"
+            >
+              {clearingOverride ? "恢復中…" : "恢復自動排程"}
+            </button>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs font-bold text-[#334155]">
+          <span>
+            手動指定：{currentTheme !== "default" ? FESTIVAL_THEMES[currentTheme]?.name : "無（跟隨自動排程）"}
+          </span>
+          <span>
+            下一個排程：
+            {nextEvent
+              ? `${FESTIVAL_THEMES[nextEvent.key]?.name}將於 ${nextEvent.date} ${nextEvent.kind === "start" ? "開始" : "結束"}`
+              : "目前排程內無下一事件"}
+          </span>
+        </div>
+
+        <div className="mt-5 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-xs">
+            <thead>
+              <tr className="border-b-2 border-[#E2E8F0] text-left text-[#475569]">
+                <th className="py-2.5 px-3">節慶主題</th>
+                <th className="py-2.5 px-3">開始日期</th>
+                <th className="py-2.5 px-3">結束日期</th>
+                <th className="py-2.5 px-3">狀態</th>
+                <th className="py-2.5 px-3">排程</th>
+                <th className="py-2.5 px-3 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {schedule.map((row) => {
+                const edit = scheduleEdits[row.key] || { start: row.start, end: row.end };
+                const status = row.isActive ? "進行中" : row.end < todayISO ? "已結束" : "即將開始";
+                return (
+                  <tr key={row.key} className="hover:bg-[#F8FAFC]">
+                    <td className="py-2.5 px-3 font-black text-[#0F172A]">
+                      {row.name}
+                      {effectiveTheme === row.key && (
+                        <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">生效中</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="date"
+                        value={edit.start}
+                        onChange={(e) =>
+                          setScheduleEdits((prev) => ({ ...prev, [row.key]: { ...edit, start: e.target.value } }))
+                        }
+                        className="rounded-xl border-2 border-[#CBD5E1] bg-white px-2 py-1.5 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]"
+                      />
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="date"
+                        value={edit.end}
+                        onChange={(e) =>
+                          setScheduleEdits((prev) => ({ ...prev, [row.key]: { ...edit, end: e.target.value } }))
+                        }
+                        className="rounded-xl border-2 border-[#CBD5E1] bg-white px-2 py-1.5 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]"
+                      />
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          row.isActive ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      {row.isOverridden ? (
+                        <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">已自訂</span>
+                      ) : (
+                        <span className="font-medium text-[#94A3B8]">預設</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      {row.isOverridden && (
+                        <button
+                          onClick={() => handleRestoreRowDefault(row)}
+                          disabled={savingSchedule}
+                          className="rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#334155] hover:border-[#0284C7] disabled:opacity-50"
+                        >
+                          恢復預設
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            onClick={handleSaveSchedule}
+            disabled={savingSchedule}
+            className="rounded-2xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] shadow-xs disabled:opacity-50"
+          >
+            {savingSchedule ? "儲存中…" : "儲存排程"}
+          </button>
+          <p className="text-[11px] leading-relaxed text-[#64748B] font-medium">
+            「標準版」代表跟隨自動排程，不會強制關閉節慶主題；節慶期間若想顯示標準版，可把該節慶的結束日改到今天之前。
+          </p>
         </div>
       </div>
 
@@ -596,7 +860,7 @@ export default function AdminCampaignsPage() {
               全站免費試用與折扣特惠
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B] font-medium">
-              開啟「全站免費試用」時，全站 50+ 工具全部免扣除點數 (0 點)！
+              開啟「全站免費試用」時，全站 66 個工具全部免扣除點數 (0 點)！
             </p>
           </div>
           <button

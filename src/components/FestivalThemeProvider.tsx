@@ -28,7 +28,9 @@ import {
 import {
   FESTIVAL_CHOICE_STORAGE_KEY,
   FESTIVAL_THEMES,
+  parseScheduleOverrides,
   resolveFestivalTheme,
+  type FestivalScheduleOverrides,
   type FestivalThemeConfig,
   type FestivalThemeKey,
 } from "@/lib/festival";
@@ -49,6 +51,9 @@ export function useFestivalTheme(): FestivalThemeContextValue {
 
 export function FestivalThemeProvider({ children }: { children: ReactNode }) {
   const [serverTheme, setServerTheme] = useState<FestivalThemeKey | null>(null);
+  // 管理員在後台自訂的排程窗口（沒有就用預設窗口）。日期一律用訪客
+  // 本地日期算，和 SSR 首屏的日期規則一致。
+  const [scheduleOverrides, setScheduleOverrides] = useState<FestivalScheduleOverrides>({});
 
   useEffect(() => {
     // Clean up the retired visitor-choice key: a stale stored choice must
@@ -63,6 +68,7 @@ export function FestivalThemeProvider({ children }: { children: ReactNode }) {
       .then((d) => {
         const key = d?.currentTheme as FestivalThemeKey | undefined;
         if (key && FESTIVAL_THEMES[key]) setServerTheme(key);
+        setScheduleOverrides(parseScheduleOverrides(d?.scheduleOverrides));
       })
       .catch(() => {
         // No database / offline — the date rule still resolves a theme.
@@ -70,8 +76,8 @@ export function FestivalThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const themeKey = useMemo(
-    () => resolveFestivalTheme(serverTheme, new Date()),
-    [serverTheme],
+    () => resolveFestivalTheme(serverTheme, new Date(), scheduleOverrides),
+    [serverTheme, scheduleOverrides],
   );
   const config = FESTIVAL_THEMES[themeKey];
 
