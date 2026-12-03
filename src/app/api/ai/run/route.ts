@@ -13,7 +13,6 @@ import {
   ocrImageWithAi,
   isNvidiaConfigured,
   AiError,
-  type AspectRatio,
 } from "@/lib/ai/nvidia";
 import { getAiConfig, isAiToolId, type AiToolId } from "@/lib/ai/config";
 
@@ -104,7 +103,6 @@ export async function POST(req: Request) {
   const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, MAX_PROMPT_CHARS) : "";
   const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
   const imageMime = typeof body.imageMime === "string" ? body.imageMime : "image/png";
-  const aspectRatio = (typeof body.aspectRatio === "string" ? body.aspectRatio : "1:1") as AspectRatio;
 
   // 輸入驗證（依工具）
   if (toolId === "img-generate") {
@@ -155,7 +153,7 @@ export async function POST(req: Request) {
       error: "NVIDIA_API_KEY 未設定",
     });
     return NextResponse.json(
-      { error: "AI 功能尚未設定：管理員尚未於 Render 環境變數設定 NVIDIA_API_KEY，請改用本地模式" },
+      { error: "AI 功能尚未設定：管理員尚未設定 AI 服務金鑰，請改用本地模式" },
       { status: 503 }
     );
   }
@@ -173,7 +171,7 @@ export async function POST(req: Request) {
       inputSize: base64Bytes(imageBase64),
       creditsCharged: cost,
       engine: `NVIDIA ${model}`,
-      params: { prompt, model, aspectRatio },
+      params: { prompt, model },
     })
     .returning();
 
@@ -221,7 +219,7 @@ export async function POST(req: Request) {
     }
 
     if (toolId === "img-generate") {
-      const out = await generateImageWithAi({ prompt, aspectRatio });
+      const out = await generateImageWithAi({ prompt });
       const outBytes = base64Bytes(out.base64);
       const updated = await db
         .update(processingJobs)

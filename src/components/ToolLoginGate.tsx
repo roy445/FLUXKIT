@@ -1,7 +1,7 @@
 // 工具使用登入門檻（Wei 決定：全部功能都要登入）。
 // 瀏覽全站、查看工具列表保持公開；只有「使用」工具需要登入。
-// 放在工具頁與分類工作室的唯一 choke point，包住三種工作區
-//（ToolWorkspace / RepairWorkspace / SubtitleWorkspace），
+// 放在工具頁與分類工作室的唯一 choke point，包住全部工作區
+//（通用 ToolWorkspace 與各工具的客製化工作區），
 // 因此直接開工具 URL 也一樣會被攔下。登入後用 ?next= 回到原本的工具頁。
 "use client";
 import { useEffect, useState, type ReactNode } from "react";

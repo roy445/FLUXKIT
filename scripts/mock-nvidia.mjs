@@ -98,6 +98,23 @@ export function createMockServer() {
         if (typeof body.prompt !== "string" || !body.prompt.trim()) {
           return send(400, { error: "prompt is required" });
         }
+        // 嚴格驗證（模擬真實端點的行為）：文生圖只接受 prompt，
+        // 圖片編輯只接受 prompt + image；多送欄位就回 422 extra_forbidden。
+        // 2026-12-03 真實端點就是這樣拒絕 aspect_ratio / seed 的。
+        const allowed = path.endsWith("flux.1-schnell")
+          ? ["prompt"]
+          : ["prompt", "image"];
+        const extra = Object.keys(body).filter((k) => !allowed.includes(k));
+        if (extra.length) {
+          return send(422, {
+            detail: extra.map((k) => ({
+              type: "extra_forbidden",
+              loc: ["body", k],
+              msg: "Extra inputs are not permitted",
+              input: body[k],
+            })),
+          });
+        }
         if (path.endsWith("kontext-dev") || path.endsWith("qwen-image-edit")) {
           if (typeof body.image !== "string" || !body.image.length) {
             return send(400, { error: "image is required" });

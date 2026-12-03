@@ -103,6 +103,20 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/** 4xx 上游錯誤轉為白話訊息（不含原始 JSON，避免把 API 細節丟給使用者）。 */
+function humanClientError(status: number): string {
+  switch (status) {
+    case 400:
+      return "AI 服務拒絕請求：請檢查提示詞或圖片內容後再試";
+    case 404:
+      return "AI 服務找不到對應功能，請稍後再試或聯繫管理員";
+    case 422:
+      return "AI 服務拒絕請求：輸入內容格式不符，請檢查提示詞或圖片後再試";
+    default:
+      return `AI 服務拒絕請求（${status}）：請檢查輸入內容後再試`;
+  }
+}
+
 interface NvidiaCallOptions {
   timeoutMs?: number;
   maxRetries?: number;
@@ -152,10 +166,10 @@ async function callNvidia(url: string, body: unknown, opts: NvidiaCallOptions = 
         throw lastError;
       }
       if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        const msg = text.slice(0, 300);
+        // 4xx 上游回應可能包含原始 JSON 錯誤（如 FastAPI detail 陣列），
+        // 絕不原樣顯示給使用者，只給白話訊息。
         if (res.status >= 400 && res.status < 500) {
-          throw new AiError("BAD_INPUT", `AI 服務拒絕請求（${res.status}）：${msg || "請檢查輸入圖片或提示詞"}`, res.status);
+          throw new AiError("BAD_INPUT", humanClientError(res.status), res.status);
         }
         throw new AiError("UPSTREAM", `AI 服務異常（${res.status}），請稍後再試`, 502, true);
       }
@@ -223,25 +237,20 @@ export async function editImageWithAi(opts: {
   return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };
 }
 
-export type AspectRatio = "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
-
 /**
  * FLUX.1 Schnell 文生圖：提示詞 → 圖片。
+ * 注意：此端點採嚴格驗證，只接受 prompt（2026-12-03 實測：
+ * 多送 aspect_ratio / seed 會被 422 extra_forbidden 拒絕），
+ * 所以請求只帶 prompt，不送任何額外欄位。
  */
 export async function generateImageWithAi(opts: {
   prompt: string;
-  aspectRatio?: AspectRatio;
-  seed?: number;
 }): Promise<AiImageResult> {
   const start = Date.now();
   const meta = NVIDIA_MODELS["black-forest-labs/flux.1-schnell"];
   const data = await callNvidia(
     `${aiBaseUrl()}${meta.endpoint}`,
-    {
-      prompt: opts.prompt,
-      aspect_ratio: opts.aspectRatio ?? "1:1",
-      seed: opts.seed ?? Math.floor(Math.random() * 1_000_000),
-    },
+    { prompt: opts.prompt },
     { timeoutMs: 180_000 }
   );
   return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };

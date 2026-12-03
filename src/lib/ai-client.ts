@@ -39,7 +39,6 @@ export async function runAiTool(args: {
   imageBase64?: string;
   imageMime?: string;
   prompt?: string;
-  aspectRatio?: string;
   model?: string;
 }): Promise<AiRunResponse> {
   const res = await fetch("/api/ai/run", {

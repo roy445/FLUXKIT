@@ -4,6 +4,10 @@ import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 import { ToolWorkspace } from "./ToolWorkspace";
 import { RepairWorkspace } from "./RepairWorkspace";
 import { SubtitleWorkspace } from "./SubtitleWorkspace";
+import { WatermarkWorkspace } from "./WatermarkWorkspace";
+import { WatermarkRemoveWorkspace } from "./WatermarkRemoveWorkspace";
+import { VideoWatermarkWorkspace } from "./VideoWatermarkWorkspace";
+import { VideoWatermarkRemoveWorkspace } from "./VideoWatermarkRemoveWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -76,10 +80,21 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
 
           {/* 登入門檻：分類頁內嵌的工作室也要登入才能使用；工具列表本身保持公開 */}
           <ToolLoginGate toolName={tool.name}>
+            {/* 客製化工作區：每個工具用真正適合它的介面，不要一套模板套全部。
+                浮水印四個工具在通用模板裡會缺選取/定位流程（去浮水印沒有地方圈範圍、
+                影片浮水印的位置與大小設定會被忽略），所以一律走專屬工作區。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
             ) : tool.id === "vid-subtitles" ? (
               <SubtitleWorkspace key={tool.id} />
+            ) : tool.id === "img-watermark" ? (
+              <WatermarkWorkspace key={tool.id} />
+            ) : tool.id === "img-watermark-remove" ? (
+              <WatermarkRemoveWorkspace key={tool.id} />
+            ) : tool.id === "vid-watermark" ? (
+              <VideoWatermarkWorkspace key={tool.id} />
+            ) : tool.id === "vid-watermark-remove" ? (
+              <VideoWatermarkRemoveWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

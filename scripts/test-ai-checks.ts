@@ -52,9 +52,16 @@ async function main() {
   });
 
   await check("文生圖 FLUX.1-schnell 回傳 PNG base64", async () => {
-    const out = await generateImageWithAi({ prompt: "a cute orange cat", aspectRatio: "1:1" });
+    const out = await generateImageWithAi({ prompt: "a cute orange cat" });
     assert(out.base64.startsWith("iVBOR"), "回傳應為 PNG base64");
     assert(out.latencyMs >= 0, "應有耗時");
+  });
+
+  await check("文生圖請求只送 prompt（不送 aspect_ratio / seed，否則真實端點 422）", async () => {
+    await generateImageWithAi({ prompt: "a red bicycle" });
+    const last = (await mockControl("/__mock__/last?path=/v1/genai/black-forest-labs/flux.1-schnell")) as Record<string, unknown>;
+    assert(JSON.stringify(Object.keys(last).sort()) === JSON.stringify(["prompt"]), `請求 body 應只有 prompt，實際：${JSON.stringify(last)}`);
+    assert(last.prompt === "a red bicycle", "prompt 應原樣送出");
   });
 
   await check("圖片編輯 FLUX.1-kontext-dev 回傳 PNG base64", async () => {
@@ -137,12 +144,16 @@ async function main() {
     }
   });
 
-  await check("空提示詞時拋 BAD_INPUT", async () => {
+  await check("空提示詞時拋 BAD_INPUT（訊息為白話，不含原始 JSON）", async () => {
     try {
       await generateImageWithAi({ prompt: "   " });
       throw new Error("應拋錯但沒有");
     } catch (e) {
       assert(e instanceof AiError && e.code === "BAD_INPUT", `應為 BAD_INPUT，實際：${e instanceof Error ? e.message : e}`);
+      assert(
+        e instanceof AiError && !e.message.includes("{") && !e.message.includes("detail"),
+        `錯誤訊息不應含原始 JSON，實際：${e instanceof Error ? e.message : e}`
+      );
     }
   });
 

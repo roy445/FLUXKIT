@@ -118,8 +118,10 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const [dragOver, setDragOver] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<ActiveCampaignState>({ isFreeTrial: false, discountPercent: 0 });
-  // AI 模式（NVIDIA 雲端運算）：僅 tool.ai 存在的工具有；本地模式永遠保留
-  const [aiMode, setAiMode] = useState(false);
+  // AI 模式（雲端運算）：僅 tool.ai 存在的工具有。
+  // 沒有本地模式的工具（不需上傳的 AI 工具，如文生圖）：直接就是 AI 模式，
+  // 不顯示「本地模式」切換——根本沒有本地運算的生圖。
+  const [aiMode, setAiMode] = useState(tool.noFileInput === true);
   const [aiPrompt, setAiPrompt] = useState("");
   // 區域選取遮罩（僅支援區域的圖片工具、單張圖片時顯示；遮罩屬於目前那張圖，換檔即清除）
   const [regionMask, setRegionMask] = useState<File | null>(null);
@@ -180,6 +182,8 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   }, [files, toolId]);
 
   const activeParams = mode === "pro" ? tool.proParams : tool.basicParams;
+  // 不需上傳的工具（如文生圖）：提示詞在主欄直接輸入，側欄參數卡不重複顯示。
+  const promptParam = tool.basicParams.find((p) => p.key === "prompt");
   const totalSize = useMemo(() => files.reduce((a, f) => a + f.size, 0), [files]);
   // 前後對照用的圖片網址（僅圖片類 1:1 工具：輸出數 = 輸入數且全為圖片）
   const originalUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
@@ -245,7 +249,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       const prompt = aiPrompt.trim() || String(params.prompt ?? "").trim() || undefined;
       let data: Awaited<ReturnType<typeof runAiTool>>;
       if (toolId === "img-generate") {
-        data = await runAiTool({ toolId, prompt, aspectRatio: String(params.aspectRatio ?? "1:1") });
+        data = await runAiTool({ toolId, prompt });
       } else {
         // 區域 OCR：先裁到遮罩範圍再上傳辨識
         const srcFile = regionMask && tool.supportsRegion ? await cropFileToMask(files[0], regionMask) : files[0];
@@ -380,10 +384,29 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           </p>
         </div>
         ) : (
-        <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 text-center shadow-sm">
-          <Sparkles className="mx-auto h-10 w-10 text-[#0284C7]" />
-          <p className="mt-3 text-base font-black text-[#0F172A]">AI 文生圖不需上傳檔案</p>
-          <p className="mt-1 text-xs font-semibold text-[#475569]">在右側輸入圖片描述，AI 會依描述生成圖片。</p>
+        <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+          <label htmlFor="prompt-input" className="mb-2 block text-base font-black text-[#0F172A]">
+            {promptParam?.label ?? "圖片描述"}
+          </label>
+          <textarea
+            id="prompt-input"
+            rows={4}
+            value={String(params.prompt ?? "")}
+            onChange={(e) => setParams({ ...params, prompt: e.target.value })}
+            placeholder={promptParam?.help ?? "描述想要的畫面"}
+            className="w-full rounded-2xl border-2 border-[#CBD5E1] bg-white px-4 py-3 text-sm font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7]"
+          />
+          <p className="mt-2 text-xs font-semibold leading-relaxed text-[#475569]">
+            由 AI 依文字描述生成圖片。生成內容由 AI 即時產生，請勿用於冒充真實照片或侵權用途。
+          </p>
+          <button
+            onClick={run}
+            disabled={running || !String(params.prompt ?? "").trim() || tool.comingSoon}
+            className="btn-shine mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
+          >
+            {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
+            {running ? "生成中…" : `開始生成圖片（${displayCost} 點）`}
+          </button>
         </div>
         )}
 
@@ -522,7 +545,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       </div>
 
       <aside className="space-y-5">
-        {tool.ai && (
+        {tool.ai && !tool.noFileInput && (
           <div className="rounded-3xl border-2 border-[#BAE6FD] bg-[#F0F9FF] p-5 shadow-sm">
             <div className="mb-3 flex rounded-2xl bg-white p-1 border border-[#E2E8F0]">
               <button
@@ -570,6 +593,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           </div>
         )}
 
+        {!tool.noFileInput && (
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
           <div className="mb-4 flex rounded-2xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
             <button
@@ -599,6 +623,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             ))}
           </div>
         </div>
+        )}
 
         {/* 全站免費試用活動橫幅 */}
         {campaign.isFreeTrial && (
