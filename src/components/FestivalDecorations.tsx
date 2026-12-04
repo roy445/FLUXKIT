@@ -234,18 +234,22 @@ function LegacySnow() {
 // as-is). They render from the same resolved theme config the banner
 // already uses. （飄雪已移出，見上方的 LegacySnow。）
 function LegacyFestivalDecor({ config }: { config: FestivalThemeConfig }) {
+  // 注意：這層是 fixed z-30，橫幅（z-40）與 sticky header（z-50）不透明地
+  // 蓋在它上面；頂部裝飾必須放在 top-36（144px）以下，否則會被橫幅 /
+  // header 完全遮住、看不見（春節燈籠與煙火之前就是 top-8～20，全部
+  // 藏在橫幅後面）。底部裝飾不受影響。
   return (
     <>
       {/* 2. 新春燈籠與福字 (Lunar New Year) */}
       {config.hasLanterns && (
         <>
-          <div className="absolute left-4 top-14 hidden md:flex flex-col items-center animate-wiggle">
+          <div className="absolute left-4 top-36 hidden md:flex flex-col items-center animate-wiggle">
             <span className="text-4xl filter drop-shadow-lg">🏮</span>
             <span className="rounded-full bg-red-600 text-amber-200 text-[10px] font-black px-1.5 py-0.5 mt-1 shadow-sm">
               迎春
             </span>
           </div>
-          <div className="absolute right-4 top-14 hidden md:flex flex-col items-center animate-wiggle" style={{ animationDelay: "1s" }}>
+          <div className="absolute right-4 top-36 hidden md:flex flex-col items-center animate-wiggle" style={{ animationDelay: "1s" }}>
             <span className="text-4xl filter drop-shadow-lg">🏮</span>
             <span className="rounded-full bg-red-600 text-amber-200 text-[10px] font-black px-1.5 py-0.5 mt-1 shadow-sm">
               納福
@@ -263,7 +267,7 @@ function LegacyFestivalDecor({ config }: { config: FestivalThemeConfig }) {
       {/* 4. 黑色星期五促銷霓虹光輝 (Black Friday) */}
       {config.key === "black_friday" && (
         <>
-          <div className="absolute left-3 top-20 hidden md:block">
+          <div className="absolute left-3 top-40 hidden md:block">
             <span className="rounded-2xl bg-black text-amber-400 font-black text-xs px-3 py-1.5 border border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.5)]">
               ⚡ 80% OFF
             </span>
@@ -279,13 +283,13 @@ function LegacyFestivalDecor({ config }: { config: FestivalThemeConfig }) {
       {/* 5. 跨年煙火與慶祝彩帶 (New Year / Confetti) */}
       {config.hasFireworks && (
         <>
-          <div className="absolute left-8 top-16 hidden md:block text-3xl animate-twinkle">
+          <div className="absolute left-8 top-40 hidden md:block text-3xl animate-twinkle">
             ✨
           </div>
-          <div className="absolute right-10 top-20 hidden md:block text-4xl animate-twinkle" style={{ animationDelay: "1.4s" }}>
+          <div className="absolute right-10 top-44 hidden md:block text-4xl animate-twinkle" style={{ animationDelay: "1.4s" }}>
             🎆
           </div>
-          <div className="absolute left-1/4 top-8 hidden lg:block text-2xl animate-twinkle" style={{ animationDelay: "0.7s" }}>
+          <div className="absolute left-1/4 top-36 hidden lg:block text-2xl animate-twinkle" style={{ animationDelay: "0.7s" }}>
             ⭐
           </div>
         </>
@@ -294,7 +298,7 @@ function LegacyFestivalDecor({ config }: { config: FestivalThemeConfig }) {
       {/* 6. 雙十一購物節裝飾 */}
       {config.key === "double_11" && (
         <>
-          <div className="absolute left-3 top-20 hidden md:block text-3xl animate-bounce-soft">
+          <div className="absolute left-3 top-40 hidden md:block text-3xl animate-bounce-soft">
             🛍️
           </div>
           <div className="absolute right-4 bottom-4 hidden md:block">
@@ -308,10 +312,10 @@ function LegacyFestivalDecor({ config }: { config: FestivalThemeConfig }) {
       {/* 7. 雙十國慶彩帶 */}
       {config.key === "double_10" && (
         <>
-          <div className="absolute left-4 top-16 hidden md:block text-3xl animate-wiggle">
+          <div className="absolute left-4 top-40 hidden md:block text-3xl animate-wiggle">
             🇹🇼
           </div>
-          <div className="absolute right-4 top-16 hidden md:block text-3xl animate-wiggle" style={{ animationDelay: "1s" }}>
+          <div className="absolute right-4 top-40 hidden md:block text-3xl animate-wiggle" style={{ animationDelay: "1s" }}>
             🎆
           </div>
         </>

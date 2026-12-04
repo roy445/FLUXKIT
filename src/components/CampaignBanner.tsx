@@ -28,8 +28,13 @@ interface BannerItem {
   code?: string;
 }
 
-// 聖誕燈串顏色（紅 / 金 / 綠循環），只在聖誕主題時出現在橫幅頂緣。
-const LIGHT_COLORS = ["#FCA5A5", "#FCD34D", "#86EFAC"];
+// 橫幅燈串顏色：各節慶三色循環，只在三個排程節慶主題時出現在橫幅頂緣
+// （聖誕紅 / 金 / 綠；萬聖橘 / 紫 / 琥珀；春節紅 / 金 / 橙）。
+const LIGHT_COLORS: Record<string, string[]> = {
+  christmas: ["#FCA5A5", "#FCD34D", "#86EFAC"],
+  halloween: ["#FB923C", "#C084FC", "#FCD34D"],
+  lunar_new_year: ["#FCA5A5", "#FCD34D", "#FB923C"],
+};
 const LIGHT_COUNT = 22;
 
 export function CampaignBanner() {
@@ -213,13 +218,14 @@ export function CampaignBanner() {
         // 手機版是扁長細條（約 44px）：訊息改跑馬燈單行慢慢捲動，
         // 兌換按鈕固定在旁邊不捲走；徽章在手機版隱藏（文字開頭就
         // 是「限時代碼：」不重複）。漸層用 banner-gradient-animated
-        // 慢速流動（跟著當前節慶主題的配色走）。聖誕燈串只貼在頂
+        // 慢速流動（跟著當前節慶主題的配色走）。節慶燈串只貼在頂
         // 緣 6px 內，絕對定位、不佔高度、不蓋文字按鈕。頂部吃安
         // 全區（安裝版 PWA 的瀏海/狀態列）。桌機版面不變。
         className={`banner-gradient-animated relative z-40 bg-gradient-to-r ${festival.bannerGradient} px-3 pb-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-center text-white shadow-md transition-colors duration-500 sm:px-4 sm:pb-3.5 sm:pt-[max(0.875rem,env(safe-area-inset-top))]`}
       >
-        {/* 聖誕燈串：只在聖誕主題出現，貼頂緣、背景層、不可點 */}
-        {festival.key === "christmas" && (
+        {/* 節慶燈串：三個排程節慶主題出現，貼頂緣、背景層、不可點；
+            雪花圖示只在聖誕主題出現 */}
+        {LIGHT_COLORS[festival.key] && (
           <div aria-hidden="true" className="banner-lights pointer-events-none absolute inset-x-0 top-0">
             <div className="h-px w-full bg-white/30" />
             <div className="flex justify-between px-3">
@@ -227,13 +233,17 @@ export function CampaignBanner() {
                 <span
                   key={i}
                   className="animate-twinkle mt-[1px] h-[4px] w-[4px] shrink-0 rounded-full"
-                  style={{ backgroundColor: LIGHT_COLORS[i % LIGHT_COLORS.length], animationDelay: `${(i % 6) * 0.45}s` }}
+                  style={{ backgroundColor: LIGHT_COLORS[festival.key][i % LIGHT_COLORS[festival.key].length], animationDelay: `${(i % 6) * 0.45}s` }}
                 />
               ))}
             </div>
-            <Snowflake className="animate-twinkle absolute left-[15%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "0.3s" }} />
-            <Snowflake className="animate-twinkle absolute left-[48%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "1.1s" }} />
-            <Snowflake className="animate-twinkle absolute left-[82%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "1.9s" }} />
+            {festival.key === "christmas" && (
+              <>
+                <Snowflake className="animate-twinkle absolute left-[15%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "0.3s" }} />
+                <Snowflake className="animate-twinkle absolute left-[48%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "1.1s" }} />
+                <Snowflake className="animate-twinkle absolute left-[82%] top-[1px] h-2.5 w-2.5 text-white/70" style={{ animationDelay: "1.9s" }} />
+              </>
+            )}
           </div>
         )}
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-3">

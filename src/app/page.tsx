@@ -41,6 +41,8 @@ import { ToolTabs } from "@/components/ToolTabs";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { CuteMascot, WaveDivider } from "@/components/CuteMascot";
 import GiftHomeBanner from "@/components/GiftHomeBanner";
+import { HeroFestivalBadge, HeroFestivalGlow, HeroFestivalSnow } from "@/components/HeroFestival";
+import { useFestivalTheme } from "@/components/FestivalThemeProvider";
 import { TOOLS } from "@/lib/tools";
 
 const fadeUp = {
@@ -54,6 +56,11 @@ const fadeUp = {
 
 export default function HomePage() {
   const marqueeItems = TOOLS.map((t) => t.name);
+  const { themeKey } = useFestivalTheme();
+  // 角落裝飾（南瓜/紅包）固定在視窗左下角、寬約 128–176px：信任列
+  // 與數據列向右縮排，免得第一項被遮住。只有萬聖節與農曆新年有左
+  // 下角裝飾——聖誕樹已於 2026-12-03 移除，聖誕主題不再留這段空白。
+  const hasCornerDecor = themeKey === "halloween" || themeKey === "lunar_new_year";
 
   return (
     <div className="bg-[#F8FAFC]">
@@ -62,6 +69,8 @@ export default function HomePage() {
         <div className="bg-grid absolute inset-0 opacity-40" />
         <div className="animate-glow absolute -top-40 left-1/2 h-96 w-[700px] -translate-x-1/2 rounded-full bg-[#00D2FF]/10 blur-[130px]" />
         <div className="absolute right-[8%] top-20 h-64 w-64 rounded-full bg-[#2563EB]/10 blur-[110px]" />
+        <HeroFestivalGlow />
+        <HeroFestivalSnow />
 
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 pb-20 pt-14 lg:pb-28 lg:pt-20">
           <div className="grid items-center gap-12 lg:grid-cols-2">
@@ -71,10 +80,13 @@ export default function HomePage() {
                 initial="hidden"
                 animate="show"
                 custom={0}
-                className="mb-5 inline-flex items-center gap-2 rounded-full border-2 border-[#BAE6FD] bg-[#F0F9FF] px-4 py-1.5 text-xs font-black text-[#0284C7] shadow-xs"
+                className="mb-5 flex flex-wrap items-center gap-2"
               >
-                <Sparkles className="h-4 w-4 text-[#00D2FF]" />
-                ALL-IN-ONE FILE &amp; MEDIA STUDIO
+                <HeroFestivalBadge />
+                <span className="inline-flex items-center gap-2 rounded-full border-2 border-[#BAE6FD] bg-[#F0F9FF] px-4 py-1.5 text-xs font-black text-[#0284C7] shadow-xs">
+                  <Sparkles className="h-4 w-4 text-[#00D2FF]" />
+                  ALL-IN-ONE FILE &amp; MEDIA STUDIO
+                </span>
               </motion.div>
 
               <motion.h1
@@ -124,9 +136,7 @@ export default function HomePage() {
                 initial="hidden"
                 animate="show"
                 custom={4}
-                // md:ml-40：節慶角落裝飾（聖誕樹/南瓜）固定在視窗左下角，
-                // 寬約 128–176px；此列與下方數據列向右縮排，免得第一項被遮住。
-                className="mt-8 flex flex-wrap gap-6 text-sm font-bold text-[#475569] md:ml-40"
+                className={`mt-8 flex flex-wrap gap-6 text-sm font-bold text-[#475569]${hasCornerDecor ? " md:ml-40" : ""}`}
               >
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-[#0284C7]" />
@@ -147,8 +157,7 @@ export default function HomePage() {
                 initial="hidden"
                 animate="show"
                 custom={5}
-                // md:ml-40：與上方信任列同理，避開左下角節慶裝飾遮住「66」。
-                className="mt-9 grid max-w-md grid-cols-3 gap-4 border-t-2 border-[#F1F5F9] pt-6 md:ml-40"
+                className={`mt-9 grid max-w-md grid-cols-3 gap-4 border-t-2 border-[#F1F5F9] pt-6${hasCornerDecor ? " md:ml-40" : ""}`}
               >
                 <div>
                   <p className="text-3xl font-black text-[#0284C7]">

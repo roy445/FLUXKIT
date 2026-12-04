@@ -516,4 +516,75 @@ check("P8b：手機跑馬燈代碼固定、只捲後半句；兌換按鈕手機�
   assert.ok(banner.includes("TOOLS.length"), "free-trial banner text must use the real tool total, not 50+");
 });
 
+// ---------- 視覺打磨（2026-12-03）：Hero 節慶氛圍＋萬聖/春節追平聖誕 ----------
+// Hero 本來是通用白底，只有橫幅/燈串帶節慶感；現在 Hero 本身也要有節慶
+// 氛圍（徽章＋光暈＋聖誕 Hero 內飄雪），萬聖與春節也要有聖誕同級的
+// 實色眉標籤、乾淨橫幅色帶、燈串與可見裝飾。
+check("Hero 節慶氛圍：徽章＋光暈＋Hero 內飄雪（聖誕），不帶回聖誕樹", () => {
+  const hero = readFileSync("src/components/HeroFestival.tsx", "utf-8");
+  assert.ok(hero.includes("HeroFestivalBadge"), "hero badge must exist");
+  assert.ok(hero.includes("HeroFestivalSnow"), "hero snow must exist");
+  assert.ok(hero.includes("HeroFestivalGlow"), "hero glow wash must exist");
+  assert.ok(hero.includes("config.tag"), "badge must use the theme tag text");
+  assert.ok(hero.includes("config.accentColor"), "badge must use the theme accent colour");
+  assert.ok(hero.includes("config.hasSnow"), "hero snow must render only for themes with snow");
+  assert.ok(hero.includes("fest-decorations pointer-events-none absolute inset-0 overflow-hidden"), "hero snow must be absolute inside the hero (background only, never over content)");
+  assert.ok(hero.includes("fest-snow"), "hero snow must reuse the shared snow keyframes");
+  assert.ok(!hero.includes("ChristmasTree"), "no Christmas trees in the hero (removed 2026-12-03, Wei finds them ugly)");
+  // 注意：徽章小圖示的 🎄 是文字標籤的一部分（"🎄 聖誕限定"），不是聖誕樹
+  // 裝飾——「不帶回聖誕樹」指的是樹形 SVG / ChristmasTree 元件。
+  assert.ok(hero.includes('christmas: "🎄"'), "badge icon per theme must exist (christmas 🎄 is a pill label, not a tree decoration)");
+  const page = readFileSync("src/app/page.tsx", "utf-8");
+  assert.ok(page.includes("<HeroFestivalGlow />"), "page must render the hero glow");
+  assert.ok(page.includes("<HeroFestivalSnow />"), "page must render the hero snow");
+  assert.ok(page.includes("<HeroFestivalBadge />"), "page must render the hero badge next to the ALL-IN-ONE pill");
+  // 聖誕樹已移除，Hero 左右信任列/數據列的 md:ml-40 避讓只留給底角有裝飾
+  // 的萬聖/春節；聖誕不再留空。
+  assert.ok(page.includes('hasCornerDecor = themeKey === "halloween" || themeKey === "lunar_new_year"'), "the corner offset must apply only to halloween / lunar_new_year");
+  assert.ok(page.includes("hasCornerDecor ? \" md:ml-40\" : \"\""), "trust/stats rows must indent only when corner decorations exist");
+  // Hero 飄雪容器帶 .fest-decorations，reduced-motion 下整層隱藏。
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes("@media (prefers-reduced-motion: reduce)"), "reduced-motion block must exist");
+  assert.ok(css.includes(".fest-decorations { display: none !important; }"), "hero snow must hide under prefers-reduced-motion");
+});
+check("P3 延伸：萬聖/春節眉標籤也要實色底白字（追平聖誕）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('[data-festival="halloween"] .home-eyebrow'), "Halloween must restyle the home eyebrow pills");
+  assert.ok(css.includes('[data-festival="lunar_new_year"] .home-eyebrow'), "Lunar New Year must restyle the home eyebrow pills");
+  assert.ok(css.includes("background-color: #EA580C; color: #FFFFFF"), "halloween eyebrow pills must be warm orange with white text");
+  assert.ok(css.includes("background-color: #B91C1C; color: #FFFFFF"), "lunar_new_year eyebrow pills must be deep red with white text");
+});
+check("P4 延伸：萬聖/春節橫幅色帶也要乾淨（短混合帶，追平聖誕）", () => {
+  const css = readFileSync("src/app/globals.css", "utf-8");
+  assert.ok(css.includes('[data-festival="halloween"] .banner-gradient-animated'), "Halloween banner must override the gradient with short blend zones");
+  assert.ok(css.includes("#EA580C 27%, #7C3AED 39%"), "orange-to-purple blend must be short (no long muddy stretch)");
+  assert.ok(css.includes("#7C3AED 61%, #1E1B4B 73%"), "purple-to-navy blend must be short");
+  assert.ok(css.includes('[data-festival="lunar_new_year"] .banner-gradient-animated'), "Lunar New Year banner must override the gradient with short blend zones");
+  assert.ok(css.includes("#B91C1C 27%, #D97706 39%"), "red-to-gold blend must be short");
+  assert.ok(css.includes("#D97706 61%, #7F1D1D 73%"), "gold-to-deep-red blend must be short");
+});
+check("橫幅燈串：三個排程節慶各有配色，雪花圖示只在聖誕", () => {
+  const banner = readFileSync("src/components/CampaignBanner.tsx", "utf-8");
+  assert.ok(banner.includes("LIGHT_COLORS: Record<string, string[]>"), "banner lights must be per-theme colours");
+  assert.ok(banner.includes('christmas: ["#FCA5A5", "#FCD34D", "#86EFAC"]'), "christmas lights stay red / gold / green");
+  assert.ok(banner.includes('halloween: ["#FB923C", "#C084FC", "#FCD34D"]'), "halloween lights are orange / purple / amber");
+  assert.ok(banner.includes('lunar_new_year: ["#FCA5A5", "#FCD34D", "#FB923C"]'), "lunar_new_year lights are red / gold / orange");
+  assert.ok(banner.includes("LIGHT_COLORS[festival.key] && ("), "lights must render for any of the three scheduled festivals");
+  assert.ok(banner.includes('festival.key === "christmas" && ('), "snowflake icons stay Christmas-only");
+  assert.ok(banner.includes('className="banner-lights'), "the banner-lights class must stay for the mobile checks");
+});
+check("頂部裝飾必須在橫幅＋header 下方（top-36 起），否則會被完全遮住", () => {
+  const d = readFileSync("src/components/FestivalDecorations.tsx", "utf-8");
+  // 春節燈籠之前是 top-14（56px），整個藏在不透明橫幅後面看不見。
+  assert.ok(!d.includes("top-14"), "no top decoration may sit at top-14 (behind the banner)");
+  assert.ok(!d.includes("top-8 "), "no top decoration may sit at top-8 (behind the banner)");
+  assert.ok(!d.includes("top-16"), "no top decoration may sit at top-16 (behind the banner)");
+  assert.ok(!d.includes("top-20"), "no top decoration may sit at top-20 (behind the banner)");
+  assert.ok(d.includes("left-4 top-36"), "lanterns must hang below the header (top-36)");
+  assert.ok(d.includes("left-8 top-40"), "fireworks must sit below the header (top-40)");
+  assert.ok(d.includes("left-1/4 top-36"), "fireworks must sit below the header (top-36)");
+  // 萬聖月亮本來就在 top-28 / sm:top-32（header 下方），保持不動。
+  assert.ok(d.includes("top-28"), "halloween moon stays below the header");
+});
+
 console.log(`\nAll ${passed} festival checks passed.`);

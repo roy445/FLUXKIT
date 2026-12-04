@@ -68,6 +68,16 @@ body {
 [data-festival="christmas"] .banner-gradient-animated {
   background-image: linear-gradient(90deg, #DC2626 0%, #DC2626 27%, #D4AF37 39%, #D4AF37 61%, #166534 73%, #166534 100%);
 }
+/* 萬聖橫幅：同樣短混合帶，橘/紫/深藍三段乾淨分明——舊版平滑橘→紫→深藍
+   漸層在 8 秒掃動中大半時間停在混濁的棕紫中間色，橘色很少以節慶橘呈現。 */
+[data-festival="halloween"] .banner-gradient-animated {
+  background-image: linear-gradient(90deg, #EA580C 0%, #EA580C 27%, #7C3AED 39%, #7C3AED 61%, #1E1B4B 73%, #1E1B4B 100%);
+}
+/* 春節橫幅：同樣短混合帶，紅/金/深紅三段乾淨分明——舊版平滑紅→金漸層
+   在掃動中大半時間停在橙紅中間色，金色很少以節慶金呈現。 */
+[data-festival="lunar_new_year"] .banner-gradient-animated {
+  background-image: linear-gradient(90deg, #B91C1C 0%, #B91C1C 27%, #D97706 39%, #D97706 61%, #7F1D1D 73%, #7F1D1D 100%);
+}
 .banner-marquee-paused, .animate-marquee:active { animation-play-state: paused; }
 
 .text-shimmer {
@@ -379,9 +389,11 @@ html[data-festival="halloween"] { background-color: #FBF0E4; }
 html[data-festival="halloween"] body { background-color: #FBF0E4; }
 html[data-festival="lunar_new_year"] { background-color: #FCEEE4; }
 html[data-festival="lunar_new_year"] body { background-color: #FCEEE4; }
-/* 首頁眉標籤（REWARDS / WHY / TOOL STUDIO）：聖誕主題用正紅底白字，
-   給幾乎全綠的聖誕配色加紅色重音；其他節慶不改。圖示繼承文字色。 */
+/* 首頁眉標籤（REWARDS / WHY / TOOL STUDIO）：各節慶用實色底白字，
+   給主題配色加對比重音（聖誕正紅、萬聖暖橘、春節深紅）；圖示繼承文字色。 */
 [data-festival="christmas"] .home-eyebrow { background-color: #DC2626; color: #FFFFFF; }
+[data-festival="halloween"] .home-eyebrow { background-color: #EA580C; color: #FFFFFF; }
+[data-festival="lunar_new_year"] .home-eyebrow { background-color: #B91C1C; color: #FFFFFF; }
 [data-festival="christmas"] header[class~="bg-white/95"] { background-color: rgb(231 243 236 / 0.95); }
 [data-festival="halloween"] header[class~="bg-white/95"] { background-color: rgb(251 240 228 / 0.95); }
 [data-festival="lunar_new_year"] header[class~="bg-white/95"] { background-color: rgb(252 238 228 / 0.95); }
