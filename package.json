@@ -17,7 +17,8 @@
     "test:pwa": "tsx scripts/test-pwa.mts",
     "test:mobile": "tsx scripts/test-mobile.mts",
     "test:deblur": "tsx scripts/test-deblur.mts",
-    "test:formats": "tsx scripts/test-formats.mts"
+    "test:formats": "tsx scripts/test-formats.mts",
+    "test:member-home": "tsx scripts/test-member-home.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -42,6 +43,7 @@ import { FaqAccordion } from "@/components/FaqAccordion";
 import { CuteMascot, WaveDivider } from "@/components/CuteMascot";
 import GiftHomeBanner from "@/components/GiftHomeBanner";
 import { HeroFestivalBadge, HeroFestivalGlow, HeroFestivalSnow } from "@/components/HeroFestival";
+import { MemberHome, type MemberMe } from "@/components/MemberHome";
 import { useFestivalTheme } from "@/components/FestivalThemeProvider";
 import { TOOLS } from "@/lib/tools";
 
@@ -55,6 +57,50 @@ const fadeUp = {
 };
 
 export default function HomePage() {
+  // 登入狀態與 Header 相同做法：問 /api/auth/me，401 視為未登入。
+  // 還沒問到之前只顯示骨架，絕不先閃訪客介紹頁再切換。
+  const [me, setMe] = useState<MemberMe | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      fetch("/api/auth/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!cancelled) setMe(d?.user ?? null);
+        })
+        .catch(() => {
+          if (!cancelled) setMe(null);
+        });
+    };
+    refresh();
+    window.addEventListener("fluxkit:auth-updated", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("fluxkit:auth-updated", refresh);
+    };
+  }, []);
+  if (me === undefined) {
+    return (
+      <div className="bg-[#F8FAFC]" aria-busy="true">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+          <div className="h-8 w-64 animate-pulse rounded-xl bg-[#E2E8F0]" />
+          <div className="mt-4 h-4 w-96 max-w-full animate-pulse rounded-lg bg-[#E2E8F0]" />
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-44 animate-pulse rounded-3xl bg-white shadow-sm" />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (me) return <MemberHome me={me} />;
+  return <GuestHome />;
+}
+
+// 訪客介紹頁：未登入才看得到，內容與之前完全相同。
+// 之後 Wei 提供的訪客介紹影片放在這裡的 hero，不動登入版。
+function GuestHome() {
   const marqueeItems = TOOLS.map((t) => t.name);
   const { themeKey } = useFestivalTheme();
   // 角落裝飾（南瓜/紅包）固定在視窗左下角、寬約 128–176px：信任列
