@@ -19,7 +19,8 @@
     "test:deblur": "tsx scripts/test-deblur.mts",
     "test:formats": "tsx scripts/test-formats.mts",
     "test:member-home": "tsx scripts/test-member-home.mts",
-    "test:background-jobs": "tsx scripts/test-background-jobs.mts"
+    "test:background-jobs": "tsx scripts/test-background-jobs.mts",
+    "test:membership": "tsx scripts/test-membership.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

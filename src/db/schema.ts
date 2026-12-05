@@ -8,6 +8,10 @@ export const users = pgTable("users", {
   role: text("role").notNull().default("user"),
   status: text("status").notNull().default("active"),
   planId: uuid("plan_id"),
+  /** 生日（月／日，不含年份；設好之後鎖一年，防每月改生日洗點數） */
+  birthMonth: integer("birth_month"),
+  birthDay: integer("birth_day"),
+  birthdaySetAt: timestamp("birthday_set_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -214,6 +218,23 @@ export const dailyCheckins = pgTable("daily_checkins", {
   pointsAwarded: integer("points_awarded").notNull().default(10),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [uniqueIndex("uq_daily_checkin").on(t.userId, t.checkinDate)]);
+
+/** 生日月禮物領取紀錄：每帳號每年只能領一次（uq_birthday_claim 強制） */
+export const birthdayClaims = pgTable("birthday_claims", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  year: integer("year").notNull(),
+  pointsAwarded: integer("points_awarded").notNull().default(0),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_birthday_claim").on(t.userId, t.year)]);
+
+/** 生日當天特惠使用次數：每帳號每天（台北日期）最多 5 次，全站工具上限 10 點 */
+export const birthdayDayUses = pgTable("birthday_day_uses", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  birthdayDate: text("birthday_date").notNull(),
+  useCount: integer("use_count").notNull().default(0),
+}, (t) => [uniqueIndex("uq_birthday_day_use").on(t.userId, t.birthdayDate)]);
 
 /** 節慶禮物領取紀錄：每帳號每活動只能領一次（uq_gift_claim 強制） */
 export const giftClaims = pgTable("gift_claims", {

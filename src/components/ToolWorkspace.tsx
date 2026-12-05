@@ -13,9 +13,10 @@ import { cropFileToMask, maskCanvasToFile } from "@/lib/engine/region";
 import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
 import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, calculateAiToolCost, type ActiveCampaignState } from "@/lib/pricing";
+import { applyMemberPricing } from "@/lib/membership";
 import { useJobRunner } from "./JobRunner";
 
-interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
+interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; planSlug: string; isMemberDay?: boolean; isBirthdayToday?: boolean; birthdayUsesLeft?: number; }
 interface Preset { id: string; name: string; toolId: string; params: Record<string, unknown>; isDefault: boolean; }
 
 function ParamField({ p, value, onChange }: { p: ProParam; value: unknown; onChange: (v: unknown) => void }) {
@@ -209,7 +210,17 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     return calculateDynamicToolCost(tool, params, files.length, canPro, campaign);
   }, [tool, params, files.length, canPro, campaign]);
 
-  const cost = pricing.totalCost;
+  // 會員定價（與伺服器共用同一份計算）：會員日折扣／生日當天上限 10 點，
+  // 取較低價、不疊加。前端顯示的折扣價就是結算價，伺服器端會再算一次為準。
+  const memberPricing = useMemo(() => {
+    return applyMemberPricing({
+      planSlug: me?.planSlug ?? "free",
+      baseCost: pricing.totalCost,
+      birthdayToday: me?.isBirthdayToday ?? false,
+      birthdayUsesLeft: me?.birthdayUsesLeft ?? 0,
+    });
+  }, [me, pricing]);
+  const cost = memberPricing.finalCost;
   const baseCost = pricing.baseCost * Math.max(1, files.length);
 
   // AI 模式點數（伺服器端會再以 ai_model_config 重新計算，此處僅為預估顯示）
@@ -217,8 +228,18 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     if (!tool.ai) return null;
     return calculateAiToolCost(tool, tool.ai.cost, canPro, campaign);
   }, [tool, canPro, campaign]);
-  const aiCost = aiPricing?.totalCost ?? 0;
+  const aiMemberPricing = useMemo(() => {
+    if (!aiPricing) return null;
+    return applyMemberPricing({
+      planSlug: me?.planSlug ?? "free",
+      baseCost: aiPricing.totalCost,
+      birthdayToday: me?.isBirthdayToday ?? false,
+      birthdayUsesLeft: me?.birthdayUsesLeft ?? 0,
+    });
+  }, [me, aiPricing]);
+  const aiCost = aiMemberPricing?.finalCost ?? 0;
   const displayCost = aiMode ? aiCost : cost;
+  const memberNote = aiMode ? (aiMemberPricing?.note ?? "") : memberPricing.note;
 
   function addFiles(list: FileList | File[]) {
     const arr = Array.from(list);
@@ -326,7 +347,10 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     setError("");
     // 伺服器任務編號：execute 內建立，continuation 內結算；元件卸載
     // （換頁）後 continuation 照樣會跑，歷史紀錄不會漏。
+    // 實際扣點以伺服器回傳的 creditsCharged 為準（會員日／生日特惠價），
+    // 不用前端預估的數字更新餘額，避免折扣價顯示錯誤。
     let jid: string | null = null;
+    let charged = cost;
     const promise = startJob({
       toolId,
       toolName: tool.name,
@@ -342,6 +366,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
           jid = data.job.id;
+          charged = data.creditsCharged ?? cost;
         }
         const outs = await processTool(toolId, files, params, report, regionMask);
         report(100, "處理完成");
@@ -356,7 +381,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
         });
-        setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
+        setMe((m) => (m ? { ...m, balance: m.balance - charged } : m));
       }
     }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "處理失敗";
@@ -718,6 +743,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                 {!me ? "需登入" : displayCost === 0 ? "免費 (0 點)" : `${displayCost} 點`}
               </span>
             </div>
+            {memberNote && (
+              <p className="rounded-xl bg-amber-50 p-2.5 text-xs font-bold text-amber-800 border border-amber-200">
+                {memberNote}
+              </p>
+            )}
             <div className="flex justify-between font-semibold text-[#334155] border-t border-[#F1F5F9] pt-2">
               <span>您的目前餘額</span>
               <span className="font-black text-[#0F172A]">{me ? `${me.balance} 點` : "未登入"}</span>

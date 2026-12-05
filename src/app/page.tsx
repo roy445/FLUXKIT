@@ -44,6 +44,7 @@ import { CuteMascot, WaveDivider } from "@/components/CuteMascot";
 import GiftHomeBanner from "@/components/GiftHomeBanner";
 import { HeroFestivalBadge, HeroFestivalGlow, HeroFestivalSnow } from "@/components/HeroFestival";
 import { MemberHome, type MemberMe } from "@/components/MemberHome";
+import { MemberIntro } from "@/components/MemberIntro";
 import { useFestivalTheme } from "@/components/FestivalThemeProvider";
 import { TOOLS } from "@/lib/tools";
 
@@ -488,6 +489,9 @@ function GuestHome() {
           </Reveal>
         </div>
       </section>
+
+      {/* ===== 會員方案介紹 ===== */}
+      <MemberIntro />
 
       {/* ===== HOW IT WORKS ===== */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16 lg:py-24">

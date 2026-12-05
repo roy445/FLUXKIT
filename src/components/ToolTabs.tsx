@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
+import { isEarlyAccessActive } from "@/lib/membership";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 const CATS: ToolCategory[] = ["image", "video", "pdf", "audio", "document", "file"];
@@ -60,6 +61,11 @@ export function ToolTabs() {
                       {t.isAi && (
                         <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-violet-700">
                           AI
+                        </span>
+                      )}
+                      {isEarlyAccessActive(t.earlyAccessUntil) && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-800">
+                          ULTIMATE 搶先體驗
                         </span>
                       )}
                       {t.requiresPro && (

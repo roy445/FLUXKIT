@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { db } from "@/db";
-import { sessions, users, creditWallets, creditTransactions, plans, subscriptions, planGrants, auditLogs } from "@/db/schema";
+import { sessions, users, creditWallets, creditTransactions, plans, subscriptions, planGrants, auditLogs, birthdayDayUses } from "@/db/schema";
 import { eq, and, gt, or, isNull } from "drizzle-orm";
+import { BIRTHDAY_DAY_MAX_USES, isBirthdayMonth, isBirthdayToday, isMemberDay } from "./membership";
+import { taipeiDateString } from "./gift";
 
 export const SESSION_COOKIE = "fluxkit_session";
 
@@ -42,7 +44,7 @@ export async function destroySession() {
   jar.delete(SESSION_COOKIE);
 }
 
-export type CurrentUser = { id: string; email: string; name: string; role: string; status: string; planId: string | null; planSlug: string; planName: string; canProMode: boolean; canAdvanced: boolean; maxFileSizeMb: number; maxBatch: number; dailyLimit: number; balance: number; /** 限時會員授權到期日（ISO 字串；null = 無授權或永久） */ planExpiresAt: string | null };
+export type CurrentUser = { id: string; email: string; name: string; role: string; status: string; planId: string | null; planSlug: string; planName: string; canProMode: boolean; canAdvanced: boolean; maxFileSizeMb: number; maxBatch: number; dailyLimit: number; balance: number; /** 限時會員授權到期日（ISO 字串；null = 無授權或永久） */ planExpiresAt: string | null; /** 生日（月／日，不含年份） */ birthMonth: number | null; birthDay: number | null; birthdaySetAt: string | null; /** 今天（台北）是不是會員日（每月 17 號） */ isMemberDay: boolean; /** 今天（台北）是不是使用者生日 */ isBirthdayToday: boolean; /** 這個月（台北）是不是使用者生日月 */ isBirthdayMonth: boolean; /** 生日當天剩餘特惠次數（不是生日為 0） */ birthdayUsesLeft: number };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const jar = await cookies();
@@ -78,6 +80,23 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     // plan_grants 表尚未建立（舊資料庫未跑 db:push）時，退回原本方案，不讓登入壞掉
   }
   const walletRows = await db.select().from(creditWallets).where(eq(creditWallets.userId, u.id)).limit(1);
+  // 會員日／生日狀態（台北日期）：只在生日當天才多查一次生日特惠次數，避免每次請求都多一次查詢
+  const now = new Date();
+  const birthdayToday = isBirthdayToday(u.birthMonth, u.birthDay, now);
+  let birthdayUsesLeft = 0;
+  if (birthdayToday) {
+    try {
+      const useRows = await db
+        .select()
+        .from(birthdayDayUses)
+        .where(and(eq(birthdayDayUses.userId, u.id), eq(birthdayDayUses.birthdayDate, taipeiDateString(now))))
+        .limit(1);
+      birthdayUsesLeft = useRows[0] ? Math.max(0, BIRTHDAY_DAY_MAX_USES - useRows[0].useCount) : BIRTHDAY_DAY_MAX_USES;
+    } catch {
+      // birthday_day_uses 表尚未建立（舊資料庫未跑 db:push）：當作還有全部次數，不讓登入壞掉
+      birthdayUsesLeft = BIRTHDAY_DAY_MAX_USES;
+    }
+  }
   return {
     id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, planId: u.planId,
     planSlug: plan?.slug ?? "free", planName: plan?.name ?? "Free",
@@ -85,6 +104,13 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     maxFileSizeMb: plan?.maxFileSizeMb ?? 50, maxBatch: plan?.maxBatch ?? 3, dailyLimit: plan?.dailyLimit ?? 20,
     balance: walletRows[0]?.balance ?? 0,
     planExpiresAt,
+    birthMonth: u.birthMonth ?? null,
+    birthDay: u.birthDay ?? null,
+    birthdaySetAt: u.birthdaySetAt ? u.birthdaySetAt.toISOString() : null,
+    isMemberDay: isMemberDay(now),
+    isBirthdayToday: birthdayToday,
+    isBirthdayMonth: isBirthdayMonth(u.birthMonth, now),
+    birthdayUsesLeft,
   };
 }
 

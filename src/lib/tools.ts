@@ -32,6 +32,8 @@ export interface ToolDef {
   isAi?: boolean;
   /** 新功能：最近批次新上線的工具，會員首頁「新功能」區使用；只有真的新上的工具才標 */
   isNew?: boolean;
+  /** 搶先體驗到期日（ISO 字串）：到期前只開放 ULTIMATE，卡片顯示金色徽章；未設定 = 不是搶先體驗工具 */
+  earlyAccessUntil?: string;
   aiModel?: string;
   /** 真實 AI 模式（AI 雲端運算）：有的工具才有；多數工具本地模式保留為免費備援，但不需上傳的 AI 工具（如文生圖）沒有本地模式。 */
   ai?: AiModeConfig;

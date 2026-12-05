@@ -16,6 +16,13 @@ import {
 import { RedeemModal } from "./RedeemModal";
 import { FESTIVAL_THEMES, type FestivalThemeConfig, type FestivalCountdown } from "@/lib/festival";
 import { TOOLS } from "@/lib/tools";
+import {
+  BIRTHDAY_DAY_MAX_USES,
+  BIRTHDAY_MONTH_POINTS,
+  isBirthdayMonth,
+  isBirthdayToday,
+  isMemberDayString,
+} from "@/lib/membership";
 
 interface BannerItem {
   id: string;
@@ -54,10 +61,14 @@ export function CampaignBanner() {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/festival").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/campaigns").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/festival").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch("/api/campaigns").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      // 生日資訊：401 = 未登入，沒有生日 slide 也不出錯；
+      // 另一位 worker 負責 /api/birthday，這裡只讀、不假設它的回傳形狀。
+      fetch("/api/birthday").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
-      .then(([festData, campData]) => {
+      .then(([festData, campData, birthdayData, meData]) => {
         const festConfig = festData?.config || FESTIVAL_THEMES.default;
         setFestival(festConfig);
         setCountdown(festData?.countdown ?? null);
@@ -78,6 +89,74 @@ export function CampaignBanner() {
           actionText: "查看方案與會員說明",
           actionHref: "/pricing",
         });
+
+        // 1b. 會員日（台北日期 17 號）：插在永久點數之後。
+        const taipeiDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+        if (isMemberDayString(taipeiDate)) {
+          list.push({
+            id: "member-day",
+            badge: "會員日",
+            badgeColor: "bg-fuchsia-400 text-fuchsia-950 font-black",
+            text: "今天 17 號是會員日！簽到雙倍＋全站工具 9/8/7 折",
+            actionType: "link",
+            actionText: "今日簽到領雙倍",
+            actionHref: "/dashboard",
+          });
+        }
+
+        // 1c. 生日（登入才有）：插在會員日之後（非會員日時接在永久點數之後）。
+        // 回傳形狀由 /api/birthday 決定：布林欄位優先，沒有就用生日月/日自行算；
+        // 點數優先用 API 給的，否則依方案查 BIRTHDAY_MONTH_POINTS。
+        if (birthdayData) {
+          const bMonth: number | undefined =
+            birthdayData.birthMonth ?? birthdayData.birthdayMonth ?? birthdayData.month;
+          const bDay: number | undefined =
+            birthdayData.birthDay ?? birthdayData.birthdayDay ?? birthdayData.day;
+          const isMonth: boolean =
+            birthdayData.isBirthdayMonth ?? (typeof bMonth === "number" ? isBirthdayMonth(bMonth) : false);
+          const isToday: boolean =
+            birthdayData.isBirthdayToday ??
+            birthdayData.isBirthday ??
+            (typeof bMonth === "number" && typeof bDay === "number" ? isBirthdayToday(bMonth, bDay) : false);
+          if (isToday || isMonth) {
+            const planSlug: string | undefined = meData?.user?.planSlug;
+            const points: number =
+              birthdayData.points ??
+              birthdayData.monthPoints ??
+              birthdayData.birthdayPoints ??
+              birthdayData.claimablePoints ??
+              birthdayData.birthdayMonthPoints ??
+              (planSlug ? (BIRTHDAY_MONTH_POINTS[planSlug] ?? 50) : 50);
+            const usesLeft: number =
+              birthdayData.usesLeft ??
+              birthdayData.birthdayUsesLeft ??
+              birthdayData.remainingUses ??
+              birthdayData.birthdayDayUsesLeft ??
+              BIRTHDAY_DAY_MAX_USES;
+            if (isToday) {
+              list.push({
+                id: "birthday-today",
+                badge: "生日快樂",
+                badgeColor: "bg-rose-400 text-rose-950 font-black",
+                text: `今天是你的生日！全站工具 10 點特惠，今日還剩 ${usesLeft} 次`,
+                actionType: "link",
+                actionText: "去用生日特惠",
+                actionHref: "/tools",
+              });
+            } else if (!birthdayData.claimedThisYear) {
+              // 今年已領過生日月禮物就不顯示「本月可領」，免得誤導。
+              list.push({
+                id: "birthday-month",
+                badge: "生日月",
+                badgeColor: "bg-rose-400 text-rose-950 font-black",
+                text: `🎂 生日月快樂！本月可領 ${points} 點生日禮物`,
+                actionType: "link",
+                actionText: "去領生日禮物",
+                actionHref: "/dashboard",
+              });
+            }
+          }
+        }
 
         // 2. 當前節慶特惠廣宣：有橫幅限時代碼時，直接顯示真的能兌換的
         // 代碼「限時代碼：XXX，趕緊把握機會輸入來領取禮物」；沒有代碼

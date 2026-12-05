@@ -60,26 +60,58 @@ export default function OverviewPage() {
 }
 
 function ActivityWidgets() {
-  const [checkin, setCheckin] = useState<{ checkedIn: boolean; points: number } | null>(null);
+  const [checkin, setCheckin] = useState<{ checkedIn: boolean; points: number; isMemberDay?: boolean } | null>(null);
   const [referral, setReferral] = useState<{ code: string; link: string; invitedCount: number; earnedPoints: number } | null>(null);
+  const [birthday, setBirthday] = useState<{ birthMonth: number | null; birthDay: number | null; isBirthdayMonth: boolean; isBirthdayToday: boolean; claimedThisYear: boolean; claimedPoints: number | null; monthPoints: number; birthdayUsesLeft: number } | null>(null);
   const [msg, setMsg] = useState("");
   useEffect(() => {
     fetch("/api/checkin").then((r) => r.json()).then(setCheckin).catch(() => {});
     fetch("/api/referral").then((r) => r.json()).then(setReferral).catch(() => {});
+    fetch("/api/birthday").then((r) => r.json()).then(setBirthday).catch(() => {});
   }, []);
   async function doCheckin() {
     const res = await fetch("/api/checkin", { method: "POST" });
     const d = await res.json();
-    if (res.ok) { setCheckin({ checkedIn: true, points: d.points }); window.dispatchEvent(new CustomEvent("fluxkit:credits-updated")); setMsg(`簽到成功 +${d.points} 點！`); }
+    if (res.ok) { setCheckin({ checkedIn: true, points: d.points, isMemberDay: d.isMemberDay }); window.dispatchEvent(new CustomEvent("fluxkit:credits-updated")); setMsg(`簽到成功 +${d.points} 點！`); }
     else setMsg(d.error ?? "簽到失敗");
   }
+  async function claimBirthday() {
+    const res = await fetch("/api/birthday/claim", { method: "POST" });
+    const d = await res.json();
+    if (res.ok) {
+      setBirthday((b) => b ? { ...b, claimedThisYear: true, claimedPoints: d.points } : b);
+      window.dispatchEvent(new CustomEvent("fluxkit:credits-updated"));
+      setMsg(`生日禮物領取成功 +${d.points} 點！`);
+    } else setMsg(d.error ?? "領取失敗");
+  }
   return (
-    <div className="mt-6 grid gap-4 md:grid-cols-2">
+    <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-5">
         <h3 className="font-black">每日簽到</h3>
-        <p className="mt-1 text-sm text-[#64748B]">依方案領點數：免費 10 點／PRO 20 點／ULTIMATE 50 點，每天一次</p>
-        {checkin?.checkedIn ? <p className="mt-3 rounded-full bg-[#FFF3CD] px-4 py-2 text-center text-sm font-bold text-[#B8860B]">今日已簽到 ✓</p> : <button onClick={doCheckin} className="mt-3 w-full rounded-2xl bg-[#F59E0B] py-2.5 text-sm font-black text-white hover:bg-[#D97706]">立即簽到 +{checkin?.points ?? 10} 點</button>}
+        <p className="mt-1 text-sm text-[#64748B]">依方案領點數：免費 10 點／PRO 20 點／ULTIMATE 50 點，每天一次；每月 17 號會員日簽到雙倍</p>
+        {checkin?.checkedIn ? <p className="mt-3 rounded-full bg-[#FFF3CD] px-4 py-2 text-center text-sm font-bold text-[#B8860B]">今日已簽到 ✓</p> : <button onClick={doCheckin} className="mt-3 w-full rounded-2xl bg-[#F59E0B] py-2.5 text-sm font-black text-white hover:bg-[#D97706]">立即簽到 +{checkin?.points ?? 10} 點{checkin?.isMemberDay ? "（會員日雙倍）" : ""}</button>}
         {msg && <p className="mt-2 text-center text-sm font-bold text-[#D97706]">{msg}</p>}
+      </div>
+      <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-5">
+        <h3 className="font-black">🎂 生日禮物</h3>
+        {birthday?.isBirthdayToday ? (
+          <>
+            <p className="mt-1 text-sm font-bold text-[#D97706]">今天是你的生日！全站工具 10 點特惠，今日還剩 {birthday.birthdayUsesLeft} 次</p>
+            {birthday.isBirthdayMonth && !birthday.claimedThisYear && <button onClick={claimBirthday} className="mt-3 w-full rounded-2xl bg-[#F59E0B] py-2.5 text-sm font-black text-white hover:bg-[#D97706]">領取生日月禮物 +{birthday.monthPoints} 點</button>}
+            {birthday.claimedThisYear && <p className="mt-3 rounded-full bg-[#FFF3CD] px-4 py-2 text-center text-sm font-bold text-[#B8860B]">今年已領取 {birthday.claimedPoints ?? 0} 點 ✓</p>}
+          </>
+        ) : birthday?.isBirthdayMonth ? (
+          <>
+            <p className="mt-1 text-sm text-[#64748B]">本月是你的生日月，生日禮物 {birthday.monthPoints} 點還沒領！</p>
+            {birthday.claimedThisYear
+              ? <p className="mt-3 rounded-full bg-[#FFF3CD] px-4 py-2 text-center text-sm font-bold text-[#B8860B]">今年已領取 {birthday.claimedPoints ?? 0} 點 ✓</p>
+              : <button onClick={claimBirthday} className="mt-3 w-full rounded-2xl bg-[#F59E0B] py-2.5 text-sm font-black text-white hover:bg-[#D97706]">領取生日月禮物 +{birthday.monthPoints} 點</button>}
+          </>
+        ) : birthday?.birthMonth ? (
+          <p className="mt-1 text-sm text-[#64748B]">你的生日是 {birthday.birthMonth} 月 {birthday.birthDay} 日，生日月可領 {birthday.monthPoints} 點禮物，生日當天全站工具 10 點特惠。</p>
+        ) : (
+          <p className="mt-1 text-sm text-[#64748B]">還沒設定生日。<Link href="/dashboard/profile" className="font-bold text-[#F59E0B] underline">設定生日領取生日禮</Link></p>
+        )}
       </div>
       <div className="rounded-3xl border-2 border-[#FDE68A] bg-white p-5">
         <h3 className="font-black">邀請好友</h3>

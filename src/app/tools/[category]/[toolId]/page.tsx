@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTool, toolsByCategory, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
+import { isEarlyAccessActive } from "@/lib/membership";
 import { ToolWorkspace } from "@/components/ToolWorkspace";
 import { RepairWorkspace } from "@/components/RepairWorkspace";
 import { SubtitleWorkspace } from "@/components/SubtitleWorkspace";
@@ -50,6 +51,11 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
                   AI
                 </span>
               )}
+              {isEarlyAccessActive(tool.earlyAccessUntil) && (
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black tracking-wider text-amber-700">
+                  ULTIMATE 搶先體驗
+                </span>
+              )}
               {tool.comingSoon && (
                 <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black tracking-wider text-amber-700">
                   即將推出
@@ -70,7 +76,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
       </div>
 
       {/* 登入門檻：全部工具都要登入才能使用（含直接開工具 URL）；瀏覽工具列表不受影響 */}
-      <ToolLoginGate toolName={tool.name}>
+      <ToolLoginGate toolName={tool.name} earlyAccessUntil={tool.earlyAccessUntil}>
         {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : <ToolWorkspace toolId={tool.id} />}
       </ToolLoginGate>
 

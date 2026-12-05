@@ -9,8 +9,9 @@ import { toSRT, toVTT, clampProgress, validateSegments, SUPPORTED_LANGUAGES, typ
 import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, type ActiveCampaignState } from "@/lib/pricing";
 import { useJobRunner } from "./JobRunner";
+import { applyMemberPricing } from "@/lib/membership";
 
-interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
+interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; planSlug: string; isBirthdayToday?: boolean; birthdayUsesLeft?: number; }
 
 type Step = "upload" | "transcribing" | "edit" | "exporting" | "done";
 
@@ -76,7 +77,11 @@ export function SubtitleWorkspace() {
     () => calculateDynamicToolCost(tool, {}, 1, canPro, campaign),
     [tool, canPro, campaign]
   );
-  const cost = pricing.totalCost;
+  const rawCost = pricing.totalCost;
+  // 會員定價（與伺服器共用同一份計算）：會員日折扣／生日當天上限 10 點，取較低價、不疊加。
+  const memberPricing = useMemo(() => applyMemberPricing({ planSlug: me?.planSlug ?? "free", baseCost: rawCost, birthdayToday: me?.isBirthdayToday ?? false, birthdayUsesLeft: me?.birthdayUsesLeft ?? 0 }), [me, rawCost]);
+  const cost = memberPricing.finalCost;
+  const memberNote = memberPricing.note;
 
   function refreshVtt(segs: SubtitleSegment[]) {
     if (vttUrl) URL.revokeObjectURL(vttUrl);
@@ -149,6 +154,7 @@ export function SubtitleWorkspace() {
     setError("");
     setStep("exporting");
     let jid: string | null = null;
+    let charged = cost;
     const promise = startJob({
       toolId: "vid-subtitles",
       toolName: tool.name,
@@ -164,6 +170,7 @@ export function SubtitleWorkspace() {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
           jid = data.job.id;
+          charged = data.creditsCharged ?? cost;
         }
         const { outs, burnInUsed: used } = await burnSubtitles(
           file,
@@ -192,7 +199,7 @@ export function SubtitleWorkspace() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) }),
         });
-        setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
+        setMe((m) => (m ? { ...m, balance: m.balance - charged } : m));
       }
       setStep("done");
     }).catch(async (e) => {
@@ -415,6 +422,9 @@ export function SubtitleWorkspace() {
               <span>預估消耗點數</span>
               <span className={`font-black text-base ${!me || cost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>{!me ? "免費體驗" : cost === 0 ? "免費 (0 點)" : `${cost} 點`}</span>
             </div>
+            {memberNote && (
+              <p className="rounded-xl bg-amber-50 p-2.5 text-xs font-bold text-amber-800 border border-amber-200">{memberNote}</p>
+            )}
             <div className="flex justify-between font-semibold text-[#334155] border-t border-[#F1F5F9] pt-2">
               <span>您的目前餘額</span>
               <span className="font-black text-[#0F172A]">{me ? `${me.balance} 點` : "未登入"}</span>

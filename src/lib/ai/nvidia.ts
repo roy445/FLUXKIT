@@ -53,6 +53,8 @@ export class AiError extends Error {
   }
 }
 
+import { aiMaxRetriesForPlan, AI_PRIORITY_SLOT_RESERVE } from "../membership";
+
 function aiBaseUrl(): string {
   return (process.env.NVIDIA_API_BASE_URL ?? "https://ai.api.nvidia.com").replace(/\/$/, "");
 }
@@ -87,14 +89,29 @@ export function __testResetAiRateLimit() {
   GLOBAL_BUCKET.resetAt = 0;
 }
 
-function takeGlobalSlot(): boolean {
+/**
+ * 全域速率桶（30 RPM）取位。
+ * AI 優先處理（誠實範圍）：桶子滿了之後，ULTIMATE 還能用專屬的溢出額度
+ * （AI_PRIORITY_SLOT_RESERVE），其他方案在桶滿時直接被拒——這就是
+ * 「ULTIMATE AI 優先」實際發生的地方：人多的時候 ULTIMATE 的 AI 請求
+ * 更容易排進去。瀏覽器端工具沒有排隊，優先與它們無關。
+ */
+function takeGlobalSlot(planSlug?: string): boolean {
   const now = Date.now();
+  const limit = aiRateLimitPerMin();
   if (GLOBAL_BUCKET.resetAt < now) {
     GLOBAL_BUCKET.count = 1;
     GLOBAL_BUCKET.resetAt = now + 60_000;
     return true;
   }
-  if (GLOBAL_BUCKET.count >= aiRateLimitPerMin()) return false;
+  if (GLOBAL_BUCKET.count >= limit) {
+    // 溢出額度：只有 ULTIMATE 能用
+    if (planSlug === "ultimate" && GLOBAL_BUCKET.count < limit + AI_PRIORITY_SLOT_RESERVE) {
+      GLOBAL_BUCKET.count++;
+      return true;
+    }
+    return false;
+  }
   GLOBAL_BUCKET.count++;
   return true;
 }
@@ -120,6 +137,8 @@ function humanClientError(status: number): string {
 interface NvidiaCallOptions {
   timeoutMs?: number;
   maxRetries?: number;
+  /** 呼叫者的方案：決定速率桶溢出額度（只有 ULTIMATE 能用）。 */
+  planSlug?: string;
 }
 
 /**
@@ -131,7 +150,7 @@ async function callNvidia(url: string, body: unknown, opts: NvidiaCallOptions = 
   const timeoutMs = opts.timeoutMs ?? 150_000;
   const maxRetries = opts.maxRetries ?? 3;
 
-  if (!takeGlobalSlot()) {
+  if (!takeGlobalSlot(opts.planSlug)) {
     throw new AiError("RATE_LIMITED", "AI 服務目前請求過多（已達伺服器端速率上限），請稍後再試", 429);
   }
 
@@ -224,6 +243,8 @@ export async function editImageWithAi(opts: {
   imageBase64: string;
   imageMime?: string;
   prompt: string;
+  /** 呼叫者的方案：ULTIMATE 在 AI 忙線時重試更多次＋速率桶溢出額度。 */
+  planSlug?: string;
 }): Promise<AiImageResult> {
   const start = Date.now();
   const meta = NVIDIA_MODELS[opts.model];
@@ -233,7 +254,7 @@ export async function editImageWithAi(opts: {
   const data = await callNvidia(`${aiBaseUrl()}${meta.endpoint}`, {
     prompt: opts.prompt,
     image: dataUrl,
-  });
+  }, { maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug });
   return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };
 }
 
@@ -245,13 +266,15 @@ export async function editImageWithAi(opts: {
  */
 export async function generateImageWithAi(opts: {
   prompt: string;
+  /** 呼叫者的方案：ULTIMATE 在 AI 忙線時重試更多次＋速率桶溢出額度。 */
+  planSlug?: string;
 }): Promise<AiImageResult> {
   const start = Date.now();
   const meta = NVIDIA_MODELS["black-forest-labs/flux.1-schnell"];
   const data = await callNvidia(
     `${aiBaseUrl()}${meta.endpoint}`,
     { prompt: opts.prompt },
-    { timeoutMs: 180_000 }
+    { timeoutMs: 180_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
   );
   return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };
 }
@@ -306,6 +329,8 @@ export async function ocrImageWithAi(opts: {
   imageBase64: string;
   imageMime?: string;
   prompt?: string;
+  /** 呼叫者的方案：ULTIMATE 在 AI 忙線時重試更多次＋速率桶溢出額度。 */
+  planSlug?: string;
 }): Promise<AiOcrResult> {
   const start = Date.now();
   const dataUrl = opts.imageBase64.startsWith("data:")
@@ -327,7 +352,7 @@ export async function ocrImageWithAi(opts: {
       max_tokens: 4096,
       temperature: 0,
     },
-    { timeoutMs: 60_000 }
+    { timeoutMs: 60_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
   );
   const d = data as Record<string, unknown>;
   const choices = d?.choices as Array<Record<string, unknown>> | undefined;

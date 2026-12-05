@@ -10,12 +10,13 @@ import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
 import { getTool } from "@/lib/tools";
 import { useJobRunner } from "./JobRunner";
+import { applyMemberPricing } from "@/lib/membership";
 
 const VID_WM_TOOL = getTool("vid-watermark")!;
 
 const WM_STEPS = ["上傳", "調整浮水印", "確認預覽", "完成"];
 
-interface Me { balance: number; canProMode: boolean; maxFileSizeMb: number; }
+interface Me { balance: number; canProMode: boolean; maxFileSizeMb: number; planSlug: string; isBirthdayToday?: boolean; birthdayUsesLeft?: number; }
 
 export function VideoWatermarkWorkspace() {
   const [step, setStep] = useState(1);
@@ -70,7 +71,11 @@ export function VideoWatermarkWorkspace() {
 
   const isPro = me?.canProMode ?? false;
   const baseCost = 30;
-  const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
+  const rawCost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
+  // 會員定價（與伺服器共用同一份計算）：會員日折扣／生日當天上限 10 點，取較低價、不疊加。
+  const memberPricing = useMemo(() => applyMemberPricing({ planSlug: me?.planSlug ?? "free", baseCost: rawCost, birthdayToday: me?.isBirthdayToday ?? false, birthdayUsesLeft: me?.birthdayUsesLeft ?? 0 }), [me, rawCost]);
+  const cost = memberPricing.finalCost;
+  const memberNote = memberPricing.note;
 
   async function loadFile(f: File) {
     const maxMb = me?.maxFileSizeMb ?? 50;
@@ -132,6 +137,7 @@ export function VideoWatermarkWorkspace() {
     if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
     setError("");
     let jid: string | null = null;
+    let charged = cost;
     const promise = startJob({
       toolId: "vid-watermark",
       toolName: VID_WM_TOOL.name,
@@ -147,6 +153,7 @@ export function VideoWatermarkWorkspace() {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
           jid = data.job.id;
+          charged = data.creditsCharged ?? cost;
         }
         report(5, "產生浮水印圖層…");
         const fontPx = Math.max(10, Math.round((sizePct / 100) * frame.height));
@@ -173,7 +180,7 @@ export function VideoWatermarkWorkspace() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
         });
-        setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
+        setMe((m) => (m ? { ...m, balance: m.balance - charged } : m));
       }
       setStep(4);
     }).catch(async (e) => {
@@ -389,6 +396,9 @@ export function VideoWatermarkWorkspace() {
               <span>任務點數</span>
               <span className="font-black text-[#0284C7]">{me ? `${cost} 點` : "免費體驗"}</span>
             </div>
+            {memberNote && (
+              <p className="rounded-xl bg-amber-50 p-2.5 text-xs font-bold text-amber-800 border border-amber-200">{memberNote}</p>
+            )}
             <div className="flex justify-between font-semibold text-[#475569]">
               <span>目前餘額</span>
               <span className="font-black text-[#0F172A]">{me ? `${me.balance} 點` : "未登入"}</span>

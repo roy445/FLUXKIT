@@ -5,6 +5,9 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
+import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
+import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
+import { taipeiDateString } from "@/lib/gift";
 
 // H-5: 卡在 processing 超過 30 分鐘的任務（分頁關閉、瀏覽器當機）視為逾時失敗並自動退款。
 // 此處為機會式回收：使用者下次呼叫 GET/POST 時順帶執行（本專案沒有排程器）。
@@ -59,6 +62,10 @@ export async function POST(req: Request) {
   if (!tool) return NextResponse.json({ error: "未知工具" }, { status: 400 });
   if (tool.noFileInput) return NextResponse.json({ error: "此工具請使用 AI 模式（不需上傳檔案）" }, { status: 400 });
   if (tool.comingSoon) return NextResponse.json({ error: "此工具尚未開放，敬請期待" }, { status: 503 });
+  // 搶先體驗：到期前只有 ULTIMATE 能用（伺服器端強制，前端徽章只是提示）。
+  if (isEarlyAccessActive(tool.earlyAccessUntil) && !canUseEarlyAccessTool(user.planSlug)) {
+    return NextResponse.json({ error: "此工具為 ULTIMATE 搶先體驗，尚未開放一般會員使用" }, { status: 403 });
+  }
   if (!Array.isArray(inputNames) || !inputNames.length) return NextResponse.json({ error: "請提供輸入檔案" }, { status: 400 });
 
   // 滲透防禦: 檔名淨化，防範 Directory Traversal
@@ -101,7 +108,32 @@ export async function POST(req: Request) {
     }
   );
 
-  const cost = pricing.totalCost;
+  // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天
+  // 上限 10 點，取較低價、不疊加。生日特惠要先原子性預約一次次數；
+  // 預約失敗（並行搶光）時退回會員日價重算，絕不超發。
+  const todayStr = taipeiDateString();
+  let memberPricing = applyMemberPricing({
+    planSlug: user.planSlug,
+    baseCost: pricing.totalCost,
+    birthdayToday: user.isBirthdayToday,
+    birthdayUsesLeft: user.birthdayUsesLeft,
+  });
+  let birthdayUseReserved = false;
+  if (memberPricing.consumesBirthdayUse) {
+    birthdayUseReserved = await reserveBirthdayDayUse(user.id, todayStr);
+    if (!birthdayUseReserved) {
+      memberPricing = applyMemberPricing({
+        planSlug: user.planSlug,
+        baseCost: pricing.totalCost,
+        birthdayToday: false,
+        birthdayUsesLeft: 0,
+      });
+    }
+  }
+  pricing.memberApplied = memberPricing.applied;
+  pricing.memberNote = memberPricing.note;
+  pricing.memberOriginalCost = memberPricing.originalCost;
+  const cost = memberPricing.finalCost;
   const wallet = await ensureWallet(user.id);
 
   if (wallet.balance < cost) {
@@ -129,7 +161,11 @@ export async function POST(req: Request) {
     : `使用 ${tool.name}${!isPro && tool.requiresPro ? "（一般會員 5x 體驗）" : ""}`;
 
   const spent = await spendCredits(user.id, cost, job.id, spentNote);
-  if (!spent.ok) return NextResponse.json({ error: "點數不足" }, { status: 402 });
+  if (!spent.ok) {
+    // 扣點失敗（並行搶點數）：預約到的生日次數還回去，不白白消耗。
+    if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
+    return NextResponse.json({ error: "點數不足" }, { status: 402 });
+  }
   return NextResponse.json({ job, creditsCharged: cost, multiplier: pricing.multiplier, pricing });
 }
 

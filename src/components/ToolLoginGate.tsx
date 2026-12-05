@@ -7,20 +7,25 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Loader2, LockKeyhole } from "lucide-react";
+import { Loader2, LockKeyhole, Crown } from "lucide-react";
+import { isEarlyAccessActive } from "@/lib/membership";
 
 type GateState = "loading" | "authed" | "anon";
 
-export function ToolLoginGate({ children, toolName }: { children: ReactNode; toolName?: string }) {
+export function ToolLoginGate({ children, toolName, earlyAccessUntil }: { children: ReactNode; toolName?: string; earlyAccessUntil?: string }) {
   const [state, setState] = useState<GateState>("loading");
+  const [planSlug, setPlanSlug] = useState<string | null>(null);
   const pathname = usePathname();
   const next = encodeURIComponent(pathname ?? "/tools");
 
   useEffect(() => {
     let alive = true;
     fetch("/api/auth/me", { cache: "no-store" })
-      .then((r) => {
-        if (alive) setState(r.ok ? "authed" : "anon");
+      .then((r) => r.json().then((d) => ({ ok: r.ok, user: d?.user ?? null })))
+      .then(({ ok, user }) => {
+        if (!alive) return;
+        setState(ok ? "authed" : "anon");
+        if (user?.planSlug) setPlanSlug(user.planSlug);
       })
       .catch(() => {
         // 網路錯誤時 fail closed：顯示登入提示，不讓匿名使用溜過。
@@ -70,6 +75,36 @@ export function ToolLoginGate({ children, toolName }: { children: ReactNode; too
         <p className="mt-3 text-xs font-medium text-[#64748B]">
           還沒有帳號？註冊不用錢，登入後就能使用全部工具。
         </p>
+      </div>
+    );
+  }
+
+  // 搶先體驗：到期前只有 ULTIMATE 能用（伺服器端 /api/jobs、/api/ai/run
+  // 也會擋，這裡只是先顯示清楚的升級提示，不讓人白跑一趟）。
+  if (state === "authed" && isEarlyAccessActive(earlyAccessUntil) && planSlug !== "ultimate") {
+    return (
+      <div className="rounded-3xl border-2 border-amber-200 bg-amber-50 p-6 text-center shadow-sm sm:p-8">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500 text-white shadow-md shadow-amber-500/20">
+          <Crown className="h-7 w-7" />
+        </span>
+        <h2 className="mt-4 text-xl font-black text-[#0F172A]">ULTIMATE 搶先體驗</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-relaxed text-[#334155]">
+          {toolName ? `「${toolName}」` : "這個工具"}正在搶先體驗中，目前只有 ULTIMATE 會員可以使用，之後會開放給所有會員。
+        </p>
+        <div className="mx-auto mt-5 flex max-w-sm flex-col gap-3 sm:flex-row">
+          <Link
+            href="/pricing"
+            className="btn-shine flex min-h-11 flex-1 items-center justify-center rounded-2xl bg-amber-500 px-6 py-3 text-sm font-black text-white shadow-md shadow-amber-500/20 transition hover:bg-amber-600"
+          >
+            升級 ULTIMATE
+          </Link>
+          <Link
+            href="/tools"
+            className="flex min-h-11 flex-1 items-center justify-center rounded-2xl border-2 border-amber-300 bg-white px-6 py-3 text-sm font-black text-amber-700 transition hover:bg-amber-100"
+          >
+            先看看其他工具
+          </Link>
+        </div>
       </div>
     );
   }

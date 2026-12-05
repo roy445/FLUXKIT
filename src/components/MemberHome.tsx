@@ -14,10 +14,11 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { TOOLS, CATEGORY_LABEL, getTool, type ToolDef } from "@/lib/tools";
+import { isEarlyAccessActive } from "@/lib/membership";
 import { ToolTabs } from "@/components/ToolTabs";
 import GiftHomeBanner from "@/components/GiftHomeBanner";
 
-export type MemberMe = { name: string; balance: number; planName: string };
+export type MemberMe = { name: string; balance: number; planName: string; planSlug: string };
 
 type PopularTool = {
   id: string;
@@ -50,6 +51,11 @@ function ToolCard({ tool, note }: { tool: ToolDef; note?: string }) {
             {tool.isAi && (
               <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-violet-700">
                 AI
+              </span>
+            )}
+            {isEarlyAccessActive(tool.earlyAccessUntil) && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-800">
+                ULTIMATE 搶先體驗
               </span>
             )}
             {tool.requiresPro && (
@@ -177,6 +183,26 @@ export function MemberHome({ me }: { me: MemberMe }) {
           </div>
         </div>
       </section>
+
+      {/* ===== 升級提示：只有免費 / PRO 會員看到，ULTIMATE 不顯示 ===== */}
+      {me.planSlug !== "ultimate" && (
+        <section className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[#7C3AED]/30 bg-gradient-to-r from-violet-50 to-sky-50 px-5 py-4 shadow-sm sm:px-6">
+            <p className="flex items-center gap-2 text-sm font-black text-[#0F172A]">
+              <Crown className="h-5 w-5 shrink-0 text-[#7C3AED]" />
+              {me.planSlug === "professional"
+                ? "升級 ULTIMATE：每月 2000 點、單檔 1GB、搶先體驗新工具＋AI 優先處理"
+                : "升級 PRO：每月 600 點、單檔 500MB、PRO 功能原價扣點"}
+            </p>
+            <Link
+              href="/pricing"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-[#6D28D9]"
+            >
+              查看升級方案 <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* ===== 大家都在用（真實全站已完成任務數） ===== */}
       {popularTools.length > 0 && (

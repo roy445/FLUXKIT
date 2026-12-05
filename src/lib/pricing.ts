@@ -8,6 +8,10 @@ export interface PricingBreakdown {
   discountPercent: number;
   isFreeTrial: boolean;
   notes: string[];
+  /** 會員定價（會員日／生日特惠）套用後：實際結算價可能低於 totalCost。totalCost 仍為活動折扣後的原價，finalCost 才是結算價。 */
+  memberApplied?: "none" | "member-day" | "birthday-day";
+  memberNote?: string;
+  memberOriginalCost?: number;
 }
 
 import type { FestivalThemeConfig, FestivalThemeKey } from "./festival";

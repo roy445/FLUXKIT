@@ -7,6 +7,9 @@ import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting, getActiveCampaignState } from "@/lib/seed";
 import { validateCsrfOrigin } from "@/lib/security";
 import { calculateAiToolCost } from "@/lib/pricing";
+import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
+import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
+import { taipeiDateString } from "@/lib/gift";
 import {
   editImageWithAi,
   generateImageWithAi,
@@ -89,6 +92,10 @@ export async function POST(req: Request) {
   if (!tool) return NextResponse.json({ error: "未知工具" }, { status: 400 });
   const toolName = tool.name;
   if (tool.comingSoon) return NextResponse.json({ error: "此工具尚未開放，敬請期待" }, { status: 503 });
+  // 搶先體驗：到期前只有 ULTIMATE 能用（伺服器端強制，前端徽章只是提示）。
+  if (isEarlyAccessActive(tool.earlyAccessUntil) && !canUseEarlyAccessTool(user.planSlug)) {
+    return NextResponse.json({ error: "此工具為 ULTIMATE 搶先體驗，尚未開放一般會員使用" }, { status: 403 });
+  }
 
   const config = await getAiConfig(toolId as AiToolId);
   if (!config.enabled) {
@@ -133,7 +140,28 @@ export async function POST(req: Request) {
     isFreeTrial: Boolean(campaignState.isFreeTrial),
     discountPercent: campaignState.discountPercent || 0,
   });
-  const cost = aiPricing.totalCost;
+  // 會員定價（伺服器端為準）：會員日折扣／生日當天上限 10 點，取較低價、不疊加。
+  // 生日特惠要先原子性預約一次次數；預約失敗（並行搶光）時退回會員日價重算。
+  const todayStr = taipeiDateString();
+  let memberPricing = applyMemberPricing({
+    planSlug: user.planSlug,
+    baseCost: aiPricing.totalCost,
+    birthdayToday: user.isBirthdayToday,
+    birthdayUsesLeft: user.birthdayUsesLeft,
+  });
+  let birthdayUseReserved = false;
+  if (memberPricing.consumesBirthdayUse) {
+    birthdayUseReserved = await reserveBirthdayDayUse(user.id, todayStr);
+    if (!birthdayUseReserved) {
+      memberPricing = applyMemberPricing({
+        planSlug: user.planSlug,
+        baseCost: aiPricing.totalCost,
+        birthdayToday: false,
+        birthdayUsesLeft: 0,
+      });
+    }
+  }
+  const cost = memberPricing.finalCost;
   const wallet = await ensureWallet(user.id);
   if (wallet.balance < cost) {
     return NextResponse.json({ error: `點數不足：AI 模式需要 ${cost} 點，目前餘額 ${wallet.balance} 點` }, { status: 402 });
@@ -176,7 +204,11 @@ export async function POST(req: Request) {
     .returning();
 
   const spent = await spendCredits(user.id, cost, job.id, `使用 ${toolName}（AI）`);
-  if (!spent.ok) return NextResponse.json({ error: "點數不足" }, { status: 402 });
+  if (!spent.ok) {
+    // 扣點失敗（並行搶點數）：預約到的生日次數還回去，不白白消耗。
+    if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
+    return NextResponse.json({ error: "點數不足" }, { status: 402 });
+  }
 
   const startedAt = Date.now();
   const inputBytes = base64Bytes(imageBase64);
@@ -206,7 +238,7 @@ export async function POST(req: Request) {
 
   try {
     if (toolId === "img-ocr") {
-      const out = await ocrImageWithAi({ imageBase64: stripDataUrl(imageBase64), imageMime });
+      const out = await ocrImageWithAi({ imageBase64: stripDataUrl(imageBase64), imageMime, planSlug: user.planSlug });
       const textBytes = Buffer.byteLength(out.text, "utf8");
       const updated = await db
         .update(processingJobs)
@@ -219,7 +251,7 @@ export async function POST(req: Request) {
     }
 
     if (toolId === "img-generate") {
-      const out = await generateImageWithAi({ prompt });
+      const out = await generateImageWithAi({ prompt, planSlug: user.planSlug });
       const outBytes = base64Bytes(out.base64);
       const updated = await db
         .update(processingJobs)
@@ -240,7 +272,7 @@ export async function POST(req: Request) {
         : toolId === "img-bgremove"
           ? "Regenerate this image with the main subject preserved exactly and placed on a pure solid white background, nothing else in the background."
           : "Enhance this image: restore fine details, sharpen edges, reduce noise, keep the composition and colors unchanged. Do not add new objects.");
-    const out = await editImageWithAi({ model: model as "black-forest-labs/flux.1-kontext-dev" | "qwen/qwen-image-edit", imageBase64: stripDataUrl(imageBase64), imageMime, prompt: editPrompt });
+    const out = await editImageWithAi({ model: model as "black-forest-labs/flux.1-kontext-dev" | "qwen/qwen-image-edit", imageBase64: stripDataUrl(imageBase64), imageMime, prompt: editPrompt, planSlug: user.planSlug });
     const outBytes = base64Bytes(out.base64);
     const updated = await db
       .update(processingJobs)
