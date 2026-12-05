@@ -8,6 +8,7 @@ import { transcribeVideo, burnSubtitles } from "@/lib/engine/subtitles";
 import { toSRT, toVTT, clampProgress, validateSegments, SUPPORTED_LANGUAGES, type SubtitleSegment } from "@/lib/subtitles";
 import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, type ActiveCampaignState } from "@/lib/pricing";
+import { useJobRunner } from "./JobRunner";
 
 interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
 
@@ -30,11 +31,33 @@ export function SubtitleWorkspace() {
   const [subtitlePosition, setSubtitlePosition] = useState<"bottom" | "top">("bottom");
   const [burnIn, setBurnIn] = useState(true);
   const [segments, setSegments] = useState<SubtitleSegment[]>([]);
-  const [progress, setProgress] = useState(0);
-  const [msg, setMsg] = useState("");
-  const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
-  const [results, setResults] = useState<OutFile[]>([]);
+  // 工作狀態住在背景執行器（JobRunner，掛在 layout）：辨識與匯出
+  // 都在背景跑，站內換頁不中斷；回到本頁就從這裡接回顯示。
+  // 進度由它保證只升不降；辨識結果（segments）存在工作的 data 裡，
+  // 回來後從那裡還原進編輯步驟。
+  const { job: runnerJob, startJob, dismissJob } = useJobRunner();
+  const myJob = runnerJob?.toolId === "vid-subtitles" ? runnerJob : null;
+  const running = myJob?.status === "running";
+  const progress = myJob?.progress ?? 0;
+  const msg = myJob?.msg ?? "";
+  const results = myJob?.status === "completed" ? myJob.results : [];
+  const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
+  // 回到本頁時，從已完成的工作還原辨識結果／匯出狀態。
+  const restoredKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!myJob || myJob.status !== "completed" || !myJob.data) return;
+    if (restoredKeyRef.current === myJob.key) return;
+    restoredKeyRef.current = myJob.key;
+    const data = myJob.data as { segments?: SubtitleSegment[]; exported?: boolean; burnInUsed?: boolean };
+    if (data.segments) {
+      setSegments(data.segments);
+      refreshVtt(data.segments);
+      setStep((s) => (s === "upload" ? "edit" : s));
+    }
+    if (typeof data.burnInUsed === "boolean") setBurnInUsed(data.burnInUsed);
+    if (data.exported) setStep("done");
+  }, [myJob]);
   const [burnInUsed, setBurnInUsed] = useState(true);
   const [me, setMe] = useState<Me | null>(null);
   const [campaign, setCampaign] = useState<ActiveCampaignState>({ isFreeTrial: false, discountPercent: 0 });
@@ -47,7 +70,7 @@ export function SubtitleWorkspace() {
 
   useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); if (vttUrl) URL.revokeObjectURL(vttUrl); }, [videoUrl, vttUrl]);
 
-  const maxMb = me?.maxFileSizeMb ?? 25;
+  const maxMb = me?.maxFileSizeMb ?? 50;
   const canPro = me?.canProMode ?? false;
   const pricing = useMemo(
     () => calculateDynamicToolCost(tool, {}, 1, canPro, campaign),
@@ -63,7 +86,7 @@ export function SubtitleWorkspace() {
   function pickFile(f: File) {
     if (f.size > maxMb * 1024 * 1024) { setError(`「${f.name}」超過 ${maxMb}MB 上限（目前方案：${me?.planName ?? "訪客"}）`); return; }
     if (!f.type.startsWith("video/") && !/\.(mp4|mov|webm|mkv)$/i.test(f.name)) { setError("請選擇 MP4 / MOV / WebM 影片檔案"); return; }
-    setError(""); setResults([]); setSegments([]); setBurnInUsed(true);
+    setError(""); dismissJob(); setSegments([]); setBurnInUsed(true);
     setFile(f);
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     setVideoUrl(URL.createObjectURL(f));
@@ -72,18 +95,30 @@ export function SubtitleWorkspace() {
 
   async function runTranscribe() {
     if (!file) { setError("請先選擇影片檔案"); return; }
-    setRunning(true); setError(""); setProgress(0); setStep("transcribing");
-    try {
-      // 辨識模型由內部固定指定，不向使用者顯示模型選項
-      const segs = await transcribeVideo(file, { model: "base", language }, (pct, m) => { setProgress(clampProgress(pct)); setMsg(m); });
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
+    setStep("transcribing");
+    const promise = startJob({
+      toolId: "vid-subtitles",
+      toolName: tool.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        // 辨識模型由內部固定指定，不向使用者顯示模型選項
+        const segs = await transcribeVideo(file, { model: "base", language }, report);
+        report(100, `辨識完成，共 ${segs.length} 句字幕`);
+        return { outs: [], data: { segments: segs } };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    promise.then(({ data }) => {
+      const segs = (data as { segments: SubtitleSegment[] }).segments;
       setSegments(segs);
       refreshVtt(segs);
       setStep("edit");
-      setProgress(100); setMsg(`辨識完成，共 ${segs.length} 句字幕`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "語音辨識失敗");
+    }).catch(() => {
       setStep("upload");
-    } finally { setRunning(false); }
+    });
   }
 
   function updateSegment(i: number, patch: Partial<SubtitleSegment>) {
@@ -110,46 +145,58 @@ export function SubtitleWorkspace() {
     const errs = validateSegments(segments);
     if (errs.length) { setError(errs.join("；")); return; }
     if (me && me.balance < cost) { setError(`點數不足：本次匯出需要 ${cost} 點，目前餘額 ${me.balance} 點`); return; }
-    setRunning(true); setError(""); setResults([]); setProgress(0); setStep("exporting");
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
+    setStep("exporting");
     let jid: string | null = null;
-    try {
-      if (me) {
-        const res = await fetch("/api/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId: "vid-subtitles", inputNames: [file.name], inputSize: file.size, params: { language, subtitleSize, subtitlePosition, burnIn } }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
-        jid = data.job.id;
-      }
-      const { outs, burnInUsed: used } = await burnSubtitles(
-        file,
-        segments,
-        { subtitleSize, subtitlePosition, burnIn, language },
-        (pct, m) => { setProgress(clampProgress(pct)); setMsg(m); }
-      );
-      setBurnInUsed(used);
-      const base = file.name.replace(/\.[^.]+$/, "");
-      const all: OutFile[] = [
-        ...outs,
-        { name: `${base}.srt`, blob: new Blob([toSRT(segments)], { type: "text/plain" }) },
-        { name: `${base}.vtt`, blob: new Blob([toVTT(segments)], { type: "text/vtt" }) },
-      ];
-      setResults(all);
+    const promise = startJob({
+      toolId: "vid-subtitles",
+      toolName: tool.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        if (me) {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toolId: "vid-subtitles", inputNames: [file.name], inputSize: file.size, params: { language, subtitleSize, subtitlePosition, burnIn } }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+          jid = data.job.id;
+        }
+        const { outs, burnInUsed: used } = await burnSubtitles(
+          file,
+          segments,
+          { subtitleSize, subtitlePosition, burnIn, language },
+          report,
+        );
+        const base = file.name.replace(/\.[^.]+$/, "");
+        const all: OutFile[] = [
+          ...outs,
+          { name: `${base}.srt`, blob: new Blob([toSRT(segments)], { type: "text/plain" }) },
+          { name: `${base}.vtt`, blob: new Blob([toVTT(segments)], { type: "text/vtt" }) },
+        ];
+        report(100, "匯出完成");
+        // segments 一併存進工作資料：換頁回來後還能回到編輯步驟。
+        return { outs: all, data: { exported: true, burnInUsed: used, segments } };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    // 伺服器任務結算掛在 promise 上：換頁後 continuation 照樣會跑。
+    promise.then(({ outs, data }) => {
+      setBurnInUsed((data as { burnInUsed: boolean }).burnInUsed);
       if (jid) {
-        await fetch("/api/jobs", {
+        fetch("/api/jobs", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: all.map((o) => o.name), outputSize: all.reduce((a, o) => a + o.blob.size, 0) }),
+          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) }),
         });
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
-      setProgress(100); setMsg("匯出完成");
       setStep("done");
-    } catch (e) {
+    }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "匯出失敗";
-      setError(message);
       setStep("edit");
       if (jid) {
         await fetch("/api/jobs", {
@@ -158,7 +205,7 @@ export function SubtitleWorkspace() {
           body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message }),
         }).catch(() => {});
       }
-    } finally { setRunning(false); }
+    });
   }
 
   const selectCls = "w-full rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none transition focus:border-[#0284C7]";
@@ -232,14 +279,14 @@ export function SubtitleWorkspace() {
             <div className="relative h-4 overflow-hidden rounded-full bg-[#E2E8F0] shadow-inner p-0.5">
               <div className="relative h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#00D2FF] to-[#0284C7] transition-all duration-300" style={{ width: `${Math.max(5, clampProgress(progress))}%` }} />
             </div>
-            <p className="mt-3 text-[11px] font-bold text-[#475569]">請勿關閉視窗；下載與辨識都在本機執行，長片需要較長時間。</p>
+            <p className="mt-3 text-[11px] font-bold text-[#475569]">可以離開此頁面，工作會在背景繼續，右下角可隨時點回來看。下載與辨識都在本機執行，長片需要較長時間。</p>
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
-            <div className="flex-1">{error}</div>
+            <div className="flex-1">{displayError}</div>
           </div>
         )}
 
@@ -307,7 +354,7 @@ export function SubtitleWorkspace() {
             <button onClick={async () => { const { default: JSZip } = await import("jszip"); const zip = new JSZip(); results.forEach((r) => zip.file(r.name, r.blob)); downloadBlob(await zip.generateAsync({ type: "blob" }), "fluxkit_subtitles.zip"); }} className="mt-3 w-full min-h-11 rounded-xl border-2 border-[#0284C7] bg-white py-2.5 text-sm font-black text-[#0284C7] hover:bg-[#E0F2FE]">
               全部打包為 ZIP 下載
             </button>
-            <button onClick={() => { setStep("edit"); setResults([]); }} className="mt-2 w-full min-h-11 rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-sm font-black text-[#0F172A] hover:border-[#0284C7]">
+            <button onClick={() => { dismissJob(); setStep("edit"); }} className="mt-2 w-full min-h-11 rounded-xl border-2 border-[#E2E8F0] bg-white py-2.5 text-sm font-black text-[#0F172A] hover:border-[#0284C7]">
               回到編輯，改字幕後重新匯出
             </button>
           </div>

@@ -2,12 +2,16 @@
 // 確認預覽 → 生成最終版（FFmpeg overlay）。預覽用影格截圖，位置與大小
 // 以影格比例換算回影片像素；點數只在成功生成最終版時才扣。
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Type } from "lucide-react";
 import { StepIndicator } from "./SelectionStep";
 import { captureVideoFrame, renderTextWatermarkPNG, addVideoWatermark } from "@/lib/engine/watermark";
 import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
+import { getTool } from "@/lib/tools";
+import { useJobRunner } from "./JobRunner";
+
+const VID_WM_TOOL = getTool("vid-watermark")!;
 
 const WM_STEPS = ["上傳", "調整浮水印", "確認預覽", "完成"];
 
@@ -24,11 +28,29 @@ export function VideoWatermarkWorkspace() {
   const [angle, setAngle] = useState(0);
   // 浮水印中心點（影格比例 0–1）
   const [pos, setPos] = useState({ x: 0.5, y: 0.85 });
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
+  // 工作狀態住在背景執行器（JobRunner，掛在 layout）：FFmpeg 燒錄在背景跑，
+  // 站內換頁不中斷；回到本頁就從這裡接回顯示。生成結果 blob 存在
+  // 工作的 results 裡；進度由它保證只升不降。
+  const { job: runnerJob, startJob, dismissJob } = useJobRunner();
+  const myJob = runnerJob?.toolId === "vid-watermark" ? runnerJob : null;
+  const running = myJob?.status === "running";
+  const progress = myJob?.progress ?? 0;
+  const msg = myJob?.msg ?? "";
+  const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
+  const resultBlob = myJob?.status === "completed" ? myJob.results[0]?.blob ?? null : null;
+  const resultUrl = useMemo(() => (resultBlob ? URL.createObjectURL(resultBlob) : null), [resultBlob]);
+  const result = resultBlob && resultUrl ? { blob: resultBlob, url: resultUrl } : null;
+  // 回到本頁時，從已完成／進行中的工作還原步驟。
+  const restoredKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!myJob) return;
+    if (myJob.status === "running") { setStep((s) => (s === 1 ? 3 : s)); return; }
+    if (myJob.status === "completed" && restoredKeyRef.current !== myJob.key) {
+      restoredKeyRef.current = myJob.key;
+      setStep(4);
+    }
+  }, [myJob]);
   const [me, setMe] = useState<Me | null>(null);
   const [isFreeTrial, setIsFreeTrial] = useState(false);
   const dragRef = useRef(false);
@@ -51,12 +73,12 @@ export function VideoWatermarkWorkspace() {
   const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
 
   async function loadFile(f: File) {
-    const maxMb = me?.maxFileSizeMb ?? 25;
+    const maxMb = me?.maxFileSizeMb ?? 50;
     if (f.size > maxMb * 1024 * 1024) {
       setError(`檔案超過 ${maxMb}MB 上限`);
       return;
     }
-    setFile(f); setResult(null); setError("");
+    setFile(f); dismissJob(); setError("");
     try {
       const fr = await captureVideoFrame(f, 1);
       setFrame(fr);
@@ -67,7 +89,7 @@ export function VideoWatermarkWorkspace() {
   }
 
   function resetAll() {
-    setFile(null); setFrame(null); setResult(null); setError("");
+    setFile(null); setFrame(null); dismissJob(); setError("");
     setStep(1);
   }
 
@@ -107,42 +129,54 @@ export function VideoWatermarkWorkspace() {
       setError(`點數不足：需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
-    setRunning(true); setError(""); setProgress(0); setMsg("產生浮水印圖層…");
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
     let jid: string | null = null;
-    try {
-      if (me) {
-        const res = await fetch("/api/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId: "vid-watermark", inputNames: [file.name], inputSize: file.size, params: { wmText: text, wmSizePct: sizePct, wmColor: color, wmOpacity: opacity, wmAngle: angle, wmX: pos.x, wmY: pos.y } })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
-        jid = data.job.id;
-      }
-      const fontPx = Math.max(10, Math.round((sizePct / 100) * frame.height));
-      const png = await renderTextWatermarkPNG(text || "FLUXKIT", { fontSizePx: fontPx, color, opacity, angleDeg: angle });
-      // PNG 尺寸：以圖片中心對齊拖曳的中心點
-      const pngUrl = URL.createObjectURL(png);
-      const pngImg = new Image();
-      await new Promise<void>((res, rej) => { pngImg.onload = () => res(); pngImg.onerror = rej; pngImg.src = pngUrl; });
-      URL.revokeObjectURL(pngUrl);
-      const x = Math.round(pos.x * frame.width - pngImg.naturalWidth / 2);
-      const y = Math.round(pos.y * frame.height - pngImg.naturalHeight / 2);
-      setMsg("FFmpeg 燒錄浮水印中…");
-      const out = await addVideoWatermark(file, png, x, y, { crf: 23, preset: "fast" }, (pct, m) => { setProgress(pct); setMsg(m); });
-      setResult({ blob: out.blob, url: URL.createObjectURL(out.blob) });
+    const promise = startJob({
+      toolId: "vid-watermark",
+      toolName: VID_WM_TOOL.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        if (me) {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toolId: "vid-watermark", inputNames: [file.name], inputSize: file.size, params: { wmText: text, wmSizePct: sizePct, wmColor: color, wmOpacity: opacity, wmAngle: angle, wmX: pos.x, wmY: pos.y } })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+          jid = data.job.id;
+        }
+        report(5, "產生浮水印圖層…");
+        const fontPx = Math.max(10, Math.round((sizePct / 100) * frame.height));
+        const png = await renderTextWatermarkPNG(text || "FLUXKIT", { fontSizePx: fontPx, color, opacity, angleDeg: angle });
+        // PNG 尺寸：以圖片中心對齊拖曳的中心點
+        const pngUrl = URL.createObjectURL(png);
+        const pngImg = new Image();
+        await new Promise<void>((res, rej) => { pngImg.onload = () => res(); pngImg.onerror = rej; pngImg.src = pngUrl; });
+        URL.revokeObjectURL(pngUrl);
+        const x = Math.round(pos.x * frame.width - pngImg.naturalWidth / 2);
+        const y = Math.round(pos.y * frame.height - pngImg.naturalHeight / 2);
+        report(10, "FFmpeg 燒錄浮水印中…");
+        const out = await addVideoWatermark(file, png, x, y, { crf: 23, preset: "fast" }, report);
+        report(100, "加浮水印完成");
+        return { outs: [out] };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    // 伺服器任務結算掛在 promise 上：換頁後 continuation 照樣會跑。
+    promise.then(({ outs }) => {
       if (jid) {
-        await fetch("/api/jobs", {
+        fetch("/api/jobs", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: [out.name], outputSize: out.blob.size })
+          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
         });
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
-      setProgress(100); setMsg("加浮水印完成");
       setStep(4);
-    } catch (e) {
+    }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "生成失敗";
       setError(message);
       setStep(2);
@@ -153,7 +187,7 @@ export function VideoWatermarkWorkspace() {
           body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message })
         }).catch(() => {});
       }
-    } finally { setRunning(false); }
+    });
   }
 
   return (
@@ -270,13 +304,21 @@ export function VideoWatermarkWorkspace() {
             <div className="relative h-4 overflow-hidden rounded-full bg-[#E2E8F0] shadow-inner p-0.5">
               <div className="relative h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#00D2FF] to-[#0284C7] transition-all duration-300 ease-out" style={{ width: `${Math.max(5, progress)}%` }} />
             </div>
+
+            <div className="mt-3 flex items-center justify-between text-[11px] font-bold text-[#475569]">
+              <span className="flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#00D2FF] animate-ping" />
+                FFmpeg 燒錄浮水印中
+              </span>
+              <span>可以離開此頁面，工作會在背景繼續，右下角可隨時點回來看</span>
+            </div>
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
-            <div className="flex-1">{error}</div>
+            <div className="flex-1">{displayError}</div>
           </div>
         )}
 
@@ -289,7 +331,7 @@ export function VideoWatermarkWorkspace() {
             <video src={result.url} controls className="mt-3.5 block w-full rounded-2xl bg-black" />
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
-                onClick={() => downloadBlob(result.blob, file!.name.replace(/\.[^.]+$/, "") + "_wm.mp4")}
+                onClick={() => downloadBlob(result.blob, (myJob?.inputNames[0] ?? file?.name ?? "video").replace(/\.[^.]+$/, "") + "_wm.mp4")}
                 className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載最終版

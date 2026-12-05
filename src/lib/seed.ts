@@ -21,6 +21,10 @@ async function syncTools() {
         isMaintenance: false,
         isAi: Boolean(t.isAi),
         aiModel: t.aiModel || null,
+        // 注意：processingTools.maxFileSizeMb 不參與任何檢查（執行路徑只讀
+        // 方案的 maxFileSizeMb：/api/auth/me → 各工作區、/api/jobs 伺服器
+        // 檢查），這裡只是佔位預設值，不要把它接成上限——否則所有方案
+        // 都會被壓到 25MB。管理員在 /admin/tools 改它也不會生效。
         maxFileSizeMb: 25,
       })
       .onConflictDoUpdate({
@@ -51,11 +55,18 @@ async function syncAiModelConfig() {
 async function seedDatabase() {
   await syncTools();
   await syncAiModelConfig();
+  // 方案單檔上限（2026-12-04 調整）：免費 50MB、PRO 500MB、ULTIMATE 1000MB。
+  // 依據：手機照片約 5–15MB，手機 4K 短片輕鬆 100–400MB；瀏覽器端
+  // FFmpeg.wasm／Canvas 實際可處理上限約 500MB–1GB（手機更低）。
+  // 檔案內容全在瀏覽器端處理、不進資料庫，所以上限不受資料庫容量綁定，
+  // 真正的限制是瀏覽器記憶體與方案公平性。
+  // 注意：此處 insert 用 onConflictDoNothing，線上既有方案不會自動跟著改；
+  // 線上套用請跑 scripts/sql/plan-file-limits.sql（或在 /admin/plans 手動改）。
   const hadPlans = (await db.select({ id: plans.id }).from(plans).limit(1)).length > 0;
   await db.insert(plans).values([
-    { slug: "free", name: "Free", price: 0, monthlyCredits: 50, dailyLimit: 20, maxFileSizeMb: 25, maxBatch: 3, canProMode: false, canAdvanced: false, priority: 0, historyDays: 7, isActive: true, sortOrder: 0 },
-    { slug: "professional", name: "Professional", price: 299, monthlyCredits: 600, dailyLimit: 200, maxFileSizeMb: 200, maxBatch: 20, canProMode: true, canAdvanced: true, priority: 10, historyDays: 365, isActive: true, sortOrder: 1 },
-    { slug: "ultimate", name: "Ultimate", price: 599, monthlyCredits: 2000, dailyLimit: 1000, maxFileSizeMb: 500, maxBatch: 50, canProMode: true, canAdvanced: true, priority: 20, historyDays: 365, isActive: true, sortOrder: 2 },
+    { slug: "free", name: "Free", price: 0, monthlyCredits: 50, dailyLimit: 20, maxFileSizeMb: 50, maxBatch: 3, canProMode: false, canAdvanced: false, priority: 0, historyDays: 7, isActive: true, sortOrder: 0 },
+    { slug: "professional", name: "Professional", price: 299, monthlyCredits: 600, dailyLimit: 200, maxFileSizeMb: 500, maxBatch: 20, canProMode: true, canAdvanced: true, priority: 10, historyDays: 365, isActive: true, sortOrder: 1 },
+    { slug: "ultimate", name: "Ultimate", price: 599, monthlyCredits: 2000, dailyLimit: 1000, maxFileSizeMb: 1000, maxBatch: 50, canProMode: true, canAdvanced: true, priority: 20, historyDays: 365, isActive: true, sortOrder: 2 },
   ]).onConflictDoNothing();
 
   // 補上初始活動項目 (可在管理後台直接一鍵開啟)

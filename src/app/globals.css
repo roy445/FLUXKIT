@@ -36,8 +36,10 @@ body {
 @keyframes glow-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; } }
 @keyframes bounce-soft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes twinkle { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
-@keyframes nav-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
-.nav-progress-bar { animation: nav-progress 1.1s ease-in-out infinite; }
+@keyframes nav-progress { 0% { width: 0%; } 60% { width: 65%; } 100% { width: 90%; } }
+/* 換頁頂部進度條：一次長到 90% 就停住等換頁完成，絕不左右來回掃。
+ * 舊版是 1.1 秒無限循環的左右滑動＋跳回，看起來像進度一直往前往後。 */
+.nav-progress-bar { width: 0; animation: nav-progress 2.4s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) { .nav-progress-bar { animation: none; width: 100%; } }
 @keyframes snow-fall {
   0% { transform: translateY(-20px) translateX(0) rotate(0deg); opacity: 0; }

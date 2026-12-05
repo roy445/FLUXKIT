@@ -130,7 +130,8 @@ check("ToolWorkspace: 區域卡片只在單張圖片時出現，遮罩畫布轉�
   assert.ok(src.includes("tool.supportsRegion && files.length === 1"));
   assert.ok(src.includes("<RegionSelector file={files[0]} onMaskChange={handleRegionMask}"));
   assert.ok(src.includes("maskCanvasToFile(maskCanvas)"));
-  assert.ok(src.includes("processTool(toolId, files, params, (pct, m) => { setProgress(pct); setMsg(m); }, regionMask)"));
+  // 進度回報現在經背景執行器的 report（單調保證），遮罩照樣傳進 processTool。
+  assert.ok(src.includes("processTool(toolId, files, params, report, regionMask)"));
   assert.ok(src.includes("<BeforeAfter beforeUrl={originalUrls[i]}"));
   assert.ok(src.includes("checkerboard={toolId === \"img-bgremove\"}"));
   assert.ok(src.includes("results.length === files.length"));

@@ -11,6 +11,7 @@ import { CampaignBanner } from "@/components/CampaignBanner";
 import { FestivalBelowHeader } from "@/components/FestivalBelowHeader";
 import { FestivalDecorations } from "@/components/FestivalDecorations";
 import { FestivalThemeProvider } from "@/components/FestivalThemeProvider";
+import { JobRunnerProvider } from "@/components/JobRunner";
 
 export const metadata: Metadata = {
   title: "FLUXKIT — Everything You Need. One Powerful Workspace.",
@@ -52,8 +53,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {/* 節慶燈串掛在頁首下方（零高度包裝，不佔版面、不碰橫幅與頁首；
               限時神秘代碼已於 2026-12-01 移除，改由橫幅顯示真的兌換碼）。 */}
           <FestivalBelowHeader />
-          <main>{children}</main>
-          <Footer />
+          {/* 背景工作執行器掛在 layout：站內換頁時 provider 不卸載，
+              進行中的工作會繼續跑，右下角迷你指示器可隨時點回來看。
+              整頁重新整理仍會結束工作（FFmpeg／檔案都在本頁）。 */}
+          <JobRunnerProvider>
+            <main>{children}</main>
+            <Footer />
+          </JobRunnerProvider>
         </FestivalThemeProvider>
       </body>
     </html>

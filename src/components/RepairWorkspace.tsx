@@ -2,7 +2,7 @@
 // 選取步驟用共用 SelectionStep（畫筆 / 框框 / 套繩 / 圓圈），確認後才開始修復；
 // 修復引擎維持既有 inpaintImage（擴散填補），本地模式免費、AI 模式走生成式重繪。
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Sparkles } from "lucide-react";
 import { BeforeAfter } from "./BeforeAfter";
@@ -14,6 +14,7 @@ import { formatBytes } from "@/lib/format";
 import { getTool } from "@/lib/tools";
 import { calculateAiToolCost } from "@/lib/pricing";
 import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
+import { useJobRunner } from "./JobRunner";
 
 const REPAIR_TOOL = getTool("img-repair")!;
 
@@ -26,11 +27,29 @@ export function RepairWorkspace() {
   const [file, setFile] = useState<File | null>(null);
   const [feather, setFeather] = useState(2);
   const [smooth, setSmooth] = useState(3);
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
+  // 工作狀態住在背景執行器（JobRunner，掛在 layout）：修復在背景跑，
+  // 站內換頁不中斷；回到本頁就從這裡接回顯示。修復結果 blob 存在
+  // 工作的 results 裡；進度由它保證只升不降。
+  const { job: runnerJob, startJob, dismissJob } = useJobRunner();
+  const myJob = runnerJob?.toolId === "img-repair" ? runnerJob : null;
+  const running = myJob?.status === "running";
+  const progress = myJob?.progress ?? 0;
+  const msg = myJob?.msg ?? "";
+  const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
+  const resultBlob = myJob?.status === "completed" ? myJob.results[0]?.blob ?? null : null;
+  const resultUrl = useMemo(() => (resultBlob ? URL.createObjectURL(resultBlob) : null), [resultBlob]);
+  const result = resultBlob && resultUrl ? { blob: resultBlob, url: resultUrl } : null;
+  // 回到本頁時，從已完成／進行中的工作還原步驟。
+  const restoredKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!myJob) return;
+    if (myJob.status === "running") { setStep((s) => (s === 1 ? 3 : s)); return; }
+    if (myJob.status === "completed" && restoredKeyRef.current !== myJob.key) {
+      restoredKeyRef.current = myJob.key;
+      setStep(4);
+    }
+  }, [myJob]);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -61,13 +80,13 @@ export function RepairWorkspace() {
   const displayCost = aiMode ? aiCost : cost;
 
   function loadFile(f: File) {
-    // L-15: 訪客也受 25MB 上限（舊版只有登入使用者檢查，訪客可傳任意大小）
-    const maxMb = me?.maxFileSizeMb ?? 25;
+    // L-15: 訪客也受 50MB 上限（免費方案上限；舊版只有登入使用者檢查，訪客可傳任意大小）
+    const maxMb = me?.maxFileSizeMb ?? 50;
     if (f.size > maxMb * 1024 * 1024) {
       setError(`檔案超過 ${maxMb}MB 上限`);
       return;
     }
-    setFile(f); setResult(null); setError("");
+    setFile(f); dismissJob(); setError("");
     maskCanvasRef.current = null;
     const url = URL.createObjectURL(f);
     setOriginalUrl(url);
@@ -75,7 +94,7 @@ export function RepairWorkspace() {
   }
 
   function resetAll() {
-    setFile(null); setResult(null); setError(""); setOriginalUrl(null);
+    setFile(null); dismissJob(); setError(""); setOriginalUrl(null);
     maskCanvasRef.current = null;
     setStep(1);
   }
@@ -89,35 +108,45 @@ export function RepairWorkspace() {
       setError(`點數不足：AI 模式需要 ${aiCost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
-    setRunning(true); setError(""); setProgress(10);
-    setMsg("AI 雲端修復中…");
-    try {
-      // AI 修復：把遮罩以白色疊合到原圖上，連同提示詞送給生成式模型重繪遮罩區域
-      const img = new Image();
-      const imgUrl = URL.createObjectURL(file);
-      await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = rej; img.src = imgUrl; });
-      URL.revokeObjectURL(imgUrl);
-      const masked = document.createElement("canvas");
-      masked.width = img.naturalWidth; masked.height = img.naturalHeight;
-      const ctx = masked.getContext("2d")!;
-      ctx.drawImage(img, 0, 0);
-      ctx.drawImage(maskCanvas, 0, 0);
-      const maskedBlob = await new Promise<Blob>((res, rej) => masked.toBlob((b) => (b ? res(b) : rej(new Error("遮罩合成失敗"))), "image/png"));
-      const { base64, mime } = await fileToBase64(maskedBlob);
-      setProgress(30);
-      const prompt = aiPrompt.trim() || "Fill the white masked area naturally with the surrounding content, photorealistic, seamless, keep the rest of the image unchanged.";
-      const data = await runAiTool({ toolId: "img-repair", imageBase64: base64, imageMime: mime, prompt });
-      if (!data.base64) throw new Error("AI 未回傳結果");
-      const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
-      setResult({ blob, url: URL.createObjectURL(blob) });
-      setMe((m) => (m ? { ...m, balance: m.balance - (data.creditsCharged ?? aiCost) } : m));
-      setProgress(100); setMsg("AI 修復完成");
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
+    let charged = aiCost;
+    const promise = startJob({
+      toolId: "img-repair",
+      toolName: REPAIR_TOOL.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        report(10, "AI 雲端修復中…");
+        // AI 修復：把遮罩以白色疊合到原圖上，連同提示詞送給生成式模型重繪遮罩區域
+        const img = new Image();
+        const imgUrl = URL.createObjectURL(file);
+        await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = rej; img.src = imgUrl; });
+        URL.revokeObjectURL(imgUrl);
+        const masked = document.createElement("canvas");
+        masked.width = img.naturalWidth; masked.height = img.naturalHeight;
+        const ctx = masked.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        ctx.drawImage(maskCanvas, 0, 0);
+        const maskedBlob = await new Promise<Blob>((res, rej) => masked.toBlob((b) => (b ? res(b) : rej(new Error("遮罩合成失敗"))), "image/png"));
+        const { base64, mime } = await fileToBase64(maskedBlob);
+        report(30, "AI 雲端修復中…");
+        const prompt = aiPrompt.trim() || "Fill the white masked area naturally with the surrounding content, photorealistic, seamless, keep the rest of the image unchanged.";
+        const data = await runAiTool({ toolId: "img-repair", imageBase64: base64, imageMime: mime, prompt });
+        if (!data.base64) throw new Error("AI 未回傳結果");
+        const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
+        charged = data.creditsCharged ?? aiCost;
+        report(100, "AI 修復完成");
+        return { outs: [{ name: "repaired.png", blob }] };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    promise.then(() => {
+      setMe((m) => (m ? { ...m, balance: m.balance - charged } : m));
       setStep(4);
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "AI 修復失敗";
-      setError(message);
+    }).catch(() => {
       setStep(2);
-    } finally { setRunning(false); }
+    });
   }
 
   async function runLocal() {
@@ -128,35 +157,45 @@ export function RepairWorkspace() {
       setError(`點數不足：需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
-    setRunning(true); setError(""); setProgress(0);
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
     let jid: string | null = null;
-    try {
-      if (me) {
-        const res = await fetch("/api/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId: "img-repair", inputNames: [file.name], inputSize: file.size, params: { feather, smooth } })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
-        jid = data.job.id;
-      }
-      const maskFile = await maskCanvasToFile(maskCanvas);
-      const out = await inpaintImage(file, maskFile, { feather, smooth }, (pct, m) => { setProgress(pct); setMsg(m); });
-      setResult({ blob: out.blob, url: URL.createObjectURL(out.blob) });
+    const promise = startJob({
+      toolId: "img-repair",
+      toolName: REPAIR_TOOL.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        if (me) {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toolId: "img-repair", inputNames: [file.name], inputSize: file.size, params: { feather, smooth } })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+          jid = data.job.id;
+        }
+        const maskFile = await maskCanvasToFile(maskCanvas);
+        const out = await inpaintImage(file, maskFile, { feather, smooth }, report);
+        report(100, "修復完成");
+        return { outs: [out] };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    // 伺服器任務結算掛在 promise 上：換頁後 continuation 照樣會跑。
+    promise.then(({ outs }) => {
       if (jid) {
-        await fetch("/api/jobs", {
+        fetch("/api/jobs", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: [out.name], outputSize: out.blob.size })
+          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
         });
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
-      setProgress(100); setMsg("修復完成");
       setStep(4);
-    } catch (e) {
+    }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "修復失敗";
-      setError(message);
       setStep(2);
       if (jid) {
         await fetch("/api/jobs", {
@@ -165,7 +204,7 @@ export function RepairWorkspace() {
           body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message })
         }).catch(() => {});
       }
-    } finally { setRunning(false); }
+    });
   }
 
   // SelectionStep 確認 = 步驟 3，立即開始處理
@@ -244,15 +283,15 @@ export function RepairWorkspace() {
                 <span className="h-2 w-2 rounded-full bg-[#00D2FF] animate-ping" />
                 逐像素自適應色彩擴散填補
               </span>
-              <span>請稍候</span>
+              <span>可以離開此頁面，工作會在背景繼續，右下角可隨時點回來看</span>
             </div>
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
-            <div className="flex-1">{error}</div>
+            <div className="flex-1">{displayError}</div>
           </div>
         )}
 
@@ -270,17 +309,19 @@ export function RepairWorkspace() {
             )}
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
-                onClick={() => downloadBlob(result.blob, file!.name.replace(/\.[^.]+$/, "") + "_repaired.png")}
+                onClick={() => downloadBlob(result.blob, (myJob?.inputNames[0] ?? file?.name ?? "repaired").replace(/\.[^.]+$/, "") + "_repaired.png")}
                 className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載修復成果
               </button>
-              <button
-                onClick={() => { setResult(null); setError(""); setStep(2); }}
-                className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <RotateCcw className="h-4 w-4" /> 調整選取重修
-              </button>
+              {file && (
+                <button
+                  onClick={() => { dismissJob(); setError(""); setStep(2); }}
+                  className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <RotateCcw className="h-4 w-4" /> 調整選取重修
+                </button>
+              )}
               <button
                 onClick={resetAll}
                 className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"

@@ -13,6 +13,7 @@ import { cropFileToMask, maskCanvasToFile } from "@/lib/engine/region";
 import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
 import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, calculateAiToolCost, type ActiveCampaignState } from "@/lib/pricing";
+import { useJobRunner } from "./JobRunner";
 
 interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; }
 interface Preset { id: string; name: string; toolId: string; params: Record<string, unknown>; isDefault: boolean; }
@@ -106,17 +107,22 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const [files, setFiles] = useState<File[]>([]);
   const [mode, setMode] = useState<"basic" | "pro">("basic");
   const [params, setParams] = useState<Record<string, unknown>>({});
-  const [progress, setProgress] = useState(0);
-  const [msg, setMsg] = useState("");
-  const [running, setRunning] = useState(false);
-  const [results, setResults] = useState<OutFile[]>([]);
   const [error, setError] = useState("");
+  // 工作狀態住在背景執行器（JobRunner，掛在 layout）：站內換頁時
+  // provider 不卸載，工作繼續跑；回到本頁就從這裡接回顯示。
+  // 進度、訊息、結果都從它來，顯示的百分比由它保證只升不降。
+  const { job: runnerJob, startJob } = useJobRunner();
+  const myJob = runnerJob?.toolId === toolId ? runnerJob : null;
+  const running = myJob?.status === "running";
+  const progress = myJob?.progress ?? 0;
+  const msg = myJob?.msg ?? "";
+  const results = myJob?.status === "completed" ? myJob.results : [];
+  const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
   const [me, setMe] = useState<Me | null>(null);
   const [meChecked, setMeChecked] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
   const [dragOver, setDragOver] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<ActiveCampaignState>({ isFreeTrial: false, discountPercent: 0 });
   // AI 模式（雲端運算）：僅 tool.ai 存在的工具有。
   // 沒有本地模式的工具（不需上傳的 AI 工具，如文生圖）：直接就是 AI 模式，
@@ -194,7 +200,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     results.length === files.length &&
     files.every((f) => f.type.startsWith("image/")) &&
     results.every((r) => r.blob.type.startsWith("image/"));
-  const maxMb = me?.maxFileSizeMb ?? 25;
+  const maxMb = me?.maxFileSizeMb ?? 50;
   const maxBatch = me?.maxBatch ?? 3;
   const canPro = me?.canProMode ?? false;
 
@@ -217,9 +223,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   function addFiles(list: FileList | File[]) {
     const arr = Array.from(list);
     const valid: File[] = [];
+    let rejected = false;
     for (const f of arr) {
       if (f.size > maxMb * 1024 * 1024) {
         setError(`「${f.name}」超過 ${maxMb}MB 上限（目前方案：${me?.planName ?? "訪客"}）`);
+        rejected = true;
         continue;
       }
       valid.push(f);
@@ -227,7 +235,10 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     setFiles((prev) => [...prev, ...valid].slice(0, Math.max(maxBatch, tool.multiFile ? maxBatch : 1)));
     if (!tool.multiFile && valid.length) setFiles(valid.slice(0, 1));
     setRegionMask(null);
-    setError("");
+    // 注意：有檔案因超檔被擋時，上面那行上限錯誤必須留著讓使用者看到；
+    // 舊版在這裡無條件 setError("")，同一次更新裡把錯誤清掉了，
+    // 檔案被靜悄悄擋下、使用者完全不知道為什麼。
+    if (!rejected) setError("");
   }
 
   async function runAi() {
@@ -243,49 +254,60 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       setError(`點數不足：AI 模式需要 ${aiCost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
-    setRunning(true); setError(""); setResults([]); setProgress(10);
-    setMsg("AI 雲端運算中…");
-    try {
-      const prompt = aiPrompt.trim() || String(params.prompt ?? "").trim() || undefined;
-      let data: Awaited<ReturnType<typeof runAiTool>>;
-      if (toolId === "img-generate") {
-        data = await runAiTool({ toolId, prompt });
-      } else {
-        // 區域 OCR：先裁到遮罩範圍再上傳辨識
-        const srcFile = regionMask && tool.supportsRegion ? await cropFileToMask(files[0], regionMask) : files[0];
-        const { base64, mime } = await fileToBase64(srcFile);
-        setProgress(30);
-        data = await runAiTool({ toolId, imageBase64: base64, imageMime: mime, prompt });
-      }
-      setProgress(80);
-      setMsg("AI 回傳處理中…");
-      const outs: OutFile[] = [];
-      if (data.kind === "text" && data.text !== undefined) {
-        outs.push({ name: "ai_ocr_result.txt", blob: new Blob([data.text], { type: "text/plain" }) });
-      } else if (data.base64) {
-        const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
-        const outName = data.name ?? "ai_result.png";
-        if (toolId === "img-bgremove") {
-          // AI 輔助去背：AI 先把主體重繪於純白背景，再以本地色度鍵轉為透明（有遮罩時只在遮罩範圍內去背）
-          const aiFile = new File([blob], outName, { type: blob.type });
-          outs.push(await removeBackground(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }, regionMask));
-        } else if (toolId === "img-upscale") {
-          // AI 增強：AI 先重繪細節，再以本地插值放大到目標尺寸（有遮罩時只在遮罩範圍內增強）
-          const aiFile = new File([blob], outName, { type: blob.type });
-          outs.push(await processUpscaleImage(aiFile, params, (pct, m) => { setProgress(80 + Math.round(pct / 5)); setMsg(m); }, regionMask));
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
+    // 實際扣點數：伺服器回傳為準（失敗退回時以它為準）。
+    let charged = aiCost;
+    const promise = startJob({
+      toolId,
+      toolName: tool.name,
+      returnUrl: window.location.pathname,
+      inputNames: toolId === "img-generate" ? [] : files.map((f) => f.name),
+      execute: async (report) => {
+        report(10, "AI 雲端運算中…");
+        const prompt = aiPrompt.trim() || String(params.prompt ?? "").trim() || undefined;
+        let data: Awaited<ReturnType<typeof runAiTool>>;
+        if (toolId === "img-generate") {
+          data = await runAiTool({ toolId, prompt });
         } else {
-          outs.push({ name: outName, blob });
+          // 區域 OCR：先裁到遮罩範圍再上傳辨識
+          const srcFile = regionMask && tool.supportsRegion ? await cropFileToMask(files[0], regionMask) : files[0];
+          const { base64, mime } = await fileToBase64(srcFile);
+          report(30, "AI 雲端運算中…");
+          data = await runAiTool({ toolId, imageBase64: base64, imageMime: mime, prompt });
         }
-      } else {
-        throw new Error("AI 未回傳結果");
-      }
-      setResults(outs);
-      setMe((m) => (m ? { ...m, balance: m.balance - (data.creditsCharged ?? aiCost) } : m));
-      setProgress(100); setMsg("AI 處理完成");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "AI 處理失敗";
-      setError(message);
-    } finally { setRunning(false); }
+        report(80, "AI 回傳處理中…");
+        const outs: OutFile[] = [];
+        if (data.kind === "text" && data.text !== undefined) {
+          outs.push({ name: "ai_ocr_result.txt", blob: new Blob([data.text], { type: "text/plain" }) });
+        } else if (data.base64) {
+          const blob = base64ToBlob(data.base64, data.mime ?? "image/png");
+          const outName = data.name ?? "ai_result.png";
+          if (toolId === "img-bgremove") {
+            // AI 輔助去背：AI 先把主體重繪於純白背景，再以本地色度鍵轉為透明（有遮罩時只在遮罩範圍內去背）
+            const aiFile = new File([blob], outName, { type: blob.type });
+            outs.push(await removeBackground(aiFile, params, (pct, m) => { report(80 + Math.round(pct / 5), m); }, regionMask));
+          } else if (toolId === "img-upscale") {
+            // AI 增強：AI 先重繪細節，再以本地插值放大到目標尺寸（有遮罩時只在遮罩範圍內增強）
+            const aiFile = new File([blob], outName, { type: blob.type });
+            outs.push(await processUpscaleImage(aiFile, params, (pct, m) => { report(80 + Math.round(pct / 5), m); }, regionMask));
+          } else {
+            outs.push({ name: outName, blob });
+          }
+        } else {
+          throw new Error("AI 未回傳結果");
+        }
+        charged = data.creditsCharged ?? aiCost;
+        report(100, "AI 處理完成");
+        return { outs };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    // 伺服器任務結算掛在 promise 上：元件卸載（換頁）後 continuation
+    // 照樣會跑，點數照扣、失敗照樣顯示。
+    promise.then(() => {
+      setMe((m) => (m ? { ...m, balance: m.balance - charged } : m));
+    }).catch(() => { /* 錯誤已由背景工作記錄並顯示 */ });
   }
 
   async function run() {
@@ -300,21 +322,34 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       setError(`點數不足：本工作需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
-    setRunning(true); setError(""); setResults([]); setProgress(0);
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
+    // 伺服器任務編號：execute 內建立，continuation 內結算；元件卸載
+    // （換頁）後 continuation 照樣會跑，歷史紀錄不會漏。
     let jid: string | null = null;
-    try {
-      if (me) {
-        const res = await fetch("/api/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId, inputNames: files.map((f) => f.name), inputSize: totalSize, params })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
-        jid = data.job.id; setJobId(jid);
-      }
-      const outs = await processTool(toolId, files, params, (pct, m) => { setProgress(pct); setMsg(m); }, regionMask);
-      setResults(outs);
+    const promise = startJob({
+      toolId,
+      toolName: tool.name,
+      returnUrl: window.location.pathname,
+      inputNames: files.map((f) => f.name),
+      execute: async (report) => {
+        if (me) {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toolId, inputNames: files.map((f) => f.name), inputSize: totalSize, params })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+          jid = data.job.id;
+        }
+        const outs = await processTool(toolId, files, params, report, regionMask);
+        report(100, "處理完成");
+        return { outs };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    promise.then(async ({ outs }) => {
       if (jid) {
         await fetch("/api/jobs", {
           method: "PATCH",
@@ -323,10 +358,8 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
         });
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
-      setProgress(100); setMsg("處理完成");
-    } catch (e) {
+    }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "處理失敗";
-      setError(message);
       if (jid) {
         await fetch("/api/jobs", {
           method: "PATCH",
@@ -334,7 +367,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message })
         }).catch(() => {});
       }
-    } finally { setRunning(false); }
+    });
   }
 
   async function savePreset() {
@@ -491,15 +524,15 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                 <span className="h-2 w-2 rounded-full bg-[#00D2FF] animate-ping" />
                 瀏覽器獨立沙盒硬體加速運算中
               </span>
-              <span>請勿關閉視窗</span>
+              <span>可以離開此頁面，工作會在背景繼續，右下角可隨時點回來看</span>
             </div>
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
-            <div className="flex-1">{error}</div>
+            <div className="flex-1">{displayError}</div>
           </div>
         )}
 

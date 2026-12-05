@@ -3,7 +3,7 @@
 // 預覽看到的就是最終版的樣子；點數只在成功生成最終版時才扣。
 // 一次處理一張圖片（拖曳定位是單張操作；批次固定位置仍走通用工作區）。
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Type } from "lucide-react";
 import { BeforeAfter } from "./BeforeAfter";
 import { StepIndicator } from "./SelectionStep";
@@ -11,6 +11,7 @@ import { drawTextWatermark } from "@/lib/engine/watermark";
 import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
 import { getTool } from "@/lib/tools";
+import { useJobRunner } from "./JobRunner";
 
 const WM_TOOL = getTool("img-watermark")!;
 const WM_STEPS = ["上傳", "調整浮水印", "確認預覽", "完成"];
@@ -28,9 +29,27 @@ export function WatermarkWorkspace() {
   const [angle, setAngle] = useState(-30);
   // 浮水印中心點（圖片像素座標）
   const [pos, setPos] = useState({ x: 0, y: 0 });
-  const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
+  // 工作狀態住在背景執行器（JobRunner，掛在 layout）：生成最終版在背景跑，
+  // 站內換頁不中斷；回到本頁就從這裡接回顯示。生成結果 blob 存在
+  // 工作的 results 裡。
+  const { job: runnerJob, startJob, dismissJob } = useJobRunner();
+  const myJob = runnerJob?.toolId === "img-watermark" ? runnerJob : null;
+  const running = myJob?.status === "running";
+  const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
+  const resultBlob = myJob?.status === "completed" ? myJob.results[0]?.blob ?? null : null;
+  const resultUrl = useMemo(() => (resultBlob ? URL.createObjectURL(resultBlob) : null), [resultBlob]);
+  const result = resultBlob && resultUrl ? { blob: resultBlob, url: resultUrl } : null;
+  // 回到本頁時，從已完成／進行中的工作還原步驟。
+  const restoredKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!myJob) return;
+    if (myJob.status === "running") { setStep((s) => (s === 1 ? 3 : s)); return; }
+    if (myJob.status === "completed" && restoredKeyRef.current !== myJob.key) {
+      restoredKeyRef.current = myJob.key;
+      setStep(4);
+    }
+  }, [myJob]);
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [isFreeTrial, setIsFreeTrial] = useState(false);
@@ -55,12 +74,12 @@ export function WatermarkWorkspace() {
   const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
 
   function loadFile(f: File) {
-    const maxMb = me?.maxFileSizeMb ?? 25;
+    const maxMb = me?.maxFileSizeMb ?? 50;
     if (f.size > maxMb * 1024 * 1024) {
       setError(`檔案超過 ${maxMb}MB 上限`);
       return;
     }
-    setFile(f); setResult(null); setError("");
+    setFile(f); dismissJob(); setError("");
     const url = URL.createObjectURL(f);
     setOriginalUrl(url);
     const img = new Image();
@@ -74,7 +93,7 @@ export function WatermarkWorkspace() {
   }
 
   function resetAll() {
-    setFile(null); setResult(null); setError(""); setOriginalUrl(null);
+    setFile(null); dismissJob(); setError(""); setOriginalUrl(null);
     imgRef.current = null;
     setStep(1);
   }
@@ -171,39 +190,53 @@ export function WatermarkWorkspace() {
       setError(`點數不足：需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
-    setRunning(true); setError("");
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    setError("");
     let jid: string | null = null;
-    try {
-      if (me) {
-        const res = await fetch("/api/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId: "img-watermark", inputNames: [file.name], inputSize: file.size, params: { wmText: text, wmSize: fontSize, wmColor: color, wmOpacity: opacity, wmAngle: angle, wmX: Math.round(pos.x), wmY: Math.round(pos.y) } })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
-        jid = data.job.id;
-      }
-      const img = imgRef.current;
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext("2d")!;
-      ctx.drawImage(img, 0, 0);
-      drawTextWatermark(ctx, text || "FLUXKIT", pos.x, pos.y, { fontSizePx: fontSize, color, opacity, angleDeg: angle });
-      const blob = await new Promise<Blob>((res, rej) =>
-        canvas.toBlob((b) => (b ? res(b) : rej(new Error("編碼失敗"))), "image/png"),
-      );
-      setResult({ blob, url: URL.createObjectURL(blob) });
+    const outName = file.name.replace(/\.[^.]+$/, "") + "_wm.png";
+    const promise = startJob({
+      toolId: "img-watermark",
+      toolName: WM_TOOL.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        if (me) {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toolId: "img-watermark", inputNames: [file.name], inputSize: file.size, params: { wmText: text, wmSize: fontSize, wmColor: color, wmOpacity: opacity, wmAngle: angle, wmX: Math.round(pos.x), wmY: Math.round(pos.y) } })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+          jid = data.job.id;
+        }
+        report(20, "生成浮水印最終版…");
+        const img = imgRef.current!;
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        drawTextWatermark(ctx, text || "FLUXKIT", pos.x, pos.y, { fontSizePx: fontSize, color, opacity, angleDeg: angle });
+        const blob = await new Promise<Blob>((res, rej) =>
+          canvas.toBlob((b) => (b ? res(b) : rej(new Error("編碼失敗"))), "image/png"),
+        );
+        report(100, "浮水印已加上");
+        return { outs: [{ name: outName, blob }] };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    // 伺服器任務結算掛在 promise 上：換頁後 continuation 照樣會跑。
+    promise.then(({ outs }) => {
       if (jid) {
-        await fetch("/api/jobs", {
+        fetch("/api/jobs", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: [file.name.replace(/\.[^.]+$/, "") + "_wm.png"], outputSize: blob.size })
+          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: [outName], outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
         });
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
       setStep(4);
-    } catch (e) {
+    }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "生成失敗";
       setError(message);
       if (jid) {
@@ -213,7 +246,7 @@ export function WatermarkWorkspace() {
           body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message })
         }).catch(() => {});
       }
-    } finally { setRunning(false); }
+    });
   }
 
   return (
@@ -302,10 +335,10 @@ export function WatermarkWorkspace() {
           )}
         </div>
 
-        {error && (
+        {displayError && (
           <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
-            <div className="flex-1">{error}</div>
+            <div className="flex-1">{displayError}</div>
           </div>
         )}
 
@@ -322,7 +355,7 @@ export function WatermarkWorkspace() {
             )}
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
-                onClick={() => downloadBlob(result.blob, file!.name.replace(/\.[^.]+$/, "") + "_wm.png")}
+                onClick={() => downloadBlob(result.blob, (myJob?.inputNames[0] ?? file?.name ?? "image").replace(/\.[^.]+$/, "") + "_wm.png")}
                 className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載最終版

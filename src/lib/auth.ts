@@ -82,7 +82,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     id: u.id, email: u.email, name: u.name, role: u.role, status: u.status, planId: u.planId,
     planSlug: plan?.slug ?? "free", planName: plan?.name ?? "Free",
     canProMode: plan?.canProMode ?? false, canAdvanced: plan?.canAdvanced ?? false,
-    maxFileSizeMb: plan?.maxFileSizeMb ?? 25, maxBatch: plan?.maxBatch ?? 3, dailyLimit: plan?.dailyLimit ?? 20,
+    maxFileSizeMb: plan?.maxFileSizeMb ?? 50, maxBatch: plan?.maxBatch ?? 3, dailyLimit: plan?.dailyLimit ?? 20,
     balance: walletRows[0]?.balance ?? 0,
     planExpiresAt,
   };

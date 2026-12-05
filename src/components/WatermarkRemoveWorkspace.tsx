@@ -4,7 +4,7 @@
 // 超過 50% 時直接拒絕處理，絕不收點數卻交出沒有處理的結果。
 // 注意：只能用在自己擁有處理權限的素材上。
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, Eraser } from "lucide-react";
 import { BeforeAfter } from "./BeforeAfter";
 import { SelectionStep, StepIndicator } from "./SelectionStep";
@@ -12,6 +12,12 @@ import { removeImageWatermark, watermarkRemovalAdvice } from "@/lib/engine/water
 import { maskCanvasToFile } from "@/lib/engine/region";
 import { downloadBlob } from "@/lib/download";
 import { formatBytes } from "@/lib/format";
+import { getTool } from "@/lib/tools";
+import { useJobRunner } from "./JobRunner";
+
+const REMOVE_TOOL = getTool("img-watermark-remove")!;
+
+type Advice = { level: "good" | "fair" | "poor"; text: string };
 
 interface Me { balance: number; canProMode: boolean; maxFileSizeMb: number; }
 
@@ -20,13 +26,33 @@ type Step = 1 | 2 | 3 | 4;
 export function WatermarkRemoveWorkspace() {
   const [step, setStep] = useState<Step>(1);
   const [file, setFile] = useState<File | null>(null);
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
+  // 工作狀態住在背景執行器（JobRunner，掛在 layout）：去浮水印在背景跑，
+  // 站內換頁不中斷；回到本頁就從這裡接回顯示。去浮水印結果 blob 存在
+  // 工作的 results 裡；進度由它保證只升不降。
+  const { job: runnerJob, startJob, dismissJob } = useJobRunner();
+  const myJob = runnerJob?.toolId === "img-watermark-remove" ? runnerJob : null;
+  const running = myJob?.status === "running";
+  const progress = myJob?.progress ?? 0;
+  const msg = myJob?.msg ?? "";
+  const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
+  const resultBlob = myJob?.status === "completed" ? myJob.results[0]?.blob ?? null : null;
+  const resultUrl = useMemo(() => (resultBlob ? URL.createObjectURL(resultBlob) : null), [resultBlob]);
+  const result = resultBlob && resultUrl ? { blob: resultBlob, url: resultUrl } : null;
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
-  const [advice, setAdvice] = useState<{ level: "good" | "fair" | "poor"; text: string } | null>(null);
+  const [advice, setAdvice] = useState<Advice | null>(null);
+  // 回到本頁時，從已完成／進行中的工作還原步驟與難度說明。
+  const restoredKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!myJob) return;
+    if (myJob.status === "running") { setStep((s) => (s === 1 ? 3 : s)); return; }
+    if (myJob.status === "completed" && restoredKeyRef.current !== myJob.key) {
+      restoredKeyRef.current = myJob.key;
+      const d = myJob.data as { advice?: Advice } | undefined;
+      if (d?.advice) setAdvice(d.advice);
+      setStep(4);
+    }
+  }, [myJob]);
   const [me, setMe] = useState<Me | null>(null);
   const [isFreeTrial, setIsFreeTrial] = useState(false);
 
@@ -46,18 +72,18 @@ export function WatermarkRemoveWorkspace() {
   const cost = isFreeTrial ? 0 : (isPro ? baseCost : baseCost * 5);
 
   function loadFile(f: File) {
-    const maxMb = me?.maxFileSizeMb ?? 25;
+    const maxMb = me?.maxFileSizeMb ?? 50;
     if (f.size > maxMb * 1024 * 1024) {
       setError(`檔案超過 ${maxMb}MB 上限`);
       return;
     }
-    setFile(f); setResult(null); setError(""); setAdvice(null);
+    setFile(f); dismissJob(); setError(""); setAdvice(null);
     setOriginalUrl(URL.createObjectURL(f));
     setStep(2);
   }
 
   function resetAll() {
-    setFile(null); setResult(null); setError(""); setAdvice(null); setOriginalUrl(null);
+    setFile(null); dismissJob(); setError(""); setAdvice(null); setOriginalUrl(null);
     setStep(1);
   }
 
@@ -69,39 +95,51 @@ export function WatermarkRemoveWorkspace() {
     let n = 0;
     for (let i = 0; i < d.length; i += 4) if (d[i]! > 128) n++;
     const fraction = n / (maskCanvas.width * maskCanvas.height);
-    setAdvice(watermarkRemovalAdvice(fraction));
+    const adv = watermarkRemovalAdvice(fraction);
+    setAdvice(adv);
     if (me && me.balance < cost) {
       setError(`點數不足：需要 ${cost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
+    if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
     setStep(3);
-    setRunning(true); setError(""); setProgress(0);
+    setError("");
     let jid: string | null = null;
-    try {
-      if (me) {
-        const res = await fetch("/api/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ toolId: "img-watermark-remove", inputNames: [file.name], inputSize: file.size, params: { feather: 2, smooth: 3 } })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
-        jid = data.job.id;
-      }
-      const maskFile = await maskCanvasToFile(maskCanvas);
-      const out = await removeImageWatermark(file, maskFile, { feather: 2, smooth: 3 }, (pct, m) => { setProgress(pct); setMsg(m); });
-      setResult({ blob: out.blob, url: URL.createObjectURL(out.blob) });
+    const promise = startJob({
+      toolId: "img-watermark-remove",
+      toolName: REMOVE_TOOL.name,
+      returnUrl: window.location.pathname,
+      inputNames: [file.name],
+      execute: async (report) => {
+        if (me) {
+          const res = await fetch("/api/jobs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ toolId: "img-watermark-remove", inputNames: [file.name], inputSize: file.size, params: { feather: 2, smooth: 3 } })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
+          jid = data.job.id;
+        }
+        const maskFile = await maskCanvasToFile(maskCanvas);
+        const out = await removeImageWatermark(file, maskFile, { feather: 2, smooth: 3 }, report);
+        report(100, "去浮水印完成");
+        return { outs: [out], data: { advice: adv } };
+      },
+    });
+    if (!promise) { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
+    // 伺服器任務結算掛在 promise 上：換頁後 continuation 照樣會跑。
+    promise.then(({ outs }) => {
       if (jid) {
-        await fetch("/api/jobs", {
+        fetch("/api/jobs", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: [out.name], outputSize: out.blob.size })
+          body: JSON.stringify({ jobId: jid, status: "completed", outputNames: outs.map((o) => o.name), outputSize: outs.reduce((a, o) => a + o.blob.size, 0) })
         });
         setMe((m) => (m ? { ...m, balance: m.balance - cost } : m));
       }
-      setProgress(100); setMsg("去浮水印完成");
       setStep(4);
-    } catch (e) {
+    }).catch(async (e) => {
       const message = e instanceof Error ? e.message : "去浮水印失敗";
       setError(message);
       setStep(2);
@@ -112,7 +150,7 @@ export function WatermarkRemoveWorkspace() {
           body: JSON.stringify({ jobId: jid, status: "failed", errorMessage: message })
         }).catch(() => {});
       }
-    } finally { setRunning(false); }
+    });
   }
 
   return (
@@ -175,13 +213,21 @@ export function WatermarkRemoveWorkspace() {
             <div className="relative h-4 overflow-hidden rounded-full bg-[#E2E8F0] shadow-inner p-0.5">
               <div className="relative h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#00D2FF] to-[#0284C7] transition-all duration-300 ease-out" style={{ width: `${Math.max(5, progress)}%` }} />
             </div>
+
+            <div className="mt-3 flex items-center justify-between text-[11px] font-bold text-[#475569]">
+              <span className="flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#00D2FF] animate-ping" />
+                逐像素自適應色彩擴散填補
+              </span>
+              <span>可以離開此頁面，工作會在背景繼續，右下角可隨時點回來看</span>
+            </div>
           </div>
         )}
 
-        {error && (
+        {displayError && (
           <div className="flex gap-2.5 rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm font-bold text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
-            <div className="flex-1">{error}</div>
+            <div className="flex-1">{displayError}</div>
           </div>
         )}
 
@@ -200,17 +246,19 @@ export function WatermarkRemoveWorkspace() {
             <p className="mt-3 text-xs font-medium text-[#475569]">請用滑桿比對：移除區域是以周圍像素估算重建的，背景單純時最乾淨；若仍有痕跡，請縮小選取範圍再試一次。</p>
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
-                onClick={() => downloadBlob(result.blob, file!.name.replace(/\.[^.]+$/, "") + "_nowm.png")}
+                onClick={() => downloadBlob(result.blob, (myJob?.inputNames[0] ?? file?.name ?? "image").replace(/\.[^.]+$/, "") + "_nowm.png")}
                 className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0284C7] px-5 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition shadow-xs"
               >
                 <Download className="h-4 w-4" /> 下載去浮水印成果
               </button>
-              <button
-                onClick={() => { setResult(null); setError(""); setAdvice(null); setStep(2); }}
-                className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <RotateCcw className="h-4 w-4" /> 調整選取重試
-              </button>
+              {file && (
+                <button
+                  onClick={() => { dismissJob(); setError(""); setAdvice(null); setStep(2); }}
+                  className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <RotateCcw className="h-4 w-4" /> 調整選取重試
+                </button>
+              )}
               <button
                 onClick={resetAll}
                 className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[#E2E8F0] bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC]"

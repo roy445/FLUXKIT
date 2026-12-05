@@ -27,7 +27,7 @@ export const plans = pgTable("plans", {
   price: integer("price").notNull().default(0),
   monthlyCredits: integer("monthly_credits").notNull().default(50),
   dailyLimit: integer("daily_limit").notNull().default(20),
-  maxFileSizeMb: integer("max_file_size_mb").notNull().default(25),
+  maxFileSizeMb: integer("max_file_size_mb").notNull().default(50),
   maxBatch: integer("max_batch").notNull().default(3),
   canProMode: boolean("can_pro_mode").notNull().default(false),
   canAdvanced: boolean("can_advanced").notNull().default(false),
