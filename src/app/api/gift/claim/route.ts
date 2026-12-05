@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { ensureSeed } from "@/lib/seed";
 import { FIXED_GIFT, TOTAL_WEIGHT_BP, drawChanceTier } from "@/lib/gift";
-import { applyGiftRewardTx, getGiftConfig, insertGiftClaimTx } from "@/lib/gift-server";
+import { applyGiftRewardTx, insertGiftClaimTx } from "@/lib/gift-server";
+import { isGiftOpen } from "@/lib/schedules-server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -33,8 +34,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "請選擇固定禮物或拚機率" }, { status: 400 });
   }
 
-  const config = await getGiftConfig();
-  if (!config.isActive) {
+  // 開放與否由排程決定（有禮物排程時只看窗口，否則看手動開關）：
+  // 伺服器端說了算，前端顯示什麼都不影響。
+  const { open } = await isGiftOpen();
+  if (!open) {
     return NextResponse.json({ error: "節慶禮物活動尚未開始" }, { status: 403 });
   }
 

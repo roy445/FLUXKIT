@@ -11,8 +11,9 @@ export type FestivalThemeKey =
 // 主題由管理員決定（後台 → 活動管理 → /api/festival），訪客不能切換。
 // 2026-12-01 起移除訪客選擇器：舊版存在 localStorage 的選擇一律忽略，
 // 避免殘留選擇蓋過管理員設定。解析順序：管理員設定的伺服器主題 →
-// 日期自動排程（萬聖節 10/1–10/31、聖誕節 12/1–12/26、2027 農曆新年
-// 2/1–2/20；管理員可在後台延長/縮短窗口，見下方的排程覆寫）→ 預設主題。
+// 排程管理正在進行中的主題排程 → 日期自動排程（萬聖節 10/1–10/31、
+// 聖誕節 12/1–12/26、2027 農曆新年 2/1–2/20；管理員可在後台延長/
+// 縮短窗口，見下方的排程覆寫）→ 預設主題。
 // 舊選擇的 localStorage 鍵（fluxkit-festival-choice）由 provider 在
 // 掛載時清除，見 FestivalThemeProvider。
 export const FESTIVAL_CHOICE_STORAGE_KEY = "fluxkit-festival-choice";
@@ -40,12 +41,18 @@ export function autoFestivalTheme(
 // null until /api/festival answers (or when the request fails) — the
 // date rule fills that gap so decorations still render without a database.
 // `overrides` are the admin-set schedule windows from /api/festival.
+// `scheduledTheme` is the currently-active theme from 排程管理
+// (src/lib/schedules): it sits between manual override and the date
+// auto-schedule — manual still wins, schedule beats the built-in
+// festival windows (e.g. 黑五 11/24–11/30, or 聖誕提前開始）.
 export function resolveFestivalTheme(
   serverTheme: FestivalThemeKey | null,
   d: Date,
   overrides: FestivalScheduleOverrides = {},
+  scheduledTheme: FestivalThemeKey | null = null,
 ): FestivalThemeKey {
   if (serverTheme && serverTheme !== "default") return serverTheme;
+  if (scheduledTheme) return scheduledTheme;
   return autoFestivalTheme(d, overrides);
 }
 

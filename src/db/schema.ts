@@ -307,3 +307,25 @@ export const userRedemptions = pgTable("user_redemptions", {
   credits: integer("credits").notNull(),
   redeemedAt: timestamp("redeemed_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [uniqueIndex("uq_user_code_redemption").on(t.userId, t.codeId)]);
+
+/**
+ * 活動排程（2026-12-05）：管理員在「排程管理」自訂的活動時間表。
+ * 執行模型是「看時間自動算」——沒有背景程式：每次載入時由伺服器
+ * 對照現在時間算出哪些排程正在進行中（Render 免費版會睡覺，真的
+ * 背景排程跑不起來，這個模型才可靠）。startAt / endAt 存 UTC，
+ * 管理員輸入的是台北牆上時間（UTC+8，台灣無日光節約）。
+ * type: theme（主題切換）| banner（宣傳橫幅）| gift（禮物活動窗口）
+ *       | redeem（兌換代碼啟用窗口）| announcement（公告上架窗口）。
+ * payload 依 type 而定，見 src/lib/schedules.ts 的 parseSchedulePayload。
+ */
+export const schedules = pgTable("schedules", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+  endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+  isEnabled: boolean("is_enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("idx_schedules_type").on(t.type), index("idx_schedules_window").on(t.startAt, t.endAt)]);

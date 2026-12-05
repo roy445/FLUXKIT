@@ -1,9 +1,9 @@
-// 會員制：生日欄位與生日禮領取紀錄（2026-12-05）
-//
-// 為什麼要跑這支 SQL：本地開發用 `npm run db:push` 就會自動建表，
-// 但線上資料庫（Supabase）不會跟著程式碼自動改；這支 SQL 才是讓線上真正生效的步驟。
-// 執行方式：Supabase Dashboard → SQL Editor → 貼上整段執行。
-// 執行後請跑最後的 SELECT 確認：users 多了 3 個欄位、兩張新表各 1 列（0 列也算建好，重點是表存在）。
+-- 會員制：生日欄位與生日禮領取紀錄（2026-12-05）
+--
+-- 為什麼要跑這支 SQL：本地開發用 `npm run db:push` 就會自動建表，
+-- 但線上資料庫（Supabase）不會跟著程式碼自動改；這支 SQL 才是讓線上真正生效的步驟。
+-- 執行方式：Supabase Dashboard → SQL Editor → 貼上整段執行。
+-- 執行後請跑最後的 SELECT 確認：users 多了 3 個欄位、兩張新表各 1 列（0 列也算建好，重點是表存在）。
 
 -- 1. users 表加生日欄位（月／日，不含年份；birthday_set_at 設好後鎖一年）
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS birth_month integer;

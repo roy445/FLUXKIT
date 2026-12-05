@@ -13,6 +13,7 @@ import {
   FEATURED_REDEEM_CODE_SETTING_KEY,
   isRedeemCodeUsable,
 } from "./redeem-rules";
+import { getScheduledFeaturedCode } from "./schedules-server";
 
 export { FEATURED_REDEEM_CODE_SETTING_KEY, isRedeemCodeUsable } from "./redeem-rules";
 
@@ -25,8 +26,12 @@ export interface FeaturedRedeemCode {
  * 讀取管理員指定的橫幅限時代碼；找不到、被取消指定、或已無法兌換時
  * 回傳 null（橫幅隱藏代碼行）。任何 DB 錯誤也回傳 null，絕不讓橫幅
  * 本身因為這個查詢而壞掉。
+ * 優先順序：進行中的「橫幅顯示」兌換排程（時間到自動換碼、時間過了
+ * 自動下架）→ 管理員手動指定的代碼。
  */
 export async function getFeaturedRedeemCode(): Promise<FeaturedRedeemCode | null> {
+  const scheduled = await getScheduledFeaturedCode();
+  if (scheduled) return scheduled;
   try {
     const settingRows = await db
       .select()

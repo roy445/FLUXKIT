@@ -54,6 +54,9 @@ export function FestivalThemeProvider({ children }: { children: ReactNode }) {
   // 管理員在後台自訂的排程窗口（沒有就用預設窗口）。日期一律用訪客
   // 本地日期算，和 SSR 首屏的日期規則一致。
   const [scheduleOverrides, setScheduleOverrides] = useState<FestivalScheduleOverrides>({});
+  // 排程管理正在進行中的主題（/api/festival 算好回傳）：手動指定贏它，
+  // 它贏日期自動排程。沒有排程時為 null，不動既有機制。
+  const [scheduledTheme, setScheduledTheme] = useState<FestivalThemeKey | null>(null);
 
   useEffect(() => {
     // Clean up the retired visitor-choice key: a stale stored choice must
@@ -69,6 +72,8 @@ export function FestivalThemeProvider({ children }: { children: ReactNode }) {
         const key = d?.currentTheme as FestivalThemeKey | undefined;
         if (key && FESTIVAL_THEMES[key]) setServerTheme(key);
         setScheduleOverrides(parseScheduleOverrides(d?.scheduleOverrides));
+        const scheduled = d?.scheduledTheme as FestivalThemeKey | undefined;
+        if (scheduled && FESTIVAL_THEMES[scheduled]) setScheduledTheme(scheduled);
       })
       .catch(() => {
         // No database / offline — the date rule still resolves a theme.
@@ -76,8 +81,8 @@ export function FestivalThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const themeKey = useMemo(
-    () => resolveFestivalTheme(serverTheme, new Date(), scheduleOverrides),
-    [serverTheme, scheduleOverrides],
+    () => resolveFestivalTheme(serverTheme, new Date(), scheduleOverrides, scheduledTheme),
+    [serverTheme, scheduleOverrides, scheduledTheme],
   );
   const config = FESTIVAL_THEMES[themeKey];
 

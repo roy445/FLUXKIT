@@ -67,8 +67,11 @@ export function CampaignBanner() {
       // 另一位 worker 負責 /api/birthday，這裡只讀、不假設它的回傳形狀。
       fetch("/api/birthday").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      // 排程管理正在進行中的橫幅／公告（時間到自動出現、時間過自動消失）；
+      // 讀不到就當作沒有排程，不影響既有輪播。
+      fetch("/api/schedules/active").then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
-      .then(([festData, campData, birthdayData, meData]) => {
+      .then(([festData, campData, birthdayData, meData, schedData]) => {
         const festConfig = festData?.config || FESTIVAL_THEMES.default;
         setFestival(festConfig);
         setCountdown(festData?.countdown ?? null);
@@ -171,6 +174,35 @@ export function CampaignBanner() {
           actionType: "redeem",
           actionText: "輸入流通代碼兌換",
         });
+
+        // 2b. 排程管理的橫幅（時間到自動出現、時間過自動消失）：插在
+        // 節慶特惠之後、免費試用之前，照開始時間排序。
+        for (const b of schedData?.banners ?? []) {
+          if (typeof b?.text !== "string" || !b.text) continue;
+          list.push({
+            id: `schedule-banner-${b.id}`,
+            badge: typeof b.badge === "string" && b.badge ? b.badge : "活動快訊",
+            badgeColor: "bg-sky-400 text-sky-950 font-black",
+            text: b.text,
+            actionType: "link",
+            actionText: typeof b.actionText === "string" && b.actionText ? b.actionText : "查看詳情",
+            actionHref: typeof b.actionHref === "string" && b.actionHref ? b.actionHref : "/announcements",
+          });
+        }
+
+        // 2c. 排程上架的公告：同樣加入輪播，點進去看公告一覽。
+        for (const a of schedData?.announcements ?? []) {
+          if (typeof a?.title !== "string" || !a.title) continue;
+          list.push({
+            id: `schedule-announcement-${a.id}`,
+            badge: "公告",
+            badgeColor: "bg-blue-300 text-blue-950 font-black",
+            text: a.title,
+            actionType: "link",
+            actionText: "查看公告",
+            actionHref: "/announcements",
+          });
+        }
 
         // 3. 全站免費試用或折扣活動
         if (campData?.state?.isFreeTrial) {

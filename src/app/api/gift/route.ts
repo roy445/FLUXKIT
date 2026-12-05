@@ -5,19 +5,24 @@ import { and, eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureSeed } from "@/lib/seed";
 import { getGiftConfig } from "@/lib/gift-server";
+import { isGiftOpen } from "@/lib/schedules-server";
 import { GIFT_EVENT_KEY } from "@/lib/gift";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-/** 節慶禮物活動狀態：是否開放、兩段話、使用者是否已領過 */
+/** 節慶禮物活動狀態：是否開放、兩段話、使用者是否已領過。
+ * 開放與否由 isGiftOpen 決定：沒有禮物排程時沿用管理員手動開關；
+ * 有排程時由排程窗口決定（時間到自動開、時間過自動關）。 */
 export async function GET() {
   await ensureSeed();
   const config = await getGiftConfig();
+  const { open, scheduleControlled } = await isGiftOpen();
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json({
-      active: config.isActive,
+      active: open,
+      scheduleControlled,
       message1: config.message1,
       message2: config.message2,
       loggedIn: false,
@@ -47,7 +52,8 @@ export async function GET() {
     claim = null;
   }
   return NextResponse.json({
-    active: config.isActive,
+    active: open,
+    scheduleControlled,
     message1: config.message1,
     message2: config.message2,
     loggedIn: true,

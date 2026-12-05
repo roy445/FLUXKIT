@@ -433,7 +433,10 @@ check("API：POST 支援排程覆寫與恢復自動排程", () => {
 check("provider：排程覆寫要傳進主題解析（否則後台改了排程，前台不跟）", () => {
   const p = readFileSync("src/components/FestivalThemeProvider.tsx", "utf-8");
   assert.ok(p.includes("scheduleOverrides"), "provider must read schedule overrides from /api/festival");
-  assert.ok(p.includes("resolveFestivalTheme(serverTheme, new Date(), scheduleOverrides)"), "provider must resolve with overrides");
+  // 排程管理（/admin/schedules）正在進行中的主題是第 4 個參數：手動指定
+  // 贏它，它贏日期自動排程。舊版只有 3 個參數，排程主題接不進來。
+  assert.ok(p.includes("resolveFestivalTheme(serverTheme, new Date(), scheduleOverrides, scheduledTheme)"), "provider must resolve with overrides + scheduled theme");
+  assert.ok(p.includes("d?.scheduledTheme"), "provider must read the active scheduled theme from /api/festival");
 });
 
 // ---------- 後台排程管理 UI ----------

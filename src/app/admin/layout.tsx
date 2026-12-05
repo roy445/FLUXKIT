@@ -13,6 +13,7 @@ import {
   HardDrive,
   MessageSquare,
   Megaphone,
+  CalendarClock,
   BarChart3,
   ShieldCheck,
   ScrollText,
@@ -26,6 +27,7 @@ export const dynamic = "force-dynamic";
 const NAV = [
   ["總覽", "/admin", <LayoutDashboard key="a" className="h-4 w-4 text-[#0284C7]" />],
   ["營運活動與送點", "/admin/campaigns", <Sparkles key="cp" className="h-4 w-4 text-[#7C3AED]" />],
+  ["排程管理", "/admin/schedules", <CalendarClock key="sch" className="h-4 w-4 text-[#0284C7]" />],
   ["節慶禮物", "/admin/gift", <Gift key="gift" className="h-4 w-4 text-[#DC2626]" />],
   ["會員管理", "/admin/users", <Users key="b" className="h-4 w-4 text-[#0284C7]" />],
   ["方案管理", "/admin/plans", <Crown key="c" className="h-4 w-4 text-[#7C3AED]" />],

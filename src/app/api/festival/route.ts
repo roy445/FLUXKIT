@@ -4,6 +4,7 @@ import { systemSettings} from "@/db/schema";
 import { eq} from "drizzle-orm";
 import { requireAdmin, audit} from "@/lib/auth";
 import { ensureSeed, getSetting} from "@/lib/seed";
+import { getScheduledTheme } from "@/lib/schedules-server";
 import {
 FESTIVAL_THEMES,
 FESTIVAL_SCHEDULE_OVERRIDES_KEY,
@@ -26,7 +27,9 @@ await getSetting(FESTIVAL_SCHEDULE_OVERRIDES_KEY, {}),
 );
 // 排程邊界用台北日期算（伺服器在 UTC，訪客在台灣）。
 const today = dateFromISO(taipeiISODate());
-const effectiveTheme = resolveFestivalTheme(themeKey, today, overrides);
+// 排程管理正在進行中的主題（沒有時為 null，不動既有機制）。
+const scheduledTheme = await getScheduledTheme();
+const effectiveTheme = resolveFestivalTheme(themeKey, today, overrides, scheduledTheme);
 // config 跟著「目前生效」的主題走（不是跟著手動設定值）：自動排程
 // 換季時，橫幅漸層與節慶文案也會跟著換。
 const currentConfig = FESTIVAL_THEMES[effectiveTheme] || FESTIVAL_THEMES.default;
@@ -34,6 +37,7 @@ const currentConfig = FESTIVAL_THEMES[effectiveTheme] || FESTIVAL_THEMES.default
 return NextResponse.json({
 currentTheme: themeKey,
 effectiveTheme,
+scheduledTheme,
 config: currentConfig,
 availableThemes: FESTIVAL_THEMES,
 scheduleOverrides: overrides,

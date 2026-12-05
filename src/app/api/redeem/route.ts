@@ -5,6 +5,7 @@ import { eq, and, desc, sql } from "drizzle-orm";
 import { requireUser, grantCredits } from "@/lib/auth";
 import { ensureSeed } from "@/lib/seed";
 import { validateCsrfOrigin } from "@/lib/security";
+import { isRedeemCodeInWindow } from "@/lib/schedules-server";
 
 export async function GET() {
   await ensureSeed();
@@ -69,6 +70,12 @@ export async function POST(req: Request) {
   // 3. 檢查過期時間
   if (targetCode.expiresAt && new Date(targetCode.expiresAt) < new Date()) {
     return NextResponse.json({ error: "此兌換代碼活動已截止過期" }, { status: 400 });
+  }
+
+  // 3b. 排程窗口：這個代碼有已啟用的排程時，只能在窗口內兌換
+  // （沒有排程的代碼不受影響，沿用原本的規則）。
+  if (!(await isRedeemCodeInWindow(targetCode.id))) {
+    return NextResponse.json({ error: "此兌換代碼不在活動時間內，請留意活動排程" }, { status: 400 });
   }
 
   // 4. 檢查使用次數上限
