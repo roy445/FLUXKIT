@@ -1,7 +1,8 @@
 // 會員制：會員日（每月 17 號）、生日禮、ULTIMATE 搶先體驗、AI 優先處理。
 // 純邏輯（無 DB、無 React），可單元測試；伺服器端扣點以此為準，
 // 前端顯示的折扣價與伺服器共用同一份計算，絕不各寫一份。
-import { checkinPointsForPlan, taipeiDateString } from "./gift";
+import { checkinPointsForPlan } from "./gift";
+import { taipeiDateString, taipeiParts, taipeiYear } from "./taipei";
 
 /** 會員日：每月 17 號（亞洲／台北日期） */
 export const MEMBER_DAY_OF_MONTH = 17;
@@ -46,22 +47,6 @@ export function memberDayDiscountForPlan(planSlug: string): number {
 
 export function birthdayMonthPointsForPlan(planSlug: string): number {
   return BIRTHDAY_MONTH_POINTS[planSlug] ?? 50;
-}
-
-/** 亞洲／台北時區的年月日（簽到、會員日、生日全部以此為準，不用 UTC 日期） */
-export function taipeiParts(date: Date = new Date()): { y: number; m: number; d: number } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Taipei",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  return { y: get("year"), m: get("month"), d: get("day") };
-}
-
-export function taipeiYear(date: Date = new Date()): number {
-  return taipeiParts(date).y;
 }
 
 /** 今天（台北）是不是會員日（每月 17 號） */
@@ -200,4 +185,5 @@ export function isMemberDayString(taipeiDate: string): boolean {
   return taipeiDate.slice(8, 10) === String(MEMBER_DAY_OF_MONTH).padStart(2, "0");
 }
 
-export { taipeiDateString };
+// 台北時間 helpers 的唯一實作在 ./taipei；這裡只轉出口，舊的 import 路徑不變。
+export { taipeiDateString, taipeiParts, taipeiYear };

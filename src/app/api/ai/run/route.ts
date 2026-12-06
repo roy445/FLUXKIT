@@ -10,6 +10,7 @@ import { calculateAiToolCost } from "@/lib/pricing";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
+import { taipeiMidnightUtc } from "@/lib/taipei";
 import {
   editImageWithAi,
   generateImageWithAi,
@@ -123,9 +124,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "提示詞過長（上限 2000 字）" }, { status: 400 });
   }
 
-  // 每日任務上限（與本地工具共用）
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // 每日任務上限（與本地工具共用；台北半夜 00:00 重算，不是伺服器半夜）
+  const today = taipeiMidnightUtc();
   const todayJobs = await db
     .select()
     .from(processingJobs)

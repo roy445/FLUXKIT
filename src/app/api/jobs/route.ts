@@ -8,6 +8,7 @@ import { ensureSeed, getSetting } from "@/lib/seed";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
+import { taipeiMidnightUtc } from "@/lib/taipei";
 
 // H-5: 卡在 processing 超過 30 分鐘的任務（分頁關閉、瀏覽器當機）視為逾時失敗並自動退款。
 // 此處為機會式回收：使用者下次呼叫 GET/POST 時順帶執行（本專案沒有排程器）。
@@ -79,8 +80,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "檔案超過方案容量上限" }, { status: 400 });
   }
 
-  // daily limit
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  // daily limit（台北半夜 00:00 重算，不是伺服器半夜）
+  const today = taipeiMidnightUtc();
   const todayJobs = await db.select().from(processingJobs).where(and(eq(processingJobs.userId, user.id), gte(processingJobs.createdAt, today)));
   if (todayJobs.length >= user.dailyLimit) return NextResponse.json({ error: `已達每日 ${user.dailyLimit} 次上限` }, { status: 429 });
 

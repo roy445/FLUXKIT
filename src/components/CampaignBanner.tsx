@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { RedeemModal } from "./RedeemModal";
 import { FESTIVAL_THEMES, type FestivalThemeConfig, type FestivalCountdown } from "@/lib/festival";
+import { taipeiDateString } from "@/lib/taipei";
 import { TOOLS } from "@/lib/tools";
 import {
   BIRTHDAY_DAY_MAX_USES,
@@ -94,7 +95,7 @@ export function CampaignBanner() {
         });
 
         // 1b. 會員日（台北日期 17 號）：插在永久點數之後。
-        const taipeiDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+        const taipeiDate = taipeiDateString();
         if (isMemberDayString(taipeiDate)) {
           list.push({
             id: "member-day",

@@ -86,10 +86,8 @@ export function checkinPointsForPlan(planSlug: string): number {
   return CHECKIN_POINTS[planSlug] ?? 10;
 }
 
-/** 亞洲／台北時區的今天（YYYY-MM-DD），簽到以此為準，不用 UTC 日期 */
-export function taipeiDateString(date: Date = new Date()): string {
-  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
-}
+// 台北日期的唯一實作在 ./taipei；這裡只轉出口，舊的 import 路徑不變。
+export { taipeiDateString } from "./taipei";
 
 export interface GiftConfig {
   message1: string;

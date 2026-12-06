@@ -22,7 +22,8 @@
     "test:background-jobs": "tsx scripts/test-background-jobs.mts",
     "test:membership": "tsx scripts/test-membership.mts",
     "test:scheduler": "tsx scripts/test-scheduler.mts",
-    "test:revoke-all": "tsx scripts/test-revoke-all.mts"
+    "test:revoke-all": "tsx scripts/test-revoke-all.mts",
+    "test:taipei": "tsx scripts/test-taipei.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

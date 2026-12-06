@@ -1,3 +1,5 @@
+import { taipeiDateString } from "./taipei";
+
 export type FestivalThemeKey =
   | "default"
   | "christmas"
@@ -156,13 +158,9 @@ export function isoOfDate(d: Date): string {
 
 // 台北今天（Asia/Taipei）："2026-12-03"。伺服器在 UTC，訪客在台
 // 灣——排程邊界（例如 12/26 午夜）必須用台北日期算，否則會差一天。
+// 唯一實作在 ./taipei；這裡只保留舊名字給 /api/festival 用。
 export function taipeiISODate(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Taipei",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return taipeiDateString(now);
 }
 
 // YYYY-MM-DD → 本地午夜 Date（給 resolveFestivalTheme 等 Date 參數用）。
