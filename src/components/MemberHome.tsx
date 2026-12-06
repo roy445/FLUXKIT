@@ -9,6 +9,7 @@ import {
   Flame,
   History,
   Sparkles,
+  Star,
   Ticket,
   Wand2,
   LayoutGrid,
@@ -16,6 +17,8 @@ import {
 import { TOOLS, CATEGORY_LABEL, getTool, type ToolDef } from "@/lib/tools";
 import { isEarlyAccessActive } from "@/lib/membership";
 import { ToolTabs } from "@/components/ToolTabs";
+import { PinButton } from "@/components/PinButton";
+import { usePins } from "@/components/usePins";
 import GiftHomeBanner from "@/components/GiftHomeBanner";
 
 export type MemberMe = { name: string; balance: number; planName: string; planSlug: string };
@@ -79,6 +82,7 @@ function ToolCard({ tool, note }: { tool: ToolDef; note?: string }) {
         <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0284C7] transition-transform group-hover:translate-x-1">
           開始使用 <ArrowRight className="h-4 w-4" />
         </span>
+        <PinButton toolId={tool.id} />
       </div>
     </Link>
   );
@@ -107,6 +111,7 @@ function SectionHead({
 export function MemberHome({ me }: { me: MemberMe }) {
   const [popular, setPopular] = useState<PopularTool[] | null>(null);
   const [recent, setRecent] = useState<ToolDef[]>([]);
+  const { enabled: pinsEnabled, pins } = usePins();
 
   useEffect(() => {
     fetch("/api/tools/popular")
@@ -138,6 +143,12 @@ export function MemberHome({ me }: { me: MemberMe }) {
     );
   const newTools = TOOLS.filter((t) => t.isNew && !t.comingSoon);
   const aiTools = TOOLS.filter((t) => t.isAi && !t.comingSoon).slice(0, 6);
+  // 我的收藏：只有開啟收藏功能、且使用者真的有收藏時才顯示。
+  const pinnedList = pinsEnabled
+    ? [...pins]
+        .map((id) => getTool(id))
+        .filter((t): t is ToolDef => !!t && !t.comingSoon)
+    : [];
 
   return (
     <div className="bg-[#F8FAFC]">
@@ -200,6 +211,22 @@ export function MemberHome({ me }: { me: MemberMe }) {
             >
               查看升級方案 <ArrowRight className="h-4 w-4" />
             </Link>
+          </div>
+        </section>
+      )}
+
+      {/* ===== 我的收藏（置頂，只有真的有收藏時才顯示） ===== */}
+      {pinnedList.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
+          <SectionHead
+            icon={<Star className="h-6 w-6 text-[#0284C7]" />}
+            title="我的收藏"
+            sub="你收藏的常用工具，點星星可以取消收藏"
+          />
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {pinnedList.map((t) => (
+              <ToolCard key={t.id} tool={t} />
+            ))}
           </div>
         </section>
       )}

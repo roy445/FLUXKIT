@@ -23,7 +23,12 @@
     "test:membership": "tsx scripts/test-membership.mts",
     "test:scheduler": "tsx scripts/test-scheduler.mts",
     "test:revoke-all": "tsx scripts/test-revoke-all.mts",
-    "test:taipei": "tsx scripts/test-taipei.mts"
+    "test:taipei": "tsx scripts/test-taipei.mts",
+    "test:discovery": "tsx scripts/test-discovery.mts",
+    "test:engagement": "tsx scripts/test-engagement.mts",
+    "test:personalization": "tsx scripts/test-personalization.mts",
+    "test:translation-billing": "tsx scripts/test-translation-billing.mts",
+    "test:admin-features": "tsx scripts/test-admin-features.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

@@ -24,10 +24,11 @@ import {
   LayoutGrid,
   Crown,
   LifeBuoy,
-  Bell,
 } from "lucide-react";
 import { FluxLogo } from "./Logo";
 import { InstallButton } from "./InstallButton";
+import { NotificationBell } from "./NotificationBell";
+import { useDiscoverySettings } from "./useDiscoverySettings";
 import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 
 interface Me {
@@ -59,31 +60,22 @@ export function Header() {
   const [query, setQuery] = useState("");
   const [activeMenu, setActiveMenu] = useState<MenuKey>(null);
   const [mobileExpanded, setMobileExpanded] = useState<string | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { settings: discovery, loaded: discoveryLoaded } = useDiscoverySettings();
   const pathname = usePathname();
 
   useEffect(() => {
-    const refreshInbox = () => {
-      fetch("/api/notifications", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => setUnreadCount((d?.notifications ?? []).filter((item: { isRead: boolean }) => !item.isRead).length))
-        .catch(() => {});
-    };
     const refreshMe = () => {
       fetch("/api/auth/me")
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           setMe(d?.user ?? null);
-          if (d?.user) refreshInbox(); else setUnreadCount(0);
         })
         .catch(() => {});
     };
     refreshMe();
-    const timer = window.setInterval(refreshInbox, 15000);
     window.addEventListener("fluxkit:credits-updated", refreshMe);
     window.addEventListener("fluxkit:auth-updated", refreshMe);
     return () => {
-      window.clearInterval(timer);
       window.removeEventListener("fluxkit:credits-updated", refreshMe);
       window.removeEventListener("fluxkit:auth-updated", refreshMe);
     };
@@ -245,7 +237,7 @@ export function Header() {
       className="sticky top-[env(safe-area-inset-top,0px)] z-50 border-b-2 border-[#E2E8F0] bg-white/95 backdrop-blur-md"
       onMouseLeave={() => setActiveMenu(null)}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-2 sm:gap-4 sm:px-6">
         <Link href="/" className="flex min-h-11 shrink-0 items-center transition hover:opacity-90">
           {/* 頁首標誌不帶副標：副標比字標寬 43px，頁首預算塞不下 */}
           <FluxLogo withSubtext={false} />
@@ -281,10 +273,22 @@ export function Header() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2.5">
           {/* 安裝按鈕已移出頁首列（頁首寬度預算不夠）：桌機版在頁尾，
               手機版在漢堡選單裡。搜尋框固定 w-28，不再 focus 放大——
               放大會把整列推出 1280px 容器，造成橫向捲動。 */}
+          {/* 快速搜尋按鈕：觸控裝置沒有 Cmd/Ctrl+K，<md 顯示按鈕開選單；
+              桌機用原本的搜尋框＋快捷鍵。功能關閉時不出現。 */}
+          {discoveryLoaded && discovery.quickSearchEnabled && (
+            <button
+              onClick={() => window.dispatchEvent(new Event("fluxkit:open-command-palette"))}
+              aria-label="搜尋工具"
+              title="搜尋工具"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7] md:hidden"
+            >
+              <Search className="h-5 w-5" />
+            </button>
+          )}
           <div className="relative hidden md:block">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
             <input
@@ -302,9 +306,10 @@ export function Header() {
 
           {me ? (
             <>
-              {/* 點數餘額固定顯示在頁首列（不可只藏在下拉選單裡）：精簡版
-                  只有錢幣圖示＋數字，點下去進點數流水頁。手機 <sm 沒有寬度
-                  （logo＋鈴鐺＋用戶＋漢堡已佔滿），餘額維持在用戶下拉選單裡。 */}
+              {/* 點數餘額固定顯示在頁首列（不可只藏在下拉選單裡）：桌機
+                  精簡版是錢幣圖示＋數字＋「點」；<sm 寬度只夠放數字版
+                  chip（錢幣圖示＋數字，不寫「點」），點下去一樣進點數
+                  流水頁。功能關閉時手機維持舊行為（餘額只在下拉選單）。 */}
               <Link
                 href="/dashboard/credits"
                 title="點數餘額"
@@ -313,17 +318,25 @@ export function Header() {
                 <Coins className="h-3.5 w-3.5" />
                 {me.balance} 點
               </Link>
-              <Link href="/dashboard/notifications" aria-label="站內信箱" title="站內信箱" className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0284C7]">
-                <Bell className="h-5 w-5" />
-                {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
-              </Link>
+              {discoveryLoaded && discovery.mobilePointsChipEnabled && (
+                <Link
+                  href="/dashboard/credits"
+                  title="點數餘額"
+                  aria-label={`點數餘額 ${me.balance} 點`}
+                  className="flex min-h-11 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border-2 border-[#E2E8F0] bg-white px-1.5 py-1 text-xs font-black text-[#0369A1] transition hover:border-[#0284C7] hover:bg-[#F0F9FF] sm:hidden"
+                >
+                  <Coins className="h-3.5 w-3.5 max-[399px]:hidden" />
+                  {me.balance}
+                </Link>
+              )}
+              <NotificationBell enabled={discoveryLoaded && discovery.jobNotificationsEnabled} />
               {/* 點數膠囊已移出頁首列（寬度預算不夠）：餘額改顯示在下方
                   用戶下拉選單頂部，點數流水頁不變。 */}
 
               <div className="relative">
                 <button
                   onClick={() => setMenu(!menu)}
-                  className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border-2 bg-white py-1 pl-1 pr-3 text-xs font-bold text-[#0F172A] transition hover:shadow-md ${
+                  className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border-2 bg-white py-1 pl-1 pr-2 text-xs font-bold text-[#0F172A] transition hover:shadow-md sm:pr-3 ${
                     (me.planName || "").toLowerCase().includes("ultimate")
                       ? "border-cyan-400 ring-2 ring-cyan-400/20"
                       : Boolean(me.canProMode)

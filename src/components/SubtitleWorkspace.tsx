@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, Sparkles, Captions, Plus, Trash2, PencilLine } from "lucide-react";
+import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, Sparkles, Captions, Plus, Trash2, PencilLine, Languages } from "lucide-react";
 import { getTool } from "@/lib/tools";
 import { formatBytes, type OutFile } from "@/lib/engine";
 import { transcribeVideo, burnSubtitles } from "@/lib/engine/subtitles";
@@ -33,6 +33,12 @@ export function SubtitleWorkspace() {
   const [burnIn, setBurnIn] = useState(true);
   const [segments, setSegments] = useState<SubtitleSegment[]>([]);
   const [error, setError] = useState("");
+  // AI 翻譯（字幕翻譯功能）：翻譯整份字幕，時間軸不變；成功才扣點。
+  const [translateSettings, setTranslateSettings] = useState<{ enabled: boolean; pricePoints: number } | null>(null);
+  const [targetLanguage, setTargetLanguage] = useState("en");
+  const [translated, setTranslated] = useState<SubtitleSegment[] | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState("");
   // 工作狀態住在背景執行器（JobRunner，掛在 layout）：辨識與匯出
   // 都在背景跑，站內換頁不中斷；回到本頁就從這裡接回顯示。
   // 進度由它保證只升不降；辨識結果（segments）存在工作的 data 裡，
@@ -67,6 +73,7 @@ export function SubtitleWorkspace() {
   useEffect(() => {
     fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null)).then((d) => d && setMe(d.user)).catch(() => {});
     fetch("/api/campaigns").then((r) => (r.ok ? r.json() : null)).then((d) => d?.state && setCampaign(d.state)).catch(() => {});
+    fetch("/api/features/public").then((r) => (r.ok ? r.json() : null)).then((d) => d?.subtitleTranslation && setTranslateSettings(d.subtitleTranslation)).catch(() => {});
   }, []);
 
   useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); if (vttUrl) URL.revokeObjectURL(vttUrl); }, [videoUrl, vttUrl]);
@@ -129,12 +136,14 @@ export function SubtitleWorkspace() {
   function updateSegment(i: number, patch: Partial<SubtitleSegment>) {
     const next = segments.map((s, x) => (x === i ? { ...s, ...patch } : s));
     setSegments(next);
+    setTranslated(null);
     refreshVtt(next);
   }
 
   function removeSegment(i: number) {
     const next = segments.filter((_, x) => x !== i);
     setSegments(next);
+    setTranslated(null);
     refreshVtt(next);
   }
 
@@ -142,7 +151,31 @@ export function SubtitleWorkspace() {
     const lastEnd = segments.length ? segments[segments.length - 1].end : 0;
     const next = [...segments, { start: lastEnd, end: lastEnd + 2, text: "" }];
     setSegments(next);
+    setTranslated(null);
     refreshVtt(next);
+  }
+
+  async function runTranslate() {
+    if (!segments.length) return;
+    if (!me) { setTranslateError("請先登入才能使用 AI 翻譯"); return; }
+    setTranslateError("");
+    setTranslating(true);
+    setTranslated(null);
+    try {
+      const res = await fetch("/api/subtitles/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ segments, targetLanguage, sourceLanguage: language }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setTranslateError(data.error ?? "翻譯失敗，請稍後再試"); return; }
+      setTranslated(data.segments as SubtitleSegment[]);
+      if (typeof data.balance === "number") setMe((m) => (m ? { ...m, balance: data.balance } : m));
+    } catch {
+      setTranslateError("網路連線失敗，請稍後再試。");
+    } finally {
+      setTranslating(false);
+    }
   }
 
   async function runExport() {
@@ -333,6 +366,78 @@ export function SubtitleWorkspace() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {(step === "edit" || step === "exporting" || step === "done") && segments.length > 0 && translateSettings?.enabled && (
+          <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
+            <h3 className="flex items-center gap-2 font-black text-[#0F172A]"><Languages className="h-4 w-4 text-[#0284C7]" /> AI 翻譯字幕</h3>
+            <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[#475569]">
+              把整份字幕翻譯成另一種語言，時間軸不變。翻譯成功才扣 {translateSettings.pricePoints} 點，失敗不扣點。
+            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <select
+                value={targetLanguage}
+                onChange={(e) => { setTargetLanguage(e.target.value); setTranslated(null); }}
+                className={`${selectCls} sm:flex-1`}
+                aria-label="翻譯目標語言"
+              >
+                {SUPPORTED_LANGUAGES.filter((o) => o.value !== language).map((o) => (
+                  <option key={o.value} value={o.value}>翻譯成{o.label}</option>
+                ))}
+              </select>
+              <button
+                onClick={runTranslate}
+                disabled={translating || !me}
+                className="btn-shine flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0284C7] px-5 py-2.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
+              >
+                {translating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Languages className="h-4 w-4" />}
+                {translating ? "翻譯中…" : `開始翻譯（${translateSettings.pricePoints} 點）`}
+              </button>
+            </div>
+            {!me && (
+              <p className="mt-2 text-xs font-semibold text-[#475569]">
+                <Link href="/login" className="text-[#0284C7] underline font-bold">登入帳號</Link> 後才能使用 AI 翻譯。
+              </p>
+            )}
+            {translateError && (
+              <div className="mt-3 flex gap-2 rounded-2xl border-2 border-red-300 bg-red-50 p-3 text-sm font-bold text-red-800">
+                <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
+                <div className="flex-1">{translateError}</div>
+              </div>
+            )}
+            {translated && translated.length > 0 && (
+              <div className="mt-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-black text-[#0F172A]">
+                    翻譯完成（{translated.length} 句，{SUPPORTED_LANGUAGES.find((o) => o.value === targetLanguage)?.label}）
+                  </p>
+                </div>
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {translated.map((s, i) => (
+                    <div key={i} className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                      <p className="text-[11px] font-bold text-[#64748B]">{fmtTime(s.start)} – {fmtTime(s.end)}</p>
+                      <p className="mt-0.5 text-sm font-bold text-[#0F172A]">{s.text}</p>
+                      <p className="mt-0.5 text-xs font-medium text-[#64748B]">{segments[i]?.text ?? ""}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <button
+                    onClick={() => downloadBlob(new Blob([toSRT(translated)], { type: "text/plain" }), `${(file?.name ?? "subtitles").replace(/\.[^.]+$/, "")}-translated.srt`)}
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0284C7] px-4 py-2.5 text-xs font-black text-white hover:bg-[#0369A1] transition"
+                  >
+                    <Download className="h-4 w-4" /> 下載翻譯 SRT
+                  </button>
+                  <button
+                    onClick={() => downloadBlob(new Blob([toVTT(translated)], { type: "text/vtt" }), `${(file?.name ?? "subtitles").replace(/\.[^.]+$/, "")}-translated.vtt`)}
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#0284C7] bg-white px-4 py-2.5 text-xs font-black text-[#0284C7] hover:bg-[#E0F2FE] transition"
+                  >
+                    <Download className="h-4 w-4" /> 下載翻譯 VTT
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

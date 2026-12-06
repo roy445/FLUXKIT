@@ -11,6 +11,11 @@ import { formatBytes } from "@/lib/format";
 import { getTool } from "@/lib/tools";
 import { useJobRunner } from "./JobRunner";
 import { applyMemberPricing } from "@/lib/membership";
+import {
+  brandKitPositionToVideoFraction,
+  brandKitToWatermark,
+  type BrandKitPosition,
+} from "@/lib/personalization";
 
 const VID_WM_TOOL = getTool("vid-watermark")!;
 
@@ -54,6 +59,14 @@ export function VideoWatermarkWorkspace() {
   }, [myJob]);
   const [me, setMe] = useState<Me | null>(null);
   const [isFreeTrial, setIsFreeTrial] = useState(false);
+  // 品牌工具箱預設（僅功能開啟時）：文字／位置／不透明度。
+  // 只有使用者還沒動過的欄位才套用一次，套用後仍可自由修改。
+  const [brandKit, setBrandKit] = useState<{ text: string | null; opacity: number | null; position: BrandKitPosition | null } | null>(null);
+  const [kitApplied, setKitApplied] = useState(false);
+  const textTouchedRef = useRef(false);
+  const opacityTouchedRef = useRef(false);
+  const posTouchedRef = useRef(false);
+  const kitAppliedRef = useRef(false);
   const dragRef = useRef(false);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const frameRef = useRef<HTMLDivElement>(null);
@@ -67,7 +80,25 @@ export function VideoWatermarkWorkspace() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d?.state?.isFreeTrial && setIsFreeTrial(true))
       .catch(() => {});
+    fetch("/api/brand-kit")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.enabled && d?.kit && setBrandKit(brandKitToWatermark(d.kit)))
+      .catch(() => {});
   }, []);
+
+  // 品牌工具箱載入後套用一次（只動使用者還沒改過的欄位）。
+  useEffect(() => {
+    if (!brandKit || kitAppliedRef.current) return;
+    kitAppliedRef.current = true;
+    let applied = false;
+    if (brandKit.text && !textTouchedRef.current) { setText(brandKit.text); applied = true; }
+    if (brandKit.opacity !== null && !opacityTouchedRef.current) { setOpacity(brandKit.opacity); applied = true; }
+    if (brandKit.position && !posTouchedRef.current) {
+      setPos(brandKitPositionToVideoFraction(brandKit.position));
+      applied = true;
+    }
+    if (applied) setKitApplied(true);
+  }, [brandKit]);
 
   const isPro = me?.canProMode ?? false;
   const baseCost = 30;
@@ -117,6 +148,7 @@ export function VideoWatermarkWorkspace() {
 
   function onPointerMove(e: React.PointerEvent) {
     if (!dragRef.current || step !== 2) return;
+    posTouchedRef.current = true;
     const p = framePos(e);
     setPos({
       x: Math.min(Math.max(p.x - dragOffsetRef.current.x, 0), 1),
@@ -354,11 +386,16 @@ export function VideoWatermarkWorkspace() {
             <Type className="h-4 w-4 text-[#0284C7]" />
             浮水印設定
           </h3>
+          {kitApplied && (
+            <p className="rounded-xl bg-sky-50 p-2.5 text-xs font-bold text-[#0369A1] border border-sky-200">
+              已套用品牌工具箱的浮水印預設（文字／位置／不透明度），仍可自由修改。
+            </p>
+          )}
           <div>
             <label className="mb-1 block text-xs font-black text-[#0F172A]">浮水印文字</label>
             <input
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => { textTouchedRef.current = true; setText(e.target.value); }}
               placeholder="例如：© Wei"
               className="w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]"
             />
@@ -375,7 +412,7 @@ export function VideoWatermarkWorkspace() {
               <span>不透明度</span>
               <span className="text-[#0284C7]">{Math.round(opacity * 100)}%</span>
             </div>
-            <input type="range" min={0.05} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="w-full accent-[#0284C7]" />
+            <input type="range" min={0.05} max={1} step={0.05} value={opacity} onChange={(e) => { opacityTouchedRef.current = true; setOpacity(Number(e.target.value)); }} className="w-full accent-[#0284C7]" />
           </div>
           <div>
             <div className="flex justify-between text-xs font-bold text-[#0F172A] mb-1">

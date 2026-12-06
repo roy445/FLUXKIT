@@ -13,6 +13,11 @@ import { formatBytes } from "@/lib/format";
 import { getTool } from "@/lib/tools";
 import { useJobRunner } from "./JobRunner";
 import { applyMemberPricing } from "@/lib/membership";
+import {
+  brandKitPositionToImagePoint,
+  brandKitToWatermark,
+  type BrandKitPosition,
+} from "@/lib/personalization";
 
 const WM_TOOL = getTool("img-watermark")!;
 const WM_STEPS = ["上傳", "調整浮水印", "確認預覽", "完成"];
@@ -54,6 +59,15 @@ export function WatermarkWorkspace() {
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [isFreeTrial, setIsFreeTrial] = useState(false);
+  // 品牌工具箱預設（僅功能開啟時）：文字／位置／不透明度。
+  // 本工作區只有文字浮水印，Logo 圖片用不上，只預填這三項；
+  // 只有使用者還沒動過的欄位才套用，套用後仍可自由修改。
+  const [brandKit, setBrandKit] = useState<{ text: string | null; opacity: number | null; position: BrandKitPosition | null } | null>(null);
+  const [kitApplied, setKitApplied] = useState(false);
+  const textTouchedRef = useRef(false);
+  const opacityTouchedRef = useRef(false);
+  const posTouchedRef = useRef(false);
+  const kitAppliedRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const dragRef = useRef<"move" | "resize" | null>(null);
@@ -68,7 +82,26 @@ export function WatermarkWorkspace() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d?.state?.isFreeTrial && setIsFreeTrial(true))
       .catch(() => {});
+    fetch("/api/brand-kit")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.enabled && d?.kit && setBrandKit(brandKitToWatermark(d.kit)))
+      .catch(() => {});
   }, []);
+
+  // 圖片載入後（才知道尺寸、才能換算位置）套用一次品牌工具箱預設。
+  useEffect(() => {
+    if (!brandKit || !imgSize.w || kitAppliedRef.current) return;
+    kitAppliedRef.current = true;
+    let applied = false;
+    if (brandKit.text && !textTouchedRef.current) { setText(brandKit.text); applied = true; }
+    if (brandKit.opacity !== null && !opacityTouchedRef.current) { setOpacity(brandKit.opacity); applied = true; }
+    if (brandKit.position && !posTouchedRef.current) {
+      setPos(brandKitPositionToImagePoint(brandKit.position, imgSize.w, imgSize.h, fontSize));
+      applied = true;
+    }
+    if (applied) setKitApplied(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brandKit, imgSize]);
 
   const isPro = me?.canProMode ?? false;
   const baseCost = WM_TOOL.creditCost; // 15
@@ -85,6 +118,7 @@ export function WatermarkWorkspace() {
       return;
     }
     setFile(f); dismissJob(); setError("");
+    kitAppliedRef.current = false; setKitApplied(false);
     const url = URL.createObjectURL(f);
     setOriginalUrl(url);
     const img = new Image();
@@ -100,6 +134,7 @@ export function WatermarkWorkspace() {
   function resetAll() {
     setFile(null); dismissJob(); setError(""); setOriginalUrl(null);
     imgRef.current = null;
+    kitAppliedRef.current = false; setKitApplied(false);
     setStep(1);
   }
 
@@ -162,6 +197,7 @@ export function WatermarkWorkspace() {
 
   function onPointerMove(e: React.PointerEvent) {
     if (!dragRef.current || !imgSize.w) return;
+    posTouchedRef.current = true;
     const p = canvasPos(e);
     if (dragRef.current === "move") {
       setPos({
@@ -181,6 +217,7 @@ export function WatermarkWorkspace() {
 
   function setPreset(preset: "center" | "corner" | "top-left" | "top-right" | "bottom-left") {
     if (!imgSize.w) return;
+    posTouchedRef.current = true;
     const m = 20;
     if (preset === "center") setPos({ x: imgSize.w / 2, y: imgSize.h / 2 });
     else if (preset === "corner") setPos({ x: imgSize.w - m - 60, y: imgSize.h - m - fontSize / 2 });
@@ -378,11 +415,16 @@ export function WatermarkWorkspace() {
             <Type className="h-4 w-4 text-[#0284C7]" />
             浮水印設定
           </h3>
+          {kitApplied && (
+            <p className="rounded-xl bg-sky-50 p-2.5 text-xs font-bold text-[#0369A1] border border-sky-200">
+              已套用品牌工具箱的浮水印預設（文字／位置／不透明度），仍可自由修改。
+            </p>
+          )}
           <div>
             <label className="mb-1 block text-xs font-black text-[#0F172A]">浮水印文字</label>
             <input
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => { textTouchedRef.current = true; setText(e.target.value); }}
               placeholder="例如：© Wei"
               className="w-full rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2.5 min-h-11 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]"
             />
@@ -399,7 +441,7 @@ export function WatermarkWorkspace() {
               <span>不透明度</span>
               <span className="text-[#0284C7]">{Math.round(opacity * 100)}%</span>
             </div>
-            <input type="range" min={0.05} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} className="w-full accent-[#0284C7]" />
+            <input type="range" min={0.05} max={1} step={0.05} value={opacity} onChange={(e) => { opacityTouchedRef.current = true; setOpacity(Number(e.target.value)); }} className="w-full accent-[#0284C7]" />
           </div>
           <div>
             <div className="flex justify-between text-xs font-bold text-[#0F172A] mb-1">

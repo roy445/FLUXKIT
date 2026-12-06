@@ -1,0 +1,55 @@
+// 伺服器端專用：讀取 12 項新功能的管理員設定（DB systemSettings，缺 key 時用程式預設值補齊）。
+// 本檔案 import seed → db → pg，絕對不要被客戶端元件 import（會把 pg 打進瀏覽器 bundle，build 失敗）。
+// 客戶端只需要 key/預設值時 import "@/lib/feature-settings"。
+import { getSetting } from "@/lib/seed";
+import {
+  DEFAULT_ANNUAL_BILLING,
+  DEFAULT_BRAND_KIT,
+  DEFAULT_CREDIT_PACKS,
+  DEFAULT_JOBS_LIST,
+  DEFAULT_JOB_NOTIFICATIONS,
+  DEFAULT_MOBILE_POINTS_CHIP,
+  DEFAULT_ONBOARDING,
+  DEFAULT_PINNED_TOOLS,
+  DEFAULT_QUESTS,
+  DEFAULT_QUICK_SEARCH,
+  DEFAULT_SOCIAL_PRESETS,
+  DEFAULT_SUBTITLE_TRANSLATION,
+  FEATURE_ANNUAL_BILLING,
+  FEATURE_BRAND_KIT,
+  FEATURE_CREDIT_PACKS,
+  FEATURE_JOBS_LIST,
+  FEATURE_JOB_NOTIFICATIONS,
+  FEATURE_MOBILE_POINTS_CHIP,
+  FEATURE_ONBOARDING,
+  FEATURE_PINNED_TOOLS,
+  FEATURE_QUESTS,
+  FEATURE_QUICK_SEARCH,
+  FEATURE_SOCIAL_PRESETS,
+  FEATURE_SUBTITLE_TRANSLATION,
+} from "@/lib/feature-settings";
+
+/** 讀一個功能設定；DB 缺 key 時用程式預設值補齊（物件型設定會逐鍵合併）。 */
+export async function getFeatureSetting<T>(key: string, fallback: T): Promise<T> {
+  const raw = await getSetting(key, fallback);
+  if (
+    raw !== null && typeof raw === "object" && !Array.isArray(raw) &&
+    fallback !== null && typeof fallback === "object" && !Array.isArray(fallback)
+  ) {
+    return { ...(fallback as Record<string, unknown>), ...(raw as Record<string, unknown>) } as T;
+  }
+  return (raw ?? fallback) as T;
+}
+
+export const getQuickSearchSettings = () => getFeatureSetting(FEATURE_QUICK_SEARCH, DEFAULT_QUICK_SEARCH);
+export const getMobilePointsChipSettings = () => getFeatureSetting(FEATURE_MOBILE_POINTS_CHIP, DEFAULT_MOBILE_POINTS_CHIP);
+export const getJobsListSettings = () => getFeatureSetting(FEATURE_JOBS_LIST, DEFAULT_JOBS_LIST);
+export const getOnboardingSettings = () => getFeatureSetting(FEATURE_ONBOARDING, DEFAULT_ONBOARDING);
+export const getPinnedToolsSettings = () => getFeatureSetting(FEATURE_PINNED_TOOLS, DEFAULT_PINNED_TOOLS);
+export const getSocialPresetsSettings = () => getFeatureSetting(FEATURE_SOCIAL_PRESETS, DEFAULT_SOCIAL_PRESETS);
+export const getSubtitleTranslationSettings = () => getFeatureSetting(FEATURE_SUBTITLE_TRANSLATION, DEFAULT_SUBTITLE_TRANSLATION);
+export const getQuestsSettings = () => getFeatureSetting(FEATURE_QUESTS, DEFAULT_QUESTS);
+export const getJobNotificationsSettings = () => getFeatureSetting(FEATURE_JOB_NOTIFICATIONS, DEFAULT_JOB_NOTIFICATIONS);
+export const getBrandKitSettings = () => getFeatureSetting(FEATURE_BRAND_KIT, DEFAULT_BRAND_KIT);
+export const getAnnualBillingSettings = () => getFeatureSetting(FEATURE_ANNUAL_BILLING, DEFAULT_ANNUAL_BILLING);
+export const getCreditPacksSettings = () => getFeatureSetting(FEATURE_CREDIT_PACKS, DEFAULT_CREDIT_PACKS);

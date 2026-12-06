@@ -12,6 +12,7 @@ import { BeforeAfter } from "./BeforeAfter";
 import { cropFileToMask, maskCanvasToFile } from "@/lib/engine/region";
 import { runAiTool, fileToBase64, base64ToBlob } from "@/lib/ai-client";
 import { downloadBlob } from "@/lib/download";
+import { socialPresetRatio, socialPresetResizeParams, type SocialPresetLike } from "@/lib/personalization";
 import { calculateDynamicToolCost, calculateAiToolCost, type ActiveCampaignState } from "@/lib/pricing";
 import { applyMemberPricing } from "@/lib/membership";
 import { useJobRunner } from "./JobRunner";
@@ -123,6 +124,10 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   const [meChecked, setMeChecked] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [presetName, setPresetName] = useState("");
+  // 社群尺寸預設（僅 img-resize / img-crop）：照管理員設定的清單原樣顯示，
+  // 只顯示開啟中的預設；功能關閉或未登入時不顯示。
+  const [socialPresets, setSocialPresets] = useState<SocialPresetLike[]>([]);
+  const [activeSocialPreset, setActiveSocialPreset] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [campaign, setCampaign] = useState<ActiveCampaignState>({ isFreeTrial: false, discountPercent: 0 });
   // AI 模式（雲端運算）：僅 tool.ai 存在的工具有。
@@ -155,6 +160,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     fetch("/api/campaigns")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d?.state && setCampaign(d.state))
+      .catch(() => {});
+
+    fetch("/api/social-presets")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.enabled && setSocialPresets(d.presets ?? []))
       .catch(() => {});
   }, []);
 
@@ -411,6 +421,22 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     loadPresets();
   }
 
+  // 社群尺寸預設（僅 img-resize / img-crop）：點一下就把預設尺寸寫進
+  // 本次工作的實際參數，引擎會直接用這些參數輸出。
+  // resize：寬＋高＋關掉鎖定比例，否則引擎只會等比縮進框內；
+  // crop：寫入約分後的長寬比，引擎依該比例置中裁切。
+  function applySocialPreset(p: SocialPresetLike) {
+    if (toolId === "img-resize") {
+      setParams({ ...params, ...socialPresetResizeParams(p) });
+    } else if (toolId === "img-crop") {
+      setParams({ ...params, ratio: socialPresetRatio(p) });
+    }
+    setActiveSocialPreset(p.id);
+  }
+
+  const showSocialPresets =
+    (toolId === "img-resize" || toolId === "img-crop") && socialPresets.length > 0;
+
   return (
     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-5">
@@ -653,6 +679,38 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
 
         {!tool.noFileInput && (
         <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm">
+          {showSocialPresets && (
+            <div className="mb-4">
+              <h3 className="mb-2 text-sm font-black text-[#0F172A]">社群尺寸</h3>
+              <div className="flex flex-wrap gap-2">
+                {socialPresets.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applySocialPreset(p)}
+                    aria-pressed={activeSocialPreset === p.id}
+                    title={
+                      toolId === "img-resize"
+                        ? `套用 ${p.width}×${p.height}px 精確尺寸`
+                        : `套用 ${socialPresetRatio(p)} 裁切比例`
+                    }
+                    className={`min-h-11 rounded-full border-2 px-3.5 py-2 text-xs font-black transition ${
+                      activeSocialPreset === p.id
+                        ? "border-[#0284C7] bg-[#0284C7] text-white"
+                        : "border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#0284C7] hover:text-[#0284C7]"
+                    }`}
+                  >
+                    {p.name} · {p.width}×{p.height}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">
+                {toolId === "img-resize"
+                  ? "點一下套用精確尺寸（輸出就是這個長寬）"
+                  : "點一下套用裁切比例（依該比例置中裁切）"}
+              </p>
+            </div>
+          )}
           <div className="mb-4 flex rounded-2xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
             <button
               onClick={() => setMode("basic")}
@@ -677,7 +735,7 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
               <p className="text-sm font-medium text-[#475569]">此工具使用最佳化預設參數，直接開始處理即可。</p>
             )}
             {activeParams.map((p) => (
-              <ParamField key={p.key} p={p} value={params[p.key]} onChange={(v) => setParams({ ...params, [p.key]: v })} />
+              <ParamField key={p.key} p={p} value={params[p.key]} onChange={(v) => { setActiveSocialPreset(null); setParams({ ...params, [p.key]: v }); }} />
             ))}
           </div>
         </div>

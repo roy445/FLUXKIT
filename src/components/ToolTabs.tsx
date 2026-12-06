@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { TOOLS, CATEGORY_LABEL, type ToolCategory } from "@/lib/tools";
 import { isEarlyAccessActive } from "@/lib/membership";
+import { PinButton } from "@/components/PinButton";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 const CATS: ToolCategory[] = ["image", "video", "pdf", "audio", "document", "file"];
@@ -94,9 +95,12 @@ export function ToolTabs() {
                       即將推出
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0284C7] group-hover:translate-x-1 transition-transform">
-                      開始使用 <ArrowRight className="h-4 w-4" />
-                    </span>
+                    <>
+                      <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0284C7] group-hover:translate-x-1 transition-transform">
+                        開始使用 <ArrowRight className="h-4 w-4" />
+                      </span>
+                      <PinButton toolId={t.id} />
+                    </>
                   )}
                 </div>
               </>

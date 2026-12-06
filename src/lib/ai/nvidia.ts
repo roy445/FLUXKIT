@@ -11,6 +11,11 @@
 //
 // 注意：NVIDIA 託管 API 上沒有 Real-ESRGAN、LaMa、RMBG 這類模型，本專案
 // 不宣稱使用它們。FLUX.1 Kontext 是「生成式編輯」，不是真正的超解析度。
+//
+// 字幕翻譯用的文字模型：nvidia/nemotron-3.5-bolt-e4b（chat completions）。
+// 2026-12-06 直接查 live /v1/models 清單確認它在列（同一份清單已無
+// nvidia/nemotron-ocr-v1 與 meta/llama-3.1-8b-instruct，兩者絕不能用）。
+// 模型 ID 由管理員在功能設定填入，本檔案不寫死翻譯模型。
 
 export type NvidiaModelId =
   | "black-forest-labs/flux.1-kontext-dev"
@@ -54,6 +59,7 @@ export class AiError extends Error {
 }
 
 import { aiMaxRetriesForPlan, AI_PRIORITY_SLOT_RESERVE } from "../membership";
+import { parseTranslationResponse } from "../translation";
 
 function aiBaseUrl(): string {
   return (process.env.NVIDIA_API_BASE_URL ?? "https://ai.api.nvidia.com").replace(/\/$/, "");
@@ -315,6 +321,51 @@ export async function testNvidiaConnection(): Promise<AiConnectionTestResult> {
   const reply = typeof content?.content === "string" ? (content.content as string).trim() : "";
   if (!reply) throw new AiError("UPSTREAM", "連線測試未收到回應，請稍後再試", 502);
   return { latencyMs: Date.now() - start, reply };
+}
+
+export interface AiTranslationResult {
+  texts: string[];
+  latencyMs: number;
+}
+
+/**
+ * 字幕翻譯：文字模型 chat completions（integrate 端點）。
+ * 模型 ID 由呼叫端傳入（來自管理員在功能設定填的值）；回傳經嚴格解析，
+ * 句數不符或格式異常時拋錯，呼叫端不得扣點、不得回傳原文充數。
+ */
+export async function translateTextsWithAi(opts: {
+  model: string;
+  system: string;
+  user: string;
+  expectedCount: number;
+  /** 呼叫者的方案：ULTIMATE 在 AI 忙線時重試更多次＋速率桶溢出額度。 */
+  planSlug?: string;
+}): Promise<AiTranslationResult> {
+  const start = Date.now();
+  const data = await callNvidia(
+    `${integrateBaseUrl()}/v1/chat/completions`,
+    {
+      model: opts.model,
+      messages: [
+        { role: "system", content: opts.system },
+        { role: "user", content: opts.user },
+      ],
+      max_tokens: 8192,
+      temperature: 0.2,
+    },
+    { timeoutMs: 60_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
+  );
+  const d = data as Record<string, unknown>;
+  const choices = d?.choices as Array<Record<string, unknown>> | undefined;
+  const content = choices?.[0]?.message as Record<string, unknown> | undefined;
+  const raw = typeof content?.content === "string" ? content.content : "";
+  if (!raw.trim()) throw new AiError("UPSTREAM", "翻譯未收到回應，請稍後再試", 502);
+  try {
+    return { texts: parseTranslationResponse(raw, opts.expectedCount), latencyMs: Date.now() - start };
+  } catch (e) {
+    if (e instanceof AiError) throw e;
+    throw new AiError("UPSTREAM", e instanceof Error ? e.message : "翻譯回應格式異常，請再試一次", 502);
+  }
 }
 
 export interface AiOcrResult {

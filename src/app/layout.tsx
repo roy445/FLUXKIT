@@ -12,6 +12,7 @@ import { FestivalBelowHeader } from "@/components/FestivalBelowHeader";
 import { FestivalDecorations } from "@/components/FestivalDecorations";
 import { FestivalThemeProvider } from "@/components/FestivalThemeProvider";
 import { JobRunnerProvider } from "@/components/JobRunner";
+import { CommandPalette } from "@/components/CommandPalette";
 
 export const metadata: Metadata = {
   title: "FLUXKIT — Everything You Need. One Powerful Workspace.",
@@ -41,6 +42,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </Script>
         <PwaRegister />
         <NavigationProgress />
+        {/* Ctrl+K 快速搜尋掛在 layout：元件內部讀 /api/discovery-settings，
+            feature_quick_search 關閉時不掛載、不監聽、不顯示。 */}
+        <CommandPalette />
         <FestivalThemeProvider>
           <FestivalDecorations />
           {/* Announcement strip (its own relative wrapper; the banner is

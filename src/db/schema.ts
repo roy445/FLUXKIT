@@ -173,6 +173,40 @@ export const announcements = pgTable("announcements", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+/** 12 項新功能共用表（2026-12-06）：釘選工具、品牌包、每週任務完成紀錄、新手導覽進度。 */
+export const pinnedTools = pgTable("pinned_tools", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  toolId: text("tool_id").notNull(),
+  pinnedAt: timestamp("pinned_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_pinned_tool").on(t.userId, t.toolId)]);
+
+export const brandKits = pgTable("brand_kits", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  logoUrl: text("logo_url"),
+  watermarkText: text("watermark_text"),
+  watermarkPosition: text("watermark_position").notNull().default("bottom-right"),
+  watermarkOpacity: integer("watermark_opacity").notNull().default(50),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const questCompletions = pgTable("quest_completions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  questId: text("quest_id").notNull(),
+  weekKey: text("week_key").notNull(),
+  pointsAwarded: integer("points_awarded").notNull().default(0),
+  completedAt: timestamp("completed_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("uq_quest_completion").on(t.userId, t.questId, t.weekKey)]);
+
+export const onboardingProgress = pgTable("onboarding_progress", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  completedSteps: jsonb("completed_steps").$type<string[]>().notNull().default([]),
+  bonusClaimed: boolean("bonus_claimed").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const systemSettings = pgTable("system_settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").$type<unknown>().notNull(),

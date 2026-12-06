@@ -185,9 +185,14 @@ export async function refundCredits(userId: string, amount: number, jobId: strin
   await db.insert(creditTransactions).values({ userId, type: "refund", amount, balanceAfter: newBalance, jobId, note });
 }
 
-export async function assignPlan(userId: string, planId: string) {
+export async function assignPlanWithDays(userId: string, planId: string, days: number) {
   await db.update(users).set({ planId, updatedAt: new Date() }).where(eq(users.id, userId));
-  await db.insert(subscriptions).values({ userId, planId, status: "active", expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) });
+  await db.insert(subscriptions).values({ userId, planId, status: "active", expiresAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000) });
+}
+
+/** 月繳開通：訂閱有效期 30 天（年繳請用 assignPlanWithDays(..., 365)）。 */
+export async function assignPlan(userId: string, planId: string) {
+  await assignPlanWithDays(userId, planId, 30);
 }
 
 export async function audit(adminId: string, action: string, targetType: string, targetId?: string, details?: string) {

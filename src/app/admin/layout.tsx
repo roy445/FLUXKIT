@@ -20,6 +20,7 @@ import {
   Settings,
   BrainCircuit,
   Gift,
+  SlidersHorizontal,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ const NAV = [
   ["安全防護", "/admin/security", <ShieldCheck key="k" className="h-4 w-4 text-emerald-600" />],
   ["稽核日誌", "/admin/audit-logs", <ScrollText key="l" className="h-4 w-4 text-[#0284C7]" />],
   ["系統設定", "/admin/settings", <Settings key="m" className="h-4 w-4 text-[#0284C7]" />],
+  ["功能設定", "/admin/features", <SlidersHorizontal key="feat" className="h-4 w-4 text-[#0284C7]" />],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -61,7 +63,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <p className="mt-1 font-black text-sm text-[#0F172A]">{user.name}</p>
             <p className="text-xs text-[#64748B] font-medium">{user.email}</p>
           </div>
-          {/* 手機版：側邊導覽改成橫向捲動的膠囊列（16 個連結直排會把內容
+          {/* 手機版：側邊導覽改成橫向捲動的膠囊列（18 個連結直排會把內容
               擠到 600px 以下）；桌機維持直欄。捲動只在導覽列內部。 */}
           <nav className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
             {NAV.map(([l, h, ic]) => (

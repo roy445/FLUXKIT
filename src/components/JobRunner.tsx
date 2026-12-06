@@ -51,6 +51,11 @@ export interface StartJobOptions {
 interface JobRunnerValue {
   job: RunningJob | null;
   /**
+   * 進行中工作的唯讀快照（目前同一時間只跑一個工作，所以最多一筆；
+   * JobsList 用它在總覽頁顯示「進行中」的工作，不直接改 provider 狀態）。
+   */
+  jobs: RunningJob[];
+  /**
    * 開始一個背景工作。同一時間只跑一個工作——FFmpeg 只有一份
    * progress 監聽器，平行跑會互相蓋掉進度。
    * 已有工作進行中時回傳 null，呼叫端要顯示「已有任務進行中」。
@@ -120,7 +125,7 @@ export function JobRunnerProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const value: JobRunnerValue = { job, startJob, dismissJob };
+  const value: JobRunnerValue = { job, jobs: job ? [job] : [], startJob, dismissJob };
   return (
     <JobRunnerContext.Provider value={value}>
       {children}

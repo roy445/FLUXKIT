@@ -2,7 +2,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { CheckCircle2, Crown, Gem, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon } from "lucide-react";
+import { CheckCircle2, Crown, Gem, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Coins } from "lucide-react";
+import { annualPrice, freeMonths } from "@/lib/billing";
+
+interface PublicFeatures {
+  annualBilling: { enabled: boolean; monthsCharged: number };
+  creditPacks: { enabled: boolean; packs: { id: string; points: number; priceTwd: number }[] };
+}
 
 interface Plan {
   id: string;
@@ -28,19 +34,42 @@ export default function PricingPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [paying, setPaying] = useState<string | null>(null);
   const [payMsg, setPayMsg] = useState("");
+  const [billingPeriod, setBillingPeriod] = useState<"monthly" | "annual">("monthly");
+  const [features, setFeatures] = useState<PublicFeatures | null>(null);
 
   useEffect(() => {
     fetch("/api/plans")
       .then((r) => r.json())
       .then((d) => setPlans(d.plans))
       .catch(() => {});
+    fetch("/api/features/public")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setFeatures(d))
+      .catch(() => {});
   }, []);
 
-  async function purchase(planSlug: string) {
-    setPaying(planSlug);
+  const annualEnabled = features?.annualBilling.enabled ?? false;
+  const monthsCharged = features?.annualBilling.monthsCharged ?? 10;
+  const packs = features?.creditPacks.enabled ? features.creditPacks.packs : [];
+
+  async function purchase(planSlug: string, period: "monthly" | "annual" = billingPeriod) {
+    setPaying(`${period}:${planSlug}`);
     setPayMsg("");
     try {
-      const response = await fetch("/api/payments/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planSlug }) });
+      const response = await fetch("/api/payments/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planSlug, billingPeriod: period }) });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) { window.location.href = `/login?next=${encodeURIComponent("/pricing")}`; return; }
+      if (response.ok && data.url) { window.location.href = data.url; return; }
+      setPayMsg(data.error ?? "目前無法建立付款，請稍後再試。");
+    } catch { setPayMsg("網路連線失敗，請稍後再試。"); }
+    finally { setPaying(null); }
+  }
+
+  async function purchasePack(packId: string) {
+    setPaying(`pack:${packId}`);
+    setPayMsg("");
+    try {
+      const response = await fetch("/api/payments/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ packId }) });
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) { window.location.href = `/login?next=${encodeURIComponent("/pricing")}`; return; }
       if (response.ok && data.url) { window.location.href = data.url; return; }
@@ -69,6 +98,31 @@ export default function PricingPage() {
           <p className="mx-auto mt-3 max-w-xl text-base text-[#475569] font-medium">
             點數透明扣除，成功才結算。註冊即贈 50 點，每日簽到持續累積。
           </p>
+
+          {annualEnabled && (
+            <div className="mt-6 inline-flex rounded-full border-2 border-[#E2E8F0] bg-white p-1 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setBillingPeriod("monthly")}
+                className={`min-h-11 rounded-full px-5 py-2 text-sm font-black transition ${billingPeriod === "monthly" ? "bg-[#0F172A] text-white shadow" : "text-[#475569] hover:text-[#0F172A]"}`}
+              >
+                每月付款
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingPeriod("annual")}
+                className={`min-h-11 rounded-full px-5 py-2 text-sm font-black transition ${billingPeriod === "annual" ? "bg-[#0F172A] text-white shadow" : "text-[#475569] hover:text-[#0F172A]"}`}
+              >
+                年繳（送 {freeMonths(monthsCharged)} 個月）
+              </button>
+            </div>
+          )}
+
+          {payMsg && (
+            <div className="mx-auto mt-6 max-w-xl rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+              {payMsg}
+            </div>
+          )}
         </motion.div>
 
         {/* 點數永久累積無期限重要承諾 */}
@@ -138,16 +192,21 @@ export default function PricingPage() {
                   </div>
 
                   <p className="mt-6 text-4xl font-black">
-                    NT$ {p.price}
+                    NT$ {billingPeriod === "annual" && p.slug !== "free" ? annualPrice(p.price, monthsCharged) : p.price}
                     <span
                       className={`text-sm font-normal ${
                         isUltimate ? "text-slate-400" : "text-[#64748B]"
                       }`}
                     >
                       {" "}
-                      / 月
+                      {p.slug === "free" ? "/ 月" : billingPeriod === "annual" ? "/ 年" : "/ 月"}
                     </span>
                   </p>
+                  {billingPeriod === "annual" && p.slug !== "free" && (
+                    <p className={`mt-1.5 text-xs font-bold ${isUltimate ? "text-cyan-300" : "text-emerald-600"}`}>
+                      年繳 NT$ {annualPrice(p.price, monthsCharged)}，等於每月 NT$ {p.price}，送 {freeMonths(monthsCharged)} 個月
+                    </p>
+                  )}
 
                   <ul className="mt-7 space-y-3.5 text-sm font-bold">
                     {[
@@ -184,11 +243,41 @@ export default function PricingPage() {
                   onClick={() => purchase(p.slug)}
                   disabled={paying !== null}
                   className={`btn-shine mt-8 block w-full rounded-2xl py-3.5 text-center text-sm font-black transition disabled:cursor-wait disabled:opacity-60 ${isPro ? "badge-pro shadow-lg hover:opacity-95" : "bg-white text-[#0F172A] hover:bg-slate-100 shadow-md"}`}
-                >{paying === p.slug ? "建立付款中…" : p.slug === "professional" ? "立即購買 Professional" : "立即購買 Ultimate"}</button>}
+                >{paying === `${billingPeriod}:${p.slug}` ? "建立付款中…" : billingPeriod === "annual" ? `年繳 NT$ ${annualPrice(p.price, monthsCharged)} 立即購買` : p.slug === "professional" ? "立即購買 Professional" : "立即購買 Ultimate"}</button>}
               </motion.div>
             );
           })}
         </div>
+
+        {packs.length > 0 && (
+          <div className="mt-16">
+            <div className="text-center">
+              <h2 className="flex items-center justify-center gap-2 text-2xl font-black text-[#0F172A]">
+                <Coins className="h-6 w-6 text-[#0284C7]" /> 單次點數包
+              </h2>
+              <p className="mx-auto mt-2 max-w-xl text-sm font-medium text-[#475569]">
+                不想訂閱？一次買斷需要的點數，用多少買多少。點數永久有效，永不歸零。
+              </p>
+            </div>
+            <div className="mx-auto mt-8 grid max-w-3xl gap-4 sm:grid-cols-3">
+              {packs.map((pack) => (
+                <div key={pack.id} className="flex flex-col items-center rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 text-center shadow-sm">
+                  <p className="text-3xl font-black text-[#0F172A]">{pack.points} 點</p>
+                  <p className="mt-1 text-lg font-black text-[#0284C7]">NT$ {pack.priceTwd}</p>
+                  <p className="mt-1 text-xs font-bold text-[#64748B]">一次付款，立即儲值</p>
+                  <button
+                    type="button"
+                    onClick={() => purchasePack(pack.id)}
+                    disabled={paying !== null}
+                    className="btn-shine mt-5 w-full rounded-2xl bg-[#0284C7] py-3 text-sm font-black text-white transition hover:bg-[#0369A1] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {paying === `pack:${pack.id}` ? "建立付款中…" : `購買 ${pack.points} 點`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-14 flex flex-wrap items-center justify-center gap-8 text-sm font-bold text-[#475569]">
           <span className="flex items-center gap-2">

@@ -1,0 +1,936 @@
+"use client";
+import { useEffect, useState } from "react";
+import {
+  FEATURE_DEFAULTS,
+  FEATURE_QUICK_SEARCH,
+  FEATURE_MOBILE_POINTS_CHIP,
+  FEATURE_JOBS_LIST,
+  FEATURE_ONBOARDING,
+  FEATURE_PINNED_TOOLS,
+  FEATURE_SOCIAL_PRESETS,
+  FEATURE_SUBTITLE_TRANSLATION,
+  FEATURE_QUESTS,
+  FEATURE_JOB_NOTIFICATIONS,
+  FEATURE_BRAND_KIT,
+  FEATURE_ANNUAL_BILLING,
+  FEATURE_CREDIT_PACKS,
+  type SocialPreset,
+  type QuestDefinition,
+  type CreditPack,
+} from "@/lib/feature-settings";
+
+// 12 項新功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
+// 各區獨立儲存（一次 PATCH 一個 key）。
+
+type QuestConditionType = QuestDefinition["condition"]["type"];
+
+interface AllSettings {
+  quickSearch: { enabled: boolean };
+  mobilePointsChip: { enabled: boolean };
+  jobsList: { enabled: boolean; retentionDays: number };
+  onboarding: { enabled: boolean; bonusPoints: number; steps: string[] };
+  pinnedTools: { enabled: boolean; maxPins: number };
+  socialPresets: { enabled: boolean; presets: SocialPreset[] };
+  subtitleTranslation: { enabled: boolean; pricePoints: number; model: string };
+  quests: { enabled: boolean; quests: QuestDefinition[] };
+  jobNotifications: { enabled: boolean };
+  brandKit: { enabled: boolean };
+  annualBilling: { enabled: boolean; monthsCharged: number; priceIds: { professional: string; ultimate: string } };
+  creditPacks: { enabled: boolean; packs: CreditPack[] };
+}
+
+// key → 表單欄位對照（存檔與「是否為預設值」共用）。
+const KEY_FIELD: [string, keyof AllSettings][] = [
+  [FEATURE_QUICK_SEARCH, "quickSearch"],
+  [FEATURE_MOBILE_POINTS_CHIP, "mobilePointsChip"],
+  [FEATURE_JOBS_LIST, "jobsList"],
+  [FEATURE_ONBOARDING, "onboarding"],
+  [FEATURE_PINNED_TOOLS, "pinnedTools"],
+  [FEATURE_SOCIAL_PRESETS, "socialPresets"],
+  [FEATURE_SUBTITLE_TRANSLATION, "subtitleTranslation"],
+  [FEATURE_QUESTS, "quests"],
+  [FEATURE_JOB_NOTIFICATIONS, "jobNotifications"],
+  [FEATURE_BRAND_KIT, "brandKit"],
+  [FEATURE_ANNUAL_BILLING, "annualBilling"],
+  [FEATURE_CREDIT_PACKS, "creditPacks"],
+];
+
+function clone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+function defaultForm(): AllSettings {
+  const d = FEATURE_DEFAULTS;
+  return {
+    quickSearch: clone(d[FEATURE_QUICK_SEARCH] as AllSettings["quickSearch"]),
+    mobilePointsChip: clone(d[FEATURE_MOBILE_POINTS_CHIP] as AllSettings["mobilePointsChip"]),
+    jobsList: clone(d[FEATURE_JOBS_LIST] as AllSettings["jobsList"]),
+    onboarding: clone(d[FEATURE_ONBOARDING] as AllSettings["onboarding"]),
+    pinnedTools: clone(d[FEATURE_PINNED_TOOLS] as AllSettings["pinnedTools"]),
+    socialPresets: clone(d[FEATURE_SOCIAL_PRESETS] as AllSettings["socialPresets"]),
+    subtitleTranslation: clone(d[FEATURE_SUBTITLE_TRANSLATION] as AllSettings["subtitleTranslation"]),
+    quests: clone(d[FEATURE_QUESTS] as AllSettings["quests"]),
+    jobNotifications: clone(d[FEATURE_JOB_NOTIFICATIONS] as AllSettings["jobNotifications"]),
+    brandKit: clone(d[FEATURE_BRAND_KIT] as AllSettings["brandKit"]),
+    annualBilling: clone(d[FEATURE_ANNUAL_BILLING] as AllSettings["annualBilling"]),
+    creditPacks: clone(d[FEATURE_CREDIT_PACKS] as AllSettings["creditPacks"]),
+  };
+}
+
+// DB 值蓋過預設值（與 getFeatureSetting 相同的逐鍵合併；清單類整批取代）。
+function mergeDb(dbSettings: Record<string, unknown>): AllSettings {
+  const next = defaultForm();
+  for (const [key, field] of KEY_FIELD) {
+    const v = dbSettings[key];
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const record = next as unknown as Record<string, unknown>;
+      record[field] = { ...(record[field] as Record<string, unknown>), ...(v as Record<string, unknown>) };
+    }
+  }
+  return next;
+}
+
+const CONDITION_LABELS: Record<QuestConditionType, string> = {
+  distinct_tools: "使用不同工具",
+  checkin_days: "簽到天數",
+  jobs_completed: "完成任務數",
+};
+
+function newId(prefix: string) {
+  return `${prefix}_${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+}
+
+const inputCls = "rounded border border-[#FDE68A] bg-[#FFF8E1] px-2 py-1.5 text-sm";
+const numCls = "w-24 rounded border border-[#FDE68A] bg-[#FFF8E1] px-2 py-1.5 text-sm";
+const rowBtnCls = "rounded-lg border border-[#FDE68A] px-2.5 py-1 text-xs font-bold text-[#92400E] hover:bg-[#FFFBEB]";
+
+function Section({
+  title,
+  where,
+  isDefault,
+  saved,
+  saveFailed,
+  saving,
+  onSave,
+  children,
+}: {
+  title: string;
+  where: string;
+  isDefault: boolean;
+  saved: boolean;
+  saveFailed: boolean;
+  saving: boolean;
+  onSave: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-[#FDE68A] bg-white p-5 text-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-base font-black">{title}</h2>
+          <p className="mt-1 text-xs text-[#64748B]">{where}</p>
+        </div>
+        {isDefault && (
+          <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-bold text-[#92400E]">
+            目前為預設值（尚未儲存過）
+          </span>
+        )}
+      </div>
+      <div className="mt-4 space-y-3">{children}</div>
+      <div className="mt-4 flex items-center gap-3">
+        <button
+          onClick={onSave}
+          disabled={saving}
+          className="rounded-xl bg-[#F59E0B] px-5 py-2 font-bold text-[#FFFDF5] disabled:opacity-50"
+        >
+          {saving ? "儲存中…" : "儲存此區"}
+        </button>
+        {saved && <span className="text-xs font-bold text-emerald-600">已儲存</span>}
+        {saveFailed && <span className="text-xs font-bold text-red-600">儲存失敗，請再試一次</span>}
+      </div>
+    </section>
+  );
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 font-bold">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 accent-[#F59E0B]"
+      />
+      {label}（{checked ? "開啟" : "關閉"}）
+    </label>
+  );
+}
+
+function NumField({
+  label,
+  hint,
+  value,
+  min,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min?: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label className="flex flex-wrap items-center justify-between gap-2">
+      <span>
+        {label}
+        {hint && <span className="block text-xs font-normal text-[#64748B]">{hint}</span>}
+      </span>
+      <input
+        type="number"
+        min={min}
+        value={value}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          onChange(Number.isNaN(n) ? 0 : n);
+        }}
+        className={numCls}
+      />
+    </label>
+  );
+}
+
+function TextField({
+  label,
+  hint,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  placeholder?: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="flex flex-wrap items-center justify-between gap-2">
+      <span>
+        {label}
+        {hint && <span className="block text-xs font-normal text-[#64748B]">{hint}</span>}
+      </span>
+      <input
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${inputCls} w-64 max-w-full`}
+      />
+    </label>
+  );
+}
+
+export default function AdminFeatures() {
+  const [form, setForm] = useState<AllSettings>(defaultForm);
+  const [inDb, setInDb] = useState<Record<string, boolean>>({});
+  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [saveFailed, setSaveFailed] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const d = await fetch("/api/admin/settings").then((r) => r.json());
+        const dbSettings = (d.settings ?? {}) as Record<string, unknown>;
+        setForm(mergeDb(dbSettings));
+        const present: Record<string, boolean> = {};
+        for (const [key] of KEY_FIELD) present[key] = key in dbSettings;
+        setInDb(present);
+      } catch {
+        setLoadError(true);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  // 改某區的欄位，並清除該區的「已儲存」提示。
+  function patch<K extends keyof AllSettings>(field: K, value: AllSettings[K], key: string) {
+    setForm((f) => ({ ...f, [field]: value }));
+    setSaved((m) => ({ ...m, [key]: false }));
+    setSaveFailed((m) => ({ ...m, [key]: false }));
+  }
+
+  async function saveSection(key: string, value: unknown) {
+    setSaving((m) => ({ ...m, [key]: true }));
+    setSaveFailed((m) => ({ ...m, [key]: false }));
+    try {
+      const r = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, value }),
+      });
+      if (!r.ok) throw new Error("save failed");
+      setInDb((m) => ({ ...m, [key]: true }));
+      setSaved((m) => ({ ...m, [key]: true }));
+    } catch {
+      setSaveFailed((m) => ({ ...m, [key]: true }));
+    } finally {
+      setSaving((m) => ({ ...m, [key]: false }));
+    }
+  }
+
+  if (loading) return <p className="text-sm text-[#64748B]">載入中…</p>;
+  if (loadError) return <p className="text-sm font-bold text-red-600">載入失敗，請重新整理頁面再試一次。</p>;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-black">功能設定</h1>
+      <p className="mt-2 text-sm text-[#64748B]">
+        管理 12 項新功能的開關與數值，每一區獨立儲存。標示「目前為預設值」表示資料庫還沒有存過這個設定，顯示的是程式內建的預設值。
+      </p>
+
+      <div className="mt-6 space-y-4">
+        <Section
+          title="1. 快速搜尋"
+          where="出現在工具列表頁上方的搜尋框，讓使用者快速找到工具。"
+          isDefault={!inDb[FEATURE_QUICK_SEARCH]}
+          saved={!!saved[FEATURE_QUICK_SEARCH]}
+          saveFailed={!!saveFailed[FEATURE_QUICK_SEARCH]}
+          saving={!!saving[FEATURE_QUICK_SEARCH]}
+          onSave={() => saveSection(FEATURE_QUICK_SEARCH, form.quickSearch)}
+        >
+          <Toggle
+            label="啟用快速搜尋"
+            checked={form.quickSearch.enabled}
+            onChange={(v) => patch("quickSearch", { ...form.quickSearch, enabled: v }, FEATURE_QUICK_SEARCH)}
+          />
+        </Section>
+
+        <Section
+          title="2. 手機點數顯示"
+          where="出現在手機版頂部，隨時顯示使用者目前的點數。"
+          isDefault={!inDb[FEATURE_MOBILE_POINTS_CHIP]}
+          saved={!!saved[FEATURE_MOBILE_POINTS_CHIP]}
+          saveFailed={!!saveFailed[FEATURE_MOBILE_POINTS_CHIP]}
+          saving={!!saving[FEATURE_MOBILE_POINTS_CHIP]}
+          onSave={() => saveSection(FEATURE_MOBILE_POINTS_CHIP, form.mobilePointsChip)}
+        >
+          <Toggle
+            label="啟用手機點數顯示"
+            checked={form.mobilePointsChip.enabled}
+            onChange={(v) => patch("mobilePointsChip", { ...form.mobilePointsChip, enabled: v }, FEATURE_MOBILE_POINTS_CHIP)}
+          />
+        </Section>
+
+        <Section
+          title="3. 任務清單"
+          where="出現在工作區的任務清單，列出使用者送出的處理任務。"
+          isDefault={!inDb[FEATURE_JOBS_LIST]}
+          saved={!!saved[FEATURE_JOBS_LIST]}
+          saveFailed={!!saveFailed[FEATURE_JOBS_LIST]}
+          saving={!!saving[FEATURE_JOBS_LIST]}
+          onSave={() => saveSection(FEATURE_JOBS_LIST, form.jobsList)}
+        >
+          <Toggle
+            label="啟用任務清單"
+            checked={form.jobsList.enabled}
+            onChange={(v) => patch("jobsList", { ...form.jobsList, enabled: v }, FEATURE_JOBS_LIST)}
+          />
+          <NumField
+            label="保留天數"
+            hint="任務紀錄保留這麼多天，超過就不再顯示。"
+            value={form.jobsList.retentionDays}
+            min={1}
+            onChange={(v) => patch("jobsList", { ...form.jobsList, retentionDays: v }, FEATURE_JOBS_LIST)}
+          />
+        </Section>
+
+        <Section
+          title="4. 新手導覽"
+          where="出現在新會員第一次登入時，一步步帶他認識 FLUXKIT。"
+          isDefault={!inDb[FEATURE_ONBOARDING]}
+          saved={!!saved[FEATURE_ONBOARDING]}
+          saveFailed={!!saveFailed[FEATURE_ONBOARDING]}
+          saving={!!saving[FEATURE_ONBOARDING]}
+          onSave={() => saveSection(FEATURE_ONBOARDING, form.onboarding)}
+        >
+          <Toggle
+            label="啟用新手導覽"
+            checked={form.onboarding.enabled}
+            onChange={(v) => patch("onboarding", { ...form.onboarding, enabled: v }, FEATURE_ONBOARDING)}
+          />
+          <NumField
+            label="完成導覽獎勵點數"
+            hint="50 點註冊禮早就有了，這是「完成導覽」的額外獎勵；填 0 表示不送。"
+            value={form.onboarding.bonusPoints}
+            min={0}
+            onChange={(v) => patch("onboarding", { ...form.onboarding, bonusPoints: v }, FEATURE_ONBOARDING)}
+          />
+          <div>
+            <p className="font-bold">導覽步驟（依序進行）</p>
+            <p className="text-xs text-[#64748B]">步驟 ID 需與導覽程式一致；預設為 upload（上傳檔案）、checkin（簽到）、ai_tool（使用 AI 工具）。</p>
+            <div className="mt-2 space-y-2">
+              {form.onboarding.steps.map((step, i) => (
+                <div key={`${i}-${step}`} className="flex items-center gap-2">
+                  <span className="w-6 text-xs text-[#64748B]">{i + 1}.</span>
+                  <input
+                    type="text"
+                    value={step}
+                    onChange={(e) => {
+                      const steps = [...form.onboarding.steps];
+                      steps[i] = e.target.value;
+                      patch("onboarding", { ...form.onboarding, steps }, FEATURE_ONBOARDING);
+                    }}
+                    className={`${inputCls} flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patch(
+                        "onboarding",
+                        { ...form.onboarding, steps: form.onboarding.steps.filter((_, j) => j !== i) },
+                        FEATURE_ONBOARDING,
+                      )
+                    }
+                    className={rowBtnCls}
+                  >
+                    刪除
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                patch("onboarding", { ...form.onboarding, steps: [...form.onboarding.steps, ""] }, FEATURE_ONBOARDING)
+              }
+              className={`${rowBtnCls} mt-2`}
+            >
+              ＋ 新增步驟
+            </button>
+          </div>
+        </Section>
+
+        <Section
+          title="5. 常用工具釘選"
+          where="出現在首頁與工具列表的釘選區，使用者可以把常用工具釘在上面。"
+          isDefault={!inDb[FEATURE_PINNED_TOOLS]}
+          saved={!!saved[FEATURE_PINNED_TOOLS]}
+          saveFailed={!!saveFailed[FEATURE_PINNED_TOOLS]}
+          saving={!!saving[FEATURE_PINNED_TOOLS]}
+          onSave={() => saveSection(FEATURE_PINNED_TOOLS, form.pinnedTools)}
+        >
+          <Toggle
+            label="啟用常用工具釘選"
+            checked={form.pinnedTools.enabled}
+            onChange={(v) => patch("pinnedTools", { ...form.pinnedTools, enabled: v }, FEATURE_PINNED_TOOLS)}
+          />
+          <NumField
+            label="每人最多釘選幾個工具"
+            value={form.pinnedTools.maxPins}
+            min={1}
+            onChange={(v) => patch("pinnedTools", { ...form.pinnedTools, maxPins: v }, FEATURE_PINNED_TOOLS)}
+          />
+        </Section>
+
+        <Section
+          title="6. 社群尺寸預設"
+          where="出現在圖片工具裡的尺寸選項，一鍵套用 IG、YouTube 等常用尺寸。"
+          isDefault={!inDb[FEATURE_SOCIAL_PRESETS]}
+          saved={!!saved[FEATURE_SOCIAL_PRESETS]}
+          saveFailed={!!saveFailed[FEATURE_SOCIAL_PRESETS]}
+          saving={!!saving[FEATURE_SOCIAL_PRESETS]}
+          onSave={() => saveSection(FEATURE_SOCIAL_PRESETS, form.socialPresets)}
+        >
+          <Toggle
+            label="啟用社群尺寸預設"
+            checked={form.socialPresets.enabled}
+            onChange={(v) => patch("socialPresets", { ...form.socialPresets, enabled: v }, FEATURE_SOCIAL_PRESETS)}
+          />
+          <div className="space-y-3">
+            {form.socialPresets.presets.map((p, i) => (
+              <div key={p.id} className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={p.name}
+                    aria-label="預設名稱"
+                    onChange={(e) => {
+                      const presets = [...form.socialPresets.presets];
+                      presets[i] = { ...p, name: e.target.value };
+                      patch("socialPresets", { ...form.socialPresets, presets }, FEATURE_SOCIAL_PRESETS);
+                    }}
+                    className={`${inputCls} flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patch(
+                        "socialPresets",
+                        { ...form.socialPresets, presets: form.socialPresets.presets.filter((_, j) => j !== i) },
+                        FEATURE_SOCIAL_PRESETS,
+                      )
+                    }
+                    className={rowBtnCls}
+                  >
+                    刪除
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5">
+                    寬
+                    <input
+                      type="number"
+                      min={1}
+                      value={p.width}
+                      aria-label="寬度"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        const presets = [...form.socialPresets.presets];
+                        presets[i] = { ...p, width: Number.isNaN(n) ? 0 : n };
+                        patch("socialPresets", { ...form.socialPresets, presets }, FEATURE_SOCIAL_PRESETS);
+                      }}
+                      className={numCls}
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    高
+                    <input
+                      type="number"
+                      min={1}
+                      value={p.height}
+                      aria-label="高度"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        const presets = [...form.socialPresets.presets];
+                        presets[i] = { ...p, height: Number.isNaN(n) ? 0 : n };
+                        patch("socialPresets", { ...form.socialPresets, presets }, FEATURE_SOCIAL_PRESETS);
+                      }}
+                      className={numCls}
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5 font-bold">
+                    <input
+                      type="checkbox"
+                      checked={p.active}
+                      onChange={(e) => {
+                        const presets = [...form.socialPresets.presets];
+                        presets[i] = { ...p, active: e.target.checked };
+                        patch("socialPresets", { ...form.socialPresets, presets }, FEATURE_SOCIAL_PRESETS);
+                      }}
+                      className="h-4 w-4 accent-[#F59E0B]"
+                    />
+                    啟用
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              patch(
+                "socialPresets",
+                {
+                  ...form.socialPresets,
+                  presets: [...form.socialPresets.presets, { id: newId("preset"), name: "", width: 1080, height: 1080, active: true }],
+                },
+                FEATURE_SOCIAL_PRESETS,
+              )
+            }
+            className={rowBtnCls}
+          >
+            ＋ 新增預設尺寸
+          </button>
+        </Section>
+
+        <Section
+          title="7. 字幕翻譯"
+          where="出現在字幕工具裡，把字幕翻成另一種語言。"
+          isDefault={!inDb[FEATURE_SUBTITLE_TRANSLATION]}
+          saved={!!saved[FEATURE_SUBTITLE_TRANSLATION]}
+          saveFailed={!!saveFailed[FEATURE_SUBTITLE_TRANSLATION]}
+          saving={!!saving[FEATURE_SUBTITLE_TRANSLATION]}
+          onSave={() => saveSection(FEATURE_SUBTITLE_TRANSLATION, form.subtitleTranslation)}
+        >
+          <Toggle
+            label="啟用字幕翻譯"
+            checked={form.subtitleTranslation.enabled}
+            onChange={(v) =>
+              patch("subtitleTranslation", { ...form.subtitleTranslation, enabled: v }, FEATURE_SUBTITLE_TRANSLATION)
+            }
+          />
+          <NumField
+            label="每次翻譯收費點數"
+            value={form.subtitleTranslation.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("subtitleTranslation", { ...form.subtitleTranslation, pricePoints: v }, FEATURE_SUBTITLE_TRANSLATION)
+            }
+          />
+          <TextField
+            label="文字模型 ID（model）"
+            hint="已驗證可用的文字模型：nvidia/nemotron-3.5-bolt-e4b（2026-12-06 對 NVIDIA live /v1/models 確認）。留空會讓翻譯停用，請勿填未驗證的模型。"
+            value={form.subtitleTranslation.model}
+            placeholder="nvidia/nemotron-3.5-bolt-e4b"
+            onChange={(v) =>
+              patch("subtitleTranslation", { ...form.subtitleTranslation, model: v }, FEATURE_SUBTITLE_TRANSLATION)
+            }
+          />
+        </Section>
+
+        <Section
+          title="8. 每週任務"
+          where="出現在任務區的每週挑戰，完成可領點數獎勵。"
+          isDefault={!inDb[FEATURE_QUESTS]}
+          saved={!!saved[FEATURE_QUESTS]}
+          saveFailed={!!saveFailed[FEATURE_QUESTS]}
+          saving={!!saving[FEATURE_QUESTS]}
+          onSave={() => saveSection(FEATURE_QUESTS, form.quests)}
+        >
+          <Toggle
+            label="啟用每週任務"
+            checked={form.quests.enabled}
+            onChange={(v) => patch("quests", { ...form.quests, enabled: v }, FEATURE_QUESTS)}
+          />
+          <div className="space-y-3">
+            {form.quests.quests.map((q, i) => (
+              <div key={q.id} className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={q.title}
+                    aria-label="任務標題"
+                    placeholder="任務標題"
+                    onChange={(e) => {
+                      const quests = [...form.quests.quests];
+                      quests[i] = { ...q, title: e.target.value };
+                      patch("quests", { ...form.quests, quests }, FEATURE_QUESTS);
+                    }}
+                    className={`${inputCls} flex-1`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patch("quests", { ...form.quests, quests: form.quests.quests.filter((_, j) => j !== i) }, FEATURE_QUESTS)
+                    }
+                    className={rowBtnCls}
+                  >
+                    刪除
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={q.description}
+                  aria-label="任務說明"
+                  placeholder="任務說明（例：本週使用 3 種不同工具）"
+                  onChange={(e) => {
+                    const quests = [...form.quests.quests];
+                    quests[i] = { ...q, description: e.target.value };
+                    patch("quests", { ...form.quests, quests }, FEATURE_QUESTS);
+                  }}
+                  className={`${inputCls} w-full`}
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5">
+                    條件
+                    <select
+                      value={q.condition.type}
+                      aria-label="條件種類"
+                      onChange={(e) => {
+                        const quests = [...form.quests.quests];
+                        quests[i] = { ...q, condition: { ...q.condition, type: e.target.value as QuestConditionType } };
+                        patch("quests", { ...form.quests, quests }, FEATURE_QUESTS);
+                      }}
+                      className={inputCls}
+                    >
+                      {(Object.keys(CONDITION_LABELS) as QuestConditionType[]).map((t) => (
+                        <option key={t} value={t}>
+                          {CONDITION_LABELS[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    次數
+                    <input
+                      type="number"
+                      min={1}
+                      value={q.condition.count}
+                      aria-label="條件次數"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        const quests = [...form.quests.quests];
+                        quests[i] = { ...q, condition: { ...q.condition, count: Number.isNaN(n) ? 0 : n } };
+                        patch("quests", { ...form.quests, quests }, FEATURE_QUESTS);
+                      }}
+                      className={numCls}
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    獎勵點數
+                    <input
+                      type="number"
+                      min={0}
+                      value={q.rewardPoints}
+                      aria-label="獎勵點數"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        const quests = [...form.quests.quests];
+                        quests[i] = { ...q, rewardPoints: Number.isNaN(n) ? 0 : n };
+                        patch("quests", { ...form.quests, quests }, FEATURE_QUESTS);
+                      }}
+                      className={numCls}
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5 font-bold">
+                    <input
+                      type="checkbox"
+                      checked={q.active}
+                      onChange={(e) => {
+                        const quests = [...form.quests.quests];
+                        quests[i] = { ...q, active: e.target.checked };
+                        patch("quests", { ...form.quests, quests }, FEATURE_QUESTS);
+                      }}
+                      className="h-4 w-4 accent-[#F59E0B]"
+                    />
+                    啟用
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              patch(
+                "quests",
+                {
+                  ...form.quests,
+                  quests: [
+                    ...form.quests.quests,
+                    {
+                      id: newId("quest"),
+                      title: "",
+                      description: "",
+                      condition: { type: "distinct_tools" as QuestConditionType, count: 3 },
+                      rewardPoints: 20,
+                      active: true,
+                    },
+                  ],
+                },
+                FEATURE_QUESTS,
+              )
+            }
+            className={rowBtnCls}
+          >
+            ＋ 新增每週任務
+          </button>
+        </Section>
+
+        <Section
+          title="9. 任務完成通知"
+          where="任務處理完成時通知使用者（站內通知）。"
+          isDefault={!inDb[FEATURE_JOB_NOTIFICATIONS]}
+          saved={!!saved[FEATURE_JOB_NOTIFICATIONS]}
+          saveFailed={!!saveFailed[FEATURE_JOB_NOTIFICATIONS]}
+          saving={!!saving[FEATURE_JOB_NOTIFICATIONS]}
+          onSave={() => saveSection(FEATURE_JOB_NOTIFICATIONS, form.jobNotifications)}
+        >
+          <Toggle
+            label="啟用任務完成通知"
+            checked={form.jobNotifications.enabled}
+            onChange={(v) => patch("jobNotifications", { ...form.jobNotifications, enabled: v }, FEATURE_JOB_NOTIFICATIONS)}
+          />
+        </Section>
+
+        <Section
+          title="10. 品牌套組"
+          where="出現在品牌設定區，讓使用者儲存自己的標誌與品牌顏色。"
+          isDefault={!inDb[FEATURE_BRAND_KIT]}
+          saved={!!saved[FEATURE_BRAND_KIT]}
+          saveFailed={!!saveFailed[FEATURE_BRAND_KIT]}
+          saving={!!saving[FEATURE_BRAND_KIT]}
+          onSave={() => saveSection(FEATURE_BRAND_KIT, form.brandKit)}
+        >
+          <Toggle
+            label="啟用品牌套組"
+            checked={form.brandKit.enabled}
+            onChange={(v) => patch("brandKit", { ...form.brandKit, enabled: v }, FEATURE_BRAND_KIT)}
+          />
+        </Section>
+
+        <Section
+          title="11. 年繳方案"
+          where="出現在方案購買頁，讓使用者一次繳一年。"
+          isDefault={!inDb[FEATURE_ANNUAL_BILLING]}
+          saved={!!saved[FEATURE_ANNUAL_BILLING]}
+          saveFailed={!!saveFailed[FEATURE_ANNUAL_BILLING]}
+          saving={!!saving[FEATURE_ANNUAL_BILLING]}
+          onSave={() => saveSection(FEATURE_ANNUAL_BILLING, form.annualBilling)}
+        >
+          <p className="rounded-xl bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
+            需先在 Stripe 建立兩個年繳價格：Professional 年繳、Ultimate 年繳（各為年度訂閱價格），再把 price_ 開頭的 ID
+            貼到下方欄位；還沒貼 ID 前請不要開啟本功能。
+          </p>
+          <Toggle
+            label="啟用年繳方案"
+            checked={form.annualBilling.enabled}
+            onChange={(v) => patch("annualBilling", { ...form.annualBilling, enabled: v }, FEATURE_ANNUAL_BILLING)}
+          />
+          <NumField
+            label="年繳收幾個月的月費"
+            hint="年繳金額 = 月費 × 這個數字；預設 10，等於送 2 個月。"
+            value={form.annualBilling.monthsCharged}
+            min={1}
+            onChange={(v) => patch("annualBilling", { ...form.annualBilling, monthsCharged: v }, FEATURE_ANNUAL_BILLING)}
+          />
+          <TextField
+            label="Professional 年繳 Stripe 價格 ID"
+            value={form.annualBilling.priceIds.professional}
+            placeholder="price_..."
+            onChange={(v) =>
+              patch(
+                "annualBilling",
+                { ...form.annualBilling, priceIds: { ...form.annualBilling.priceIds, professional: v } },
+                FEATURE_ANNUAL_BILLING,
+              )
+            }
+          />
+          <TextField
+            label="Ultimate 年繳 Stripe 價格 ID"
+            value={form.annualBilling.priceIds.ultimate}
+            placeholder="price_..."
+            onChange={(v) =>
+              patch(
+                "annualBilling",
+                { ...form.annualBilling, priceIds: { ...form.annualBilling.priceIds, ultimate: v } },
+                FEATURE_ANNUAL_BILLING,
+              )
+            }
+          />
+        </Section>
+
+        <Section
+          title="12. 點數包"
+          where="出現在點數購買頁，讓使用者直接買一包點數。"
+          isDefault={!inDb[FEATURE_CREDIT_PACKS]}
+          saved={!!saved[FEATURE_CREDIT_PACKS]}
+          saveFailed={!!saveFailed[FEATURE_CREDIT_PACKS]}
+          saving={!!saving[FEATURE_CREDIT_PACKS]}
+          onSave={() => saveSection(FEATURE_CREDIT_PACKS, form.creditPacks)}
+        >
+          <p className="rounded-xl bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
+            每個點數包需先在 Stripe 建立一個一次性付款價格（one-time），再把 price_ 開頭的 ID 貼到各包的欄位；還沒貼 ID
+            的包請先取消啟用。
+          </p>
+          <Toggle
+            label="啟用點數包"
+            checked={form.creditPacks.enabled}
+            onChange={(v) => patch("creditPacks", { ...form.creditPacks, enabled: v }, FEATURE_CREDIT_PACKS)}
+          />
+          <div className="space-y-3">
+            {form.creditPacks.packs.map((pack, i) => (
+              <div key={pack.id} className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5">
+                    點數
+                    <input
+                      type="number"
+                      min={1}
+                      value={pack.points}
+                      aria-label="點數"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        const packs = [...form.creditPacks.packs];
+                        packs[i] = { ...pack, points: Number.isNaN(n) ? 0 : n };
+                        patch("creditPacks", { ...form.creditPacks, packs }, FEATURE_CREDIT_PACKS);
+                      }}
+                      className={numCls}
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    售價 NT$
+                    <input
+                      type="number"
+                      min={0}
+                      value={pack.priceTwd}
+                      aria-label="售價"
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        const packs = [...form.creditPacks.packs];
+                        packs[i] = { ...pack, priceTwd: Number.isNaN(n) ? 0 : n };
+                        patch("creditPacks", { ...form.creditPacks, packs }, FEATURE_CREDIT_PACKS);
+                      }}
+                      className={numCls}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patch(
+                        "creditPacks",
+                        { ...form.creditPacks, packs: form.creditPacks.packs.filter((_, j) => j !== i) },
+                        FEATURE_CREDIT_PACKS,
+                      )
+                    }
+                    className={rowBtnCls}
+                  >
+                    刪除
+                  </button>
+                </div>
+                <label className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs">Stripe 一次性價格 ID</span>
+                  <input
+                    type="text"
+                    value={pack.stripePriceId}
+                    placeholder="price_..."
+                    aria-label="Stripe 價格 ID"
+                    onChange={(e) => {
+                      const packs = [...form.creditPacks.packs];
+                      packs[i] = { ...pack, stripePriceId: e.target.value };
+                      patch("creditPacks", { ...form.creditPacks, packs }, FEATURE_CREDIT_PACKS);
+                    }}
+                    className={`${inputCls} flex-1`}
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 font-bold">
+                  <input
+                    type="checkbox"
+                    checked={pack.active}
+                    onChange={(e) => {
+                      const packs = [...form.creditPacks.packs];
+                      packs[i] = { ...pack, active: e.target.checked };
+                      patch("creditPacks", { ...form.creditPacks, packs }, FEATURE_CREDIT_PACKS);
+                    }}
+                    className="h-4 w-4 accent-[#F59E0B]"
+                  />
+                  啟用此包
+                </label>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              patch(
+                "creditPacks",
+                {
+                  ...form.creditPacks,
+                  packs: [...form.creditPacks.packs, { id: newId("pack"), points: 100, priceTwd: 49, stripePriceId: "", active: true }],
+                },
+                FEATURE_CREDIT_PACKS,
+              )
+            }
+            className={rowBtnCls}
+          >
+            ＋ 新增點數包
+          </button>
+        </Section>
+      </div>
+    </div>
+  );
+}

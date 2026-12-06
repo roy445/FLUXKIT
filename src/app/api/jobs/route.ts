@@ -5,6 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
+import { getJobsListSettings, getJobNotificationsSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -39,7 +40,8 @@ export async function GET() {
     const user = await requireUser();
     await reapStaleJobs(user.id).catch(() => {});
     const jobs = await db.select().from(processingJobs).where(eq(processingJobs.userId, user.id)).orderBy(desc(processingJobs.createdAt)).limit(100);
-    return NextResponse.json({ jobs });
+    const jobsList = await getJobsListSettings();
+    return NextResponse.json({ jobs, jobsList: { enabled: jobsList.enabled, retentionDays: jobsList.retentionDays } });
   } catch { return NextResponse.json({ error: "未登入" }, { status: 401 }); }
 }
 
@@ -177,6 +179,9 @@ export async function PATCH(req: Request) {
 
   let user;
   try { user = await requireUser(); } catch { return NextResponse.json({ error: "未登入" }, { status: 401 }); }
+  // 工作完成／失敗通知：只有管理員開啟 feature_job_notifications 才寫入通知表；
+  // 沒真的開始跑的工作不會走到這裡（只有 processing 的任務能結案），不會假造完成通知。
+  const notify = await getJobNotificationsSettings();
   const { jobId, status, outputNames, outputSize, errorMessage } = await req.json();
   const safeOutputNames = Array.isArray(outputNames) ? outputNames.map((n) => sanitizeFileName(String(n))) : [];
   const rows = await db.select().from(processingJobs).where(eq(processingJobs.id, jobId)).limit(1);
@@ -186,14 +191,16 @@ export async function PATCH(req: Request) {
   // 重複 PATCH（重試、雙擊、並行）時只有第一次會真正轉移狀態，之後的都是 no-op，不再重複退款。
   if (status === "completed") {
     const updated = await db.update(processingJobs).set({ status: "completed", progress: 100, outputNames: outputNames ?? [], outputSize: Number(outputSize) || 0, completedAt: new Date() }).where(and(eq(processingJobs.id, jobId), eq(processingJobs.status, "processing"))).returning();
-    if (updated.length) {
-      await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "任務完成", content: `「${job.toolName}」已處理完成，可至歷史紀錄下載結果。` });
+    if (updated.length && notify.enabled) {
+      await db.insert(notifications).values({ userId: user.id, type: "job", title: "任務完成", content: `「${job.toolName}」已處理完成，可至歷史紀錄下載結果。` });
     }
   } else if (status === "failed") {
     const updated = await db.update(processingJobs).set({ status: "failed", errorMessage: String(errorMessage ?? "處理失敗"), completedAt: new Date() }).where(and(eq(processingJobs.id, jobId), eq(processingJobs.status, "processing"))).returning();
     if (updated.length) {
       await refundCredits(user.id, job.creditsCharged, job.id, `任務失敗退款：${job.toolName}`);
-      await db.insert(notifications).values({ userId: user.id, type: "job_failed", title: "任務失敗", content: `「${job.toolName}」失敗：${errorMessage}。已退回 ${job.creditsCharged} 點。` });
+      if (notify.enabled) {
+        await db.insert(notifications).values({ userId: user.id, type: "job", title: "任務失敗", content: `「${job.toolName}」失敗：${errorMessage}。已退回 ${job.creditsCharged} 點。` });
+      }
     }
   } else if (status === "cancelled") {
     const updated = await db.update(processingJobs).set({ status: "cancelled", completedAt: new Date() }).where(and(eq(processingJobs.id, jobId), eq(processingJobs.status, "processing"))).returning();

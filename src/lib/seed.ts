@@ -134,6 +134,33 @@ async function seedDatabase() {
       { key: "maintenance_mode", value: false },
       { key: "registration_enabled", value: true },
       { key: "file_retention_days", value: 7 },
+      // 12 項新功能預設（2026-12-06；與 src/lib/feature-settings.ts 同步，程式讀不到 key 時也會用同樣的預設值）。
+      { key: "feature_quick_search", value: { enabled: true } },
+      { key: "feature_mobile_points_chip", value: { enabled: true } },
+      { key: "feature_jobs_list", value: { enabled: true, retentionDays: 30 } },
+      { key: "feature_onboarding", value: { enabled: true, bonusPoints: 0, steps: ["upload", "checkin", "ai_tool"] } },
+      { key: "feature_pinned_tools", value: { enabled: true, maxPins: 8 } },
+      { key: "feature_social_presets", value: { enabled: true, presets: [
+        { id: "ig_post", name: "IG 貼文", width: 1080, height: 1080, active: true },
+        { id: "ig_story", name: "IG 限時動態", width: 1080, height: 1920, active: true },
+        { id: "yt_cover", name: "YouTube 封面", width: 1280, height: 720, active: true },
+        { id: "yt_shorts", name: "YouTube Shorts", width: 1080, height: 1920, active: true },
+      ] } },
+      // 字幕翻譯：模型已驗證（2026-12-06 查 NVIDIA live /v1/models 有 nvidia/nemotron-3.5-bolt-e4b；nemotron-ocr-v1、meta/llama-3.1-8b-instruct 不在清單上，絕對不要用）。
+      { key: "feature_subtitle_translation", value: { enabled: true, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" } },
+      { key: "feature_quests", value: { enabled: true, quests: [
+        { id: "quest_tools_3", title: "多才多藝", description: "本週使用 3 種不同工具", condition: { type: "distinct_tools", count: 3 }, rewardPoints: 20, active: true },
+        { id: "quest_checkin_3", title: "天天報到", description: "本週簽到 3 天", condition: { type: "checkin_days", count: 3 }, rewardPoints: 20, active: true },
+        { id: "quest_jobs_5", title: "效率達人", description: "本週完成 5 個任務", condition: { type: "jobs_completed", count: 5 }, rewardPoints: 30, active: true },
+      ] } },
+      { key: "feature_job_notifications", value: { enabled: true } },
+      { key: "feature_brand_kit", value: { enabled: true } },
+      { key: "feature_annual_billing", value: { enabled: true, monthsCharged: 10, priceIds: { professional: "", ultimate: "" } } },
+      { key: "feature_credit_packs", value: { enabled: true, packs: [
+        { id: "pack_100", points: 100, priceTwd: 49, stripePriceId: "", active: true },
+        { id: "pack_500", points: 500, priceTwd: 199, stripePriceId: "", active: true },
+        { id: "pack_1000", points: 1000, priceTwd: 349, stripePriceId: "", active: true },
+      ] } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }

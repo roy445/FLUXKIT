@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { BrandKitForm } from "@/components/BrandKitForm";
 export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -20,6 +21,7 @@ export default function SettingsPage() {
         {msg && <p className="text-sm text-[#F59E0B]">{msg}</p>}
         <button className="rounded-xl bg-[#F59E0B] px-5 py-2.5 font-bold text-[#FFFDF5]">更新</button>
       </form>
+      <BrandKitForm />
     </div>
   );
 }

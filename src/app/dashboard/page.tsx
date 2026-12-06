@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Coins, CheckCircle2, XCircle, Clock, Crown } from "lucide-react";
+import JobsList from "@/components/JobsList";
+import OnboardingChecklist from "@/components/OnboardingChecklist";
+import QuestsSection from "@/components/QuestsSection";
 
 interface Job { id: string; toolName: string; status: string; creditsCharged: number; createdAt: string; inputNames: string[]; }
 
@@ -41,6 +44,11 @@ export default function OverviewPage() {
         ))}
       </div>
       <ActivityWidgets />
+      <OnboardingChecklist />
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <JobsList />
+        <QuestsSection />
+      </div>
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFFFF] p-5">
           <h3 className="font-bold">本月使用量</h3>

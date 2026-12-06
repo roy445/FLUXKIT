@@ -35,3 +35,46 @@ export function taipeiMidnightUtc(date: Date = new Date()): Date {
   const t = taipeiParts(date);
   return new Date(Date.UTC(t.y, t.m - 1, t.d) - 8 * 60 * 60 * 1000);
 }
+
+/**
+ * 台北週 key（ISO 週，週一～週日）：例如 2026-12-07（週一）→ "2026-W50"。
+ * 以該週的週四決定年份：2027-01-01（週五）仍屬 2026-W53，2027-01-04（週一）才是 2027-W01。
+ */
+export function taipeiWeekKey(date: Date = new Date()): string {
+  const { y, m, d } = taipeiParts(date);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  const dow = (day.getUTCDay() + 6) % 7; // 週一=0 … 週日=6
+  const thursday = new Date(day.getTime() + (3 - dow) * 24 * 60 * 60 * 1000);
+  const weekYear = thursday.getUTCFullYear();
+  const jan1 = new Date(Date.UTC(weekYear, 0, 1));
+  const jan1Dow = (jan1.getUTCDay() + 6) % 7;
+  const firstThursday = new Date(jan1.getTime() + (((3 - jan1Dow) + 7) % 7) * 24 * 60 * 60 * 1000);
+  const week = Math.round((thursday.getTime() - firstThursday.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1;
+  return `${weekYear}-W${String(week).padStart(2, "0")}`;
+}
+
+export interface TaipeiWeekRange {
+  weekKey: string;
+  /** 台北週一 YYYY-MM-DD */
+  monday: string;
+  /** 台北週日 YYYY-MM-DD */
+  sunday: string;
+  /** 台北週一 00:00 對應的 UTC 時間點（拿來比 createdAt） */
+  start: Date;
+  /** 下週一 00:00 對應的 UTC 時間點（不含） */
+  end: Date;
+}
+
+/** date 所在的台北週一～週日範圍。 */
+export function taipeiWeekRange(date: Date = new Date()): TaipeiWeekRange {
+  const { y, m, d } = taipeiParts(date);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  const dow = (day.getUTCDay() + 6) % 7;
+  const monday = new Date(day.getTime() - dow * 24 * 60 * 60 * 1000);
+  const sunday = new Date(monday.getTime() + 6 * 24 * 60 * 60 * 1000);
+  const fmt = (t: Date) =>
+    `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
+  const start = new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate()) - 8 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+  return { weekKey: taipeiWeekKey(date), monday: fmt(monday), sunday: fmt(sunday), start, end };
+}
