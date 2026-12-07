@@ -2,14 +2,21 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-/** 首頁節慶禮物橫幅：活動發送中才出現，未領取者導向 /gift，已領取者顯示已領獎勵 */
+/** 首頁節慶禮物橫幅：活動發送中才出現，未領取者導向 /gift，
+ * 已領取者顯示灰色 disabled「已領取」按鈕＋已領獎勵。
+ * 領取成功時 GiftClaim 會發 fluxkit:gift-claimed 事件，橫幅立即重抓狀態，不用重新整理。 */
 export default function GiftHomeBanner() {
   const [gift, setGift] = useState<{ active: boolean; loggedIn: boolean; claimed: boolean; claim: { rewardLabel: string } | null } | null>(null);
   useEffect(() => {
-    fetch("/api/gift")
-      .then((r) => r.json())
-      .then(setGift)
-      .catch(() => {});
+    const load = () => {
+      fetch("/api/gift")
+        .then((r) => r.json())
+        .then(setGift)
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener("fluxkit:gift-claimed", load);
+    return () => window.removeEventListener("fluxkit:gift-claimed", load);
   }, []);
   if (!gift?.active) return null;
   if (gift.claimed && gift.claim) {
@@ -17,9 +24,13 @@ export default function GiftHomeBanner() {
       <section className="border-b-2 border-[#E2E8F0] bg-[#FFFBEB]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <p className="text-sm font-bold text-[#92400E]">🎁 節慶禮物已領取：{gift.claim.rewardLabel}</p>
-          <Link href="/dashboard" className="text-sm font-black text-[#0284C7] hover:underline">
-            前往會員總覽 →
-          </Link>
+          <button
+            disabled
+            aria-disabled="true"
+            className="shrink-0 min-h-11 cursor-not-allowed rounded-xl bg-[#94A3B8] px-5 py-2.5 text-sm font-black text-white"
+          >
+            已領取
+          </button>
         </div>
       </section>
     );

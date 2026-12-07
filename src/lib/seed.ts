@@ -161,6 +161,14 @@ async function seedDatabase() {
         { id: "pack_500", points: 500, priceTwd: 199, stripePriceId: "", active: true },
         { id: "pack_1000", points: 1000, priceTwd: 349, stripePriceId: "", active: true },
       ] } },
+      // 照片套版（2026-12-07；與 src/lib/feature-settings.ts 同步）。
+      { key: "feature_photo_templates", value: { enabled: true, pricePoints: 12, templates: [
+        { id: "minimal", name: "極簡留白", active: true },
+        { id: "travel", name: "旅途記事", active: true },
+        { id: "food", name: "美食食記", active: true },
+        { id: "daily", name: "日常手寫", active: true },
+        { id: "film", name: "底片時光", active: true },
+      ] } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }

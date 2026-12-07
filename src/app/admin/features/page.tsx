@@ -14,9 +14,11 @@ import {
   FEATURE_BRAND_KIT,
   FEATURE_ANNUAL_BILLING,
   FEATURE_CREDIT_PACKS,
+  FEATURE_PHOTO_TEMPLATES,
   type SocialPreset,
   type QuestDefinition,
   type CreditPack,
+  type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
 // 12 項新功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
@@ -38,6 +40,7 @@ interface AllSettings {
   brandKit: { enabled: boolean };
   annualBilling: { enabled: boolean; monthsCharged: number; priceIds: { professional: string; ultimate: string } };
   creditPacks: { enabled: boolean; packs: CreditPack[] };
+  photoTemplates: { enabled: boolean; pricePoints: number; templates: PhotoTemplateSetting[] };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -54,6 +57,7 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_BRAND_KIT, "brandKit"],
   [FEATURE_ANNUAL_BILLING, "annualBilling"],
   [FEATURE_CREDIT_PACKS, "creditPacks"],
+  [FEATURE_PHOTO_TEMPLATES, "photoTemplates"],
 ];
 
 function clone<T>(v: T): T {
@@ -75,6 +79,7 @@ function defaultForm(): AllSettings {
     brandKit: clone(d[FEATURE_BRAND_KIT] as AllSettings["brandKit"]),
     annualBilling: clone(d[FEATURE_ANNUAL_BILLING] as AllSettings["annualBilling"]),
     creditPacks: clone(d[FEATURE_CREDIT_PACKS] as AllSettings["creditPacks"]),
+    photoTemplates: clone(d[FEATURE_PHOTO_TEMPLATES] as AllSettings["photoTemplates"]),
   };
 }
 
@@ -929,6 +934,50 @@ export default function AdminFeatures() {
           >
             ＋ 新增點數包
           </button>
+        </Section>
+
+        <Section
+          title="13. 照片套版（IG 生活風格）"
+          where="圖片工具「照片套版 / IG 生活風格模板」的開關、單價與各套版開關。關掉的套版不會出現在工具頁；全部關掉或關掉功能時，工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_PHOTO_TEMPLATES]}
+          saved={!!saved[FEATURE_PHOTO_TEMPLATES]}
+          saveFailed={!!saveFailed[FEATURE_PHOTO_TEMPLATES]}
+          saving={!!saving[FEATURE_PHOTO_TEMPLATES]}
+          onSave={() => saveSection(FEATURE_PHOTO_TEMPLATES, form.photoTemplates)}
+        >
+          <Toggle
+            label="啟用照片套版"
+            checked={form.photoTemplates.enabled}
+            onChange={(v) => patch("photoTemplates", { ...form.photoTemplates, enabled: v }, FEATURE_PHOTO_TEMPLATES)}
+          />
+          <NumField
+            label="每次匯出點數"
+            hint="預設 12 點，與圖片拼貼、圖片特效同級；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.photoTemplates.pricePoints}
+            min={0}
+            onChange={(v) => patch("photoTemplates", { ...form.photoTemplates, pricePoints: v }, FEATURE_PHOTO_TEMPLATES)}
+          />
+          <div className="space-y-2">
+            {form.photoTemplates.templates.map((t, i) => (
+              <label key={t.id} className="flex items-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 font-bold">
+                <input
+                  type="checkbox"
+                  checked={t.active}
+                  onChange={(e) => {
+                    const templates = [...form.photoTemplates.templates];
+                    templates[i] = { ...t, active: e.target.checked };
+                    patch("photoTemplates", { ...form.photoTemplates, templates }, FEATURE_PHOTO_TEMPLATES);
+                  }}
+                  className="h-4 w-4 accent-[#F59E0B]"
+                />
+                {t.name}
+                <span className="text-xs font-normal text-[#64748B]">（{t.active ? "開啟" : "關閉"}）</span>
+              </label>
+            ))}
+          </div>
+          <p className="rounded-xl bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
+            套版本身寫在程式碼裡（src/lib/photo-templates.ts）；這裡只能開關與改價，新增或改版面需改程式碼再部署。
+          </p>
         </Section>
       </div>
     </div>

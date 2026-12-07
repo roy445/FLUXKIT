@@ -1,4 +1,4 @@
-// 伺服器端專用：讀取 12 項新功能的管理員設定（DB systemSettings，缺 key 時用程式預設值補齊）。
+// 伺服器端專用：讀取新功能的管理員設定（DB systemSettings，缺 key 時用程式預設值補齊）。
 // 本檔案 import seed → db → pg，絕對不要被客戶端元件 import（會把 pg 打進瀏覽器 bundle，build 失敗）。
 // 客戶端只需要 key/預設值時 import "@/lib/feature-settings"。
 import { getSetting } from "@/lib/seed";
@@ -10,6 +10,7 @@ import {
   DEFAULT_JOB_NOTIFICATIONS,
   DEFAULT_MOBILE_POINTS_CHIP,
   DEFAULT_ONBOARDING,
+  DEFAULT_PHOTO_TEMPLATES,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
   DEFAULT_QUICK_SEARCH,
@@ -22,6 +23,7 @@ import {
   FEATURE_JOB_NOTIFICATIONS,
   FEATURE_MOBILE_POINTS_CHIP,
   FEATURE_ONBOARDING,
+  FEATURE_PHOTO_TEMPLATES,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -53,3 +55,4 @@ export const getJobNotificationsSettings = () => getFeatureSetting(FEATURE_JOB_N
 export const getBrandKitSettings = () => getFeatureSetting(FEATURE_BRAND_KIT, DEFAULT_BRAND_KIT);
 export const getAnnualBillingSettings = () => getFeatureSetting(FEATURE_ANNUAL_BILLING, DEFAULT_ANNUAL_BILLING);
 export const getCreditPacksSettings = () => getFeatureSetting(FEATURE_CREDIT_PACKS, DEFAULT_CREDIT_PACKS);
+export const getPhotoTemplatesSettings = () => getFeatureSetting(FEATURE_PHOTO_TEMPLATES, DEFAULT_PHOTO_TEMPLATES);

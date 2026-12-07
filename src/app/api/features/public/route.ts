@@ -4,6 +4,7 @@ import {
   getSubtitleTranslationSettings,
   getAnnualBillingSettings,
   getCreditPacksSettings,
+  getPhotoTemplatesSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 
@@ -11,10 +12,11 @@ import { activeCreditPacks } from "@/lib/billing";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs] = await Promise.all([
+  const [sub, annual, packs, photoTemplates] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
+    getPhotoTemplatesSettings(),
   ]);
   return NextResponse.json({
     subtitleTranslation: { enabled: sub.enabled, pricePoints: sub.pricePoints },
@@ -26,6 +28,13 @@ export async function GET() {
         points: p.points,
         priceTwd: p.priceTwd,
       })),
+    },
+    photoTemplates: {
+      enabled: photoTemplates.enabled,
+      pricePoints: photoTemplates.pricePoints,
+      templates: photoTemplates.templates
+        .filter((t) => t.active)
+        .map((t) => ({ id: t.id, name: t.name })),
     },
   });
 }

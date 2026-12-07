@@ -1,5 +1,6 @@
 // 聖誕禮物＋每日簽到測試：純邏輯（不需資料庫）
 //   npx tsx scripts/test-gift.mts
+import { readFileSync } from "node:fs";
 import {
   FIXED_GIFT,
   GIFT_CHANCE_TIERS,
@@ -123,6 +124,48 @@ check("三種外觀的光暈與漸層各不相同", (() => {
   const e = giftVisualForTheme("lunar_new_year");
   return g.glow !== p.glow && p.glow !== e.glow && g.stageGradient !== p.stageGradient && p.stageGradient !== e.stageGradient;
 })());
+
+console.log("== 已領取狀態：每個入口都顯示灰色 disabled「已領取」 ==");
+const srcFile = (p: string) => readFileSync(p, "utf-8");
+const homeBanner = srcFile("src/components/GiftHomeBanner.tsx");
+const giftPage = srcFile("src/app/gift/page.tsx");
+const dashboard = srcFile("src/app/dashboard/page.tsx");
+const giftClaim = srcFile("src/components/GiftClaim.tsx");
+const claimRoute = srcFile("src/app/api/gift/claim/route.ts");
+const giftRoute = srcFile("src/app/api/gift/route.ts");
+const giftServer = srcFile("src/lib/gift-server.ts");
+const campaignBanner = srcFile("src/components/CampaignBanner.tsx");
+
+// 首頁橫幅（GuestHome＋MemberHome 共用）：已領取分支必須是灰色 disabled 按鈕，不是導向連結
+check("首頁橫幅：已領取分支有 disabled 灰色「已領取」按鈕", homeBanner.includes("gift.claimed") && homeBanner.includes("disabled") && homeBanner.includes("已領取") && homeBanner.includes("bg-[#94A3B8]") && homeBanner.includes("cursor-not-allowed"));
+check("首頁橫幅：已領取時不導向 /gift（沒有可點的領取連結）", !/gift\.claimed[\s\S]{0,600}href="\/gift"/.test(homeBanner));
+check("首頁橫幅：問 /api/gift 拿 claimed 狀態", homeBanner.includes('fetch("/api/gift")'));
+check("首頁橫幅：監聽 fluxkit:gift-claimed，領完立即重抓不用重新整理", homeBanner.includes('addEventListener("fluxkit:gift-claimed"'));
+
+// /gift 頁：已領取分支有灰色 disabled 按鈕＋獎勵，領完當下就同步狀態
+check("/gift 頁：已領取分支有 disabled 灰色「已領取」按鈕＋獎勵", giftPage.includes("status.claimed") && giftPage.includes("disabled") && giftPage.includes("已領取") && giftPage.includes("bg-[#94A3B8]"));
+check("/gift 頁：把 onClaimed 傳給 GiftClaim，領完立刻把狀態標為已領取", giftPage.includes("onClaimed={(reward, choice)") && giftPage.includes("claimed: true"));
+check("/gift 頁：剛領完仍顯示開獎結果（claimedThisSession 時不切到已領取卡）", giftPage.includes("claimedThisSession") && giftPage.includes("!claimedThisSession"));
+
+// 會員總覽禮物卡：已領取分支有灰色 disabled 按鈕
+check("會員總覽：已領取分支有 disabled 灰色「已領取」按鈕＋獎勵", dashboard.includes("gift.claimed") && dashboard.includes("disabled") && dashboard.includes("已領取") && dashboard.includes("bg-[#94A3B8]"));
+check("會員總覽：監聽 fluxkit:gift-claimed，領完立即重抓", dashboard.includes('addEventListener("fluxkit:gift-claimed"'));
+
+// GiftClaim：領完後重播動畫也不能再領——開始／二選一按鈕維持灰色 disabled
+check("GiftClaim：領過後 claim() 直接擋下，不再打 API", giftClaim.includes("if (claimedReward) return;"));
+check("GiftClaim：領過後發 fluxkit:gift-claimed 事件通知其他入口", giftClaim.includes('dispatchEvent(new CustomEvent("fluxkit:gift-claimed"'));
+check("GiftClaim：領完回呼 onClaimed 讓父層同步狀態", giftClaim.includes("onClaimed?.(d.reward as GiftReward, c)"));
+check("GiftClaim：開始領取按鈕領過後變灰色 disabled「已領取」", giftClaim.includes("claimedReward ? (") && giftClaim.includes("已領取"));
+check("GiftClaim：二選一按鈕領過後 disabled（fixed＋chance 皆鎖）", giftClaim.includes("disabled={preview || claimedReward !== null}"));
+check("GiftClaim：二選一按鈕領過後顯示灰色「已領取」而非「就選這個／賭一把」", giftClaim.includes('claimedReward ? "已領取" : "就選這個"') && giftClaim.includes('claimedReward ? "已領取" : "賭一把"'));
+
+// 伺服器端：第二次領取一定被擋（唯一索引＋409），UI 變灰只是第一道防線
+check("伺服器：重複領取回 409「你已經領過節慶禮物了」", claimRoute.includes("status: 409") && claimRoute.includes("你已經領過節慶禮物了"));
+check("伺服器：insertGiftClaimTx 用 onConflictDoNothing，並發也只成功一次", giftServer.includes("onConflictDoNothing()"));
+check("伺服器：GET /api/gift 回傳 claimed 供各入口判斷", giftRoute.includes("claimed: Boolean(claim)"));
+
+// 橫幅輪播 CampaignBanner 沒有禮物領取入口（沒有 /gift 連結），本項不用改它
+check("CampaignBanner：沒有任何禮物領取入口（無 /gift 連結）", !campaignBanner.includes("/gift"));
 
 console.log(`\n${passed} 通過，${failed} 失敗`);
 if (failed > 0) process.exit(1);

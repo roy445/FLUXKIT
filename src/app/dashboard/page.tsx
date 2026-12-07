@@ -15,7 +15,11 @@ export default function OverviewPage() {
   useEffect(() => {
     fetch("/api/auth/me").then((r) => r.json()).then((d) => setMe(d.user)).catch(() => {});
     fetch("/api/jobs").then((r) => r.json()).then((d) => setJobs(d.jobs ?? [])).catch(() => {});
-    fetch("/api/gift").then((r) => r.json()).then(setGift).catch(() => {});
+    const loadGift = () => fetch("/api/gift").then((r) => r.json()).then(setGift).catch(() => {});
+    loadGift();
+    // 在 /gift 領完回來（或同頁其他入口領取）時立即更新為已領取，不用重新整理。
+    window.addEventListener("fluxkit:gift-claimed", loadGift);
+    return () => window.removeEventListener("fluxkit:gift-claimed", loadGift);
   }, []);
   const monthJobs = jobs.filter((j) => new Date(j.createdAt) > new Date(Date.now() - 30 * 24 * 3600 * 1000));
   const done = monthJobs.filter((j) => j.status === "completed").length;
@@ -34,9 +38,18 @@ export default function OverviewPage() {
         </Link>
       )}
       {gift?.active && gift.claimed && gift.claim && (
-        <p className="mt-4 rounded-2xl border-2 border-[#FDE68A] bg-[#FFFBEB] px-5 py-3 text-sm font-bold text-[#92400E]">
-          🎁 節慶禮物已領取：{gift.claim.rewardLabel}
-        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#FDE68A] bg-[#FFFBEB] px-5 py-3">
+          <p className="text-sm font-bold text-[#92400E]">
+            🎁 節慶禮物已領取：{gift.claim.rewardLabel}
+          </p>
+          <button
+            disabled
+            aria-disabled="true"
+            className="shrink-0 cursor-not-allowed rounded-xl bg-[#94A3B8] px-4 py-2 text-sm font-black text-white"
+          >
+            已領取
+          </button>
+        </div>
       )}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[["目前方案", me?.planName ?? "—", <Crown key="a" className="h-6 w-6 text-[#F59E0B]" />], ["剩餘點數", `${me?.balance ?? 0} 點`, <Coins key="b" className="h-6 w-6 text-[#F59E0B]" />], ["本月成功任務", `${done}`, <CheckCircle2 key="c" className="h-6 w-6 text-emerald-400" />], ["本月失敗任務", `${failed}`, <XCircle key="d" className="h-6 w-6 text-red-400" />]].map(([l, v, ic]) => (

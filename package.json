@@ -16,6 +16,7 @@
     "test:gift": "tsx scripts/test-gift.mts",
     "test:pwa": "tsx scripts/test-pwa.mts",
     "test:mobile": "tsx scripts/test-mobile.mts",
+    "test:marquee": "tsx scripts/test-marquee.mts",
     "test:deblur": "tsx scripts/test-deblur.mts",
     "test:formats": "tsx scripts/test-formats.mts",
     "test:member-home": "tsx scripts/test-member-home.mts",
@@ -28,7 +29,8 @@
     "test:engagement": "tsx scripts/test-engagement.mts",
     "test:personalization": "tsx scripts/test-personalization.mts",
     "test:translation-billing": "tsx scripts/test-translation-billing.mts",
-    "test:admin-features": "tsx scripts/test-admin-features.mts"
+    "test:admin-features": "tsx scripts/test-admin-features.mts",
+    "test:photo-templates": "tsx scripts/test-photo-templates.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

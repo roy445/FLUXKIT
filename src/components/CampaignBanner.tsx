@@ -255,14 +255,39 @@ export function CampaignBanner() {
       .catch(() => {});
   }, []);
 
-  // 定時自動輪播
+  // 手機版跑馬燈是否正在捲動：<sm（Tailwind sm = 640px）且使用者沒有
+  // 要求減弱動態。減弱動態時跑馬燈是靜態換行文字（見 globals.css），
+  // 沒有捲動要等，直接用桌機同一套 4.8 秒輪播。
+  const [marqueeActive, setMarqueeActive] = useState(false);
   useEffect(() => {
-    if (!items.length || isPaused || dismissed) return;
+    const mobile = window.matchMedia("(max-width: 639px)");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setMarqueeActive(mobile.matches && !reduced.matches);
+    update();
+    mobile.addEventListener("change", update);
+    reduced.addEventListener("change", update);
+    return () => {
+      mobile.removeEventListener("change", update);
+      reduced.removeEventListener("change", update);
+    };
+  }, []);
+
+  const advanceSlide = () => {
+    if (items.length <= 1) return;
+    setCurrentIndex((prev) => (prev + 1) % items.length);
+  };
+
+  // 定時自動輪播：桌機（或減弱動態的手機）維持 4.8 秒；手機跑馬燈
+  // 捲動中不用定時器，改由跑馬燈每捲完一圈（animationiteration）換
+  // 下一張——28 秒動畫一圈正好是一份文字完整捲過，文字一定跑完才換。
+  // 跑馬燈暫停（按住 / 滑過）時動畫時鐘也停住，換張跟著延後，不會跳走。
+  useEffect(() => {
+    if (!items.length || isPaused || dismissed || marqueeActive) return;
     const interval = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % items.length);
     }, 4800);
     return () => clearInterval(interval);
-  }, [items.length, isPaused, dismissed]);
+  }, [items.length, isPaused, dismissed, marqueeActive]);
 
   const handleAction = (item: BannerItem) => {
     if (item.actionType === "redeem") {
@@ -399,6 +424,8 @@ export function CampaignBanner() {
                     滑過暫停、按住暫停；完整文字兩份無縫銜接，代碼
                     一定會完整出現，不截斷。按鈕在跑馬燈外面，不捲走。
                     減弱動態偏好時退回換行顯示，見 globals.css。
+                    跑馬燈每捲完一圈才換下一張（onAnimationIteration），
+                    文字一定跑完才換；按住暫停時動畫時鐘停住，換張跟著延後。
                     兌換碼那張：代碼固定在左邊（見 isFestivalCodeSlide），
                     跑馬燈只捲後半句＋倒數，代碼永遠可讀。 */}
                 {isFestivalCodeSlide ? (
@@ -414,6 +441,7 @@ export function CampaignBanner() {
                     >
                       <div
                         className={`banner-marquee-track animate-marquee flex w-max whitespace-nowrap ${marqueePaused ? "banner-marquee-paused" : ""}`}
+                        onAnimationIteration={advanceSlide}
                       >
                         <span className="banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
                           ，趕緊把握機會輸入來領取禮物
@@ -435,6 +463,7 @@ export function CampaignBanner() {
                   >
                     <div
                       className={`banner-marquee-track animate-marquee flex w-max whitespace-nowrap ${marqueePaused ? "banner-marquee-paused" : ""}`}
+                      onAnimationIteration={advanceSlide}
                     >
                       <span className="banner-marquee-text pr-10 text-xs font-black leading-snug tracking-wide drop-shadow-xs">
                         {current.text}

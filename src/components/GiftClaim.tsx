@@ -22,6 +22,8 @@ interface Props {
   message2: string;
   /** 預覽模式：完整播放動畫，但不呼叫領取 API，選擇按鈕僅展示 */
   preview?: boolean;
+  /** 領取成功後回呼：父層立即把狀態標為已領取，不用等重新整理 */
+  onClaimed?: (reward: GiftReward, choice: "fixed" | "chance") => void;
 }
 
 function planText(planSlug: string | null, planDays: number | null): string {
@@ -31,7 +33,7 @@ function planText(planSlug: string | null, planDays: number | null): string {
   return `${name} ${planDays} 天`;
 }
 
-export default function GiftClaim({ message1, message2, preview = false }: Props) {
+export default function GiftClaim({ message1, message2, preview = false, onClaimed }: Props) {
   const reduceMotion = useReducedMotion();
   // 掉落物品依已解析的節慶主題而定（聖誕禮物盒／萬聖南瓜／新春紅包），
   // 獎勵表與兩段話不受節慶影響。
@@ -40,6 +42,9 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
   const [stage, setStage] = useState<Stage>("start");
   const [choice, setChoice] = useState<"fixed" | "chance" | null>(null);
   const [reward, setReward] = useState<GiftReward | null>(null);
+  // 領過就鎖死：即使按「再看一次動畫」重播，開始／二選一按鈕也維持灰色 disabled，
+  // 不能再進領取流程（伺服器端同時以唯一索引擋下重複領取）。
+  const [claimedReward, setClaimedReward] = useState<GiftReward | null>(null);
   const [error, setError] = useState("");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -66,6 +71,8 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
 
   async function claim(c: "fixed" | "chance") {
     if (preview) return;
+    // 已領過：前端直接擋下，不再打 API；伺服器端同時會回 409。
+    if (claimedReward) return;
     setChoice(c);
     setError("");
     setStage("claiming");
@@ -83,8 +90,13 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
         return;
       }
       setReward(d.reward as GiftReward);
+      setClaimedReward(d.reward as GiftReward);
       playDing();
       setStage("result");
+      // 通知其他已掛載的禮物入口（首頁橫幅、會員總覽）立即更新為已領取，
+      // 不用等重新整理；父層 /gift 也同步把狀態標為已領取。
+      window.dispatchEvent(new CustomEvent("fluxkit:gift-claimed", { detail: { reward: d.reward } }));
+      onClaimed?.(d.reward as GiftReward, c);
     } catch {
       setError("網路錯誤，請稍後再試");
       setStage("choose");
@@ -105,17 +117,31 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
           </motion.div>
           <h2 className="mt-5 text-2xl font-black text-[#0F172A]">{v.title}來了！</h2>
           <p className="mt-2 text-sm font-medium text-[#64748B]">
-            {preview ? "這是後台預覽：完整動畫，不會真的發放禮物。" : "登入帳號即可領取，每個帳號限領一次。"}
+            {claimedReward
+              ? `你已經領過了：${claimedReward.label}`
+              : preview
+                ? "這是後台預覽：完整動畫，不會真的發放禮物。"
+                : "登入帳號即可領取，每個帳號限領一次。"}
           </p>
-          <button
-            onClick={() => {
-              playPop();
-              setStage("msg1");
-            }}
-            className={`mt-6 w-full rounded-2xl ${v.accentButton} py-3 text-base font-black text-white shadow-sm transition`}
-          >
-            開始領取
-          </button>
+          {claimedReward ? (
+            <button
+              disabled
+              aria-disabled="true"
+              className="mt-6 w-full cursor-not-allowed rounded-2xl bg-[#94A3B8] py-3 text-base font-black text-white"
+            >
+              已領取
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                playPop();
+                setStage("msg1");
+              }}
+              className={`mt-6 w-full rounded-2xl ${v.accentButton} py-3 text-base font-black text-white shadow-sm transition`}
+            >
+              開始領取
+            </button>
+          )}
         </div>
       )}
 
@@ -181,31 +207,55 @@ export default function GiftClaim({ message1, message2, preview = false }: Props
         <div>
           <div className={`rounded-3xl border-2 ${v.cardBorder} bg-white p-6 shadow-sm sm:p-8`}>
             <h2 className="text-center text-xl font-black text-[#0F172A]">二選一，你要哪一個？</h2>
-            <p className="mt-1 text-center text-sm font-medium text-[#64748B]">選下去就不能改了，選好再按。</p>
+            <p className="mt-1 text-center text-sm font-medium text-[#64748B]">
+              {claimedReward ? `你已經領過了：${claimedReward.label}` : "選下去就不能改了，選好再按。"}
+            </p>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <button
                 onClick={() => claim("fixed")}
-                disabled={preview}
-                className="rounded-2xl border-2 border-[#0284C7] bg-[#F0F9FF] p-5 text-left transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={preview || claimedReward !== null}
+                aria-disabled={claimedReward !== null}
+                className={`rounded-2xl border-2 p-5 text-left transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-70 ${
+                  claimedReward ? "border-[#CBD5E1] bg-[#F1F5F9]" : "border-[#0284C7] bg-[#F0F9FF]"
+                }`}
               >
                 <span className="flex items-center gap-2 font-black text-[#0369A1]">
                   <ShieldCheck className="h-5 w-5" /> 固定禮物
                 </span>
                 <span className="mt-2 block text-lg font-black text-[#0F172A]">{FIXED_GIFT.label}</span>
                 <span className="mt-1 block text-xs font-medium text-[#64748B]">穩穩拿到，不用賭運氣。</span>
-                {!preview && <span className="mt-4 block rounded-xl bg-[#0284C7] py-2.5 text-center text-sm font-black text-white">就選這個</span>}
+                {!preview && (
+                  <span
+                    className={`mt-4 block rounded-xl py-2.5 text-center text-sm font-black text-white ${
+                      claimedReward ? "cursor-not-allowed bg-[#94A3B8]" : "bg-[#0284C7]"
+                    }`}
+                  >
+                    {claimedReward ? "已領取" : "就選這個"}
+                  </span>
+                )}
               </button>
               <button
                 onClick={() => claim("chance")}
-                disabled={preview}
-                className="rounded-2xl border-2 border-[#D97706] bg-[#FFFBEB] p-5 text-left transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={preview || claimedReward !== null}
+                aria-disabled={claimedReward !== null}
+                className={`rounded-2xl border-2 p-5 text-left transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-70 ${
+                  claimedReward ? "border-[#CBD5E1] bg-[#F1F5F9]" : "border-[#D97706] bg-[#FFFBEB]"
+                }`}
               >
                 <span className="flex items-center gap-2 font-black text-[#B45309]">
                   <Dices className="h-5 w-5" /> 拚機率
                 </span>
                 <span className="mt-2 block text-lg font-black text-[#0F172A]">抽一個驚喜</span>
                 <span className="mt-1 block text-xs font-medium text-[#64748B]">可能只拿 50 點，也可能中永久 ULTIMATE 會員。</span>
-                {!preview && <span className="mt-4 block rounded-xl bg-[#D97706] py-2.5 text-center text-sm font-black text-white">賭一把</span>}
+                {!preview && (
+                  <span
+                    className={`mt-4 block rounded-xl py-2.5 text-center text-sm font-black text-white ${
+                      claimedReward ? "cursor-not-allowed bg-[#94A3B8]" : "bg-[#D97706]"
+                    }`}
+                  >
+                    {claimedReward ? "已領取" : "賭一把"}
+                  </span>
+                )}
               </button>
             </div>
             {preview && (

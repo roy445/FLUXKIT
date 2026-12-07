@@ -14,6 +14,7 @@ export const FEATURE_JOB_NOTIFICATIONS = "feature_job_notifications";
 export const FEATURE_BRAND_KIT = "feature_brand_kit";
 export const FEATURE_ANNUAL_BILLING = "feature_annual_billing";
 export const FEATURE_CREDIT_PACKS = "feature_credit_packs";
+export const FEATURE_PHOTO_TEMPLATES = "feature_photo_templates";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -28,6 +29,7 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_BRAND_KIT,
   FEATURE_ANNUAL_BILLING,
   FEATURE_CREDIT_PACKS,
+  FEATURE_PHOTO_TEMPLATES,
 ] as const;
 
 export interface SocialPreset {
@@ -52,6 +54,13 @@ export interface CreditPack {
   points: number;
   priceTwd: number;
   stripePriceId: string;
+  active: boolean;
+}
+
+/** 照片套版（2026-12-07）：每個套版一個開關 + 全區開關 + 每次匯出點數。 */
+export interface PhotoTemplateSetting {
+  id: string;
+  name: string;
   active: boolean;
 }
 
@@ -106,6 +115,18 @@ export const DEFAULT_CREDIT_PACKS: { enabled: boolean; packs: CreditPack[] } = {
     { id: "pack_1000", points: 1000, priceTwd: 349, stripePriceId: "", active: true },
   ],
 };
+// 點數 12 = 與圖片拼貼（12 點）、圖片特效（12 點）同級：同為單張圖 Canvas 合成。
+export const DEFAULT_PHOTO_TEMPLATES: { enabled: boolean; pricePoints: number; templates: PhotoTemplateSetting[] } = {
+  enabled: true,
+  pricePoints: 12,
+  templates: [
+    { id: "minimal", name: "極簡留白", active: true },
+    { id: "travel", name: "旅途記事", active: true },
+    { id: "food", name: "美食食記", active: true },
+    { id: "daily", name: "日常手寫", active: true },
+    { id: "film", name: "底片時光", active: true },
+  ],
+};
 
 export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_QUICK_SEARCH]: DEFAULT_QUICK_SEARCH,
@@ -120,4 +141,5 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_BRAND_KIT]: DEFAULT_BRAND_KIT,
   [FEATURE_ANNUAL_BILLING]: DEFAULT_ANNUAL_BILLING,
   [FEATURE_CREDIT_PACKS]: DEFAULT_CREDIT_PACKS,
+  [FEATURE_PHOTO_TEMPLATES]: DEFAULT_PHOTO_TEMPLATES,
 };

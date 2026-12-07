@@ -15,16 +15,17 @@ function check(name: string, fn: () => void) {
 const src = (f: string) => readFileSync(f, "utf-8");
 
 // ---------- isNew：只有真的新上的工具才標 ----------
-check("isNew：只有 5 個最近新上的工具標示，舊工具不標", () => {
+check("isNew：只有 6 個最近新上的工具標示，舊工具不標", () => {
   const expected = [
     "img-watermark-remove",
     "vid-watermark-remove",
     "vid-watermark",
     "vid-subtitles",
     "vid-enhance",
+    "img-template",
   ];
   const flagged = TOOLS.filter((t) => t.isNew).map((t) => t.id).sort();
-  assert.deepEqual(flagged, [...expected].sort(), "isNew must be exactly the 5 recent tools");
+  assert.deepEqual(flagged, [...expected].sort(), "isNew must be exactly the 6 recent tools");
   for (const id of expected) {
     const t = getTool(id);
     assert.ok(t, `${id} must exist in the registry`);

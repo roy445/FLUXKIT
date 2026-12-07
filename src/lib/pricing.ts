@@ -56,9 +56,11 @@ export function calculateDynamicToolCost(
   params: Record<string, unknown> = {},
   fileCount: number = 1,
   isPro: boolean = false,
-  campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 }
+  campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 },
+  /** 管理員在 /admin/features 覆寫的單價（目前只有照片套版用；未傳 = 用登錄價）。 */
+  baseCostOverride?: number,
 ): PricingBreakdown {
-  let base = tool.creditCost;
+  let base = baseCostOverride ?? tool.creditCost;
   const notes: string[] = [];
   const safeCount = Math.max(1, fileCount);
 

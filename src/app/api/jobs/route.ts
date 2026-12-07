@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -92,6 +92,18 @@ export async function POST(req: Request) {
   const dbTool = toolRows[0];
   if (dbTool && (!dbTool.isEnabled || dbTool.isMaintenance)) return NextResponse.json({ error: "此工具維護中" }, { status: 503 });
 
+  // 照片套版：管理員開關與單價（/admin/features → feature_photo_templates，伺服器端強制，前端只是顯示）。
+  let photoTemplatePrice: number | undefined;
+  if (tool.id === "img-template") {
+    const tplSettings = await getPhotoTemplatesSettings();
+    if (!tplSettings.enabled) return NextResponse.json({ error: "照片套版功能目前暫停開放" }, { status: 503 });
+    const tplId = String(safeParams.template ?? "minimal");
+    if (!tplSettings.templates.some((t) => t.id === tplId && t.active)) {
+      return NextResponse.json({ error: "此套版目前未開放" }, { status: 400 });
+    }
+    photoTemplatePrice = tplSettings.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -108,7 +120,8 @@ export async function POST(req: Request) {
       discountPercent: campaignState.discountPercent || 0,
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
-    }
+    },
+    photoTemplatePrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天
