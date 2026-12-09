@@ -31,7 +31,8 @@
     "test:translation-billing": "tsx scripts/test-translation-billing.mts",
     "test:admin-features": "tsx scripts/test-admin-features.mts",
     "test:photo-templates": "tsx scripts/test-photo-templates.mts",
-    "test:photo-collage": "tsx scripts/test-photo-collage.mts"
+    "test:photo-collage": "tsx scripts/test-photo-collage.mts",
+    "test:compare-flag": "tsx scripts/test-compare-flag.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

@@ -5,7 +5,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, LayoutTemplate, Type, Image as ImageIcon, Sparkles } from "lucide-react";
-import { BeforeAfter } from "./BeforeAfter";
 import { StepIndicator } from "./SelectionStep";
 import {
   PHOTO_TEMPLATES,
@@ -95,7 +94,6 @@ export function PhotoTemplateWorkspace() {
     }
   }, [myJob]);
 
-  const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; offsetX: number; offsetY: number } | null>(null);
@@ -151,7 +149,6 @@ export function PhotoTemplateWorkspace() {
     }
     setFile(f); dismissJob(); setError("");
     const url = URL.createObjectURL(f);
-    setOriginalUrl(url);
     const img = new Image();
     img.onload = () => {
       imgRef.current = img;
@@ -162,7 +159,7 @@ export function PhotoTemplateWorkspace() {
   }
 
   function resetAll() {
-    setFile(null); dismissJob(); setError(""); setOriginalUrl(null);
+    setFile(null); dismissJob(); setError("");
     imgRef.current = null;
     setStep(1);
   }
@@ -453,11 +450,6 @@ export function PhotoTemplateWorkspace() {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               套版已匯出（{formatBytes(result.blob.size)} · {TEMPLATE_SIZES[size].width}×{TEMPLATE_SIZES[size].height}）
             </div>
-            {originalUrl && (
-              <div className="mt-3.5">
-                <BeforeAfter beforeUrl={originalUrl} afterUrl={result.url} beforeLabel="原圖" afterLabel="套版後" />
-              </div>
-            )}
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
                 onClick={() => downloadBlob(result.blob, (myJob?.inputNames[0] ?? file?.name ?? "image").replace(/\.[^.]+$/, "") + `_template_${template.id}_${size}.${format}`)}

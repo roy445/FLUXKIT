@@ -202,11 +202,11 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
   // 不需上傳的工具（如文生圖）：提示詞在主欄直接輸入，側欄參數卡不重複顯示。
   const promptParam = tool.basicParams.find((p) => p.key === "prompt");
   const totalSize = useMemo(() => files.reduce((a, f) => a + f.size, 0), [files]);
-  // 前後對照用的圖片網址（僅圖片類 1:1 工具：輸出數 = 輸入數且全為圖片）
+  // 前後對照用的圖片網址（僅 compareBeforeAfter 明確開啟的 1:1 工具：輸出數 = 輸入數且全為圖片）
   const originalUrls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   const resultUrls = useMemo(() => results.map((r) => URL.createObjectURL(r.blob)), [results]);
   const showCompare =
-    tool.category === "image" &&
+    tool.compareBeforeAfter === true &&
     files.length > 0 &&
     results.length === files.length &&
     files.every((f) => f.type.startsWith("image/")) &&

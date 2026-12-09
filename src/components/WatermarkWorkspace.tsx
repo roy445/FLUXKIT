@@ -392,7 +392,7 @@ export function WatermarkWorkspace() {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               浮水印已加上（{formatBytes(result.blob.size)}）
             </div>
-            {originalUrl && (
+            {originalUrl && WM_TOOL.compareBeforeAfter === true && (
               <div className="mt-3.5">
                 <BeforeAfter beforeUrl={originalUrl} afterUrl={result.url} beforeLabel="原圖" afterLabel="加浮水印後" />
               </div>

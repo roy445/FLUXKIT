@@ -245,7 +245,7 @@ export function WatermarkRemoveWorkspace() {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               去浮水印完成（{formatBytes(result.blob.size)}）
             </div>
-            {originalUrl && (
+            {originalUrl && REMOVE_TOOL.compareBeforeAfter === true && (
               <div className="mt-3.5">
                 <BeforeAfter beforeUrl={originalUrl} afterUrl={result.url} beforeLabel="原圖" afterLabel="去浮水印後" />
               </div>

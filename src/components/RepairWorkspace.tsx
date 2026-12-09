@@ -311,7 +311,7 @@ export function RepairWorkspace() {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               修復完成（{formatBytes(result.blob.size)}）
             </div>
-            {originalUrl && (
+            {originalUrl && REPAIR_TOOL.compareBeforeAfter === true && (
               <div className="mt-3.5">
                 <BeforeAfter beforeUrl={originalUrl} afterUrl={result.url} beforeLabel="原圖" afterLabel="修復後" />
               </div>

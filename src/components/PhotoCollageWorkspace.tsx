@@ -8,7 +8,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UploadCloud, Download, Loader2, CheckCircle2, AlertTriangle, RotateCcw, LayoutTemplate, Type, Image as ImageIcon, Sparkles, X, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { BeforeAfter } from "./BeforeAfter";
 import { StepIndicator } from "./SelectionStep";
 import {
   COLLAGE_TEMPLATES,
@@ -602,9 +601,6 @@ export function PhotoCollageWorkspace() {
             <div className="flex items-center gap-2 font-black text-emerald-800">
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               拼貼已匯出（{formatBytes(result.blob.size)} · {exportDims.width}×{exportDims.height}{exportQuality === "high" ? "（高畫質 2K）" : ""}）
-            </div>
-            <div className="mt-3.5">
-              <BeforeAfter beforeUrl={photos[0].url} afterUrl={result.url} beforeLabel="第一張原圖" afterLabel="拼貼後" />
             </div>
             <div className="mt-3.5 flex flex-wrap gap-2.5">
               <button
