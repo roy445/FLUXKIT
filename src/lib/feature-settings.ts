@@ -15,6 +15,7 @@ export const FEATURE_BRAND_KIT = "feature_brand_kit";
 export const FEATURE_ANNUAL_BILLING = "feature_annual_billing";
 export const FEATURE_CREDIT_PACKS = "feature_credit_packs";
 export const FEATURE_PHOTO_TEMPLATES = "feature_photo_templates";
+export const FEATURE_PHOTO_COLLAGE = "feature_photo_collage";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -30,6 +31,7 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_ANNUAL_BILLING,
   FEATURE_CREDIT_PACKS,
   FEATURE_PHOTO_TEMPLATES,
+  FEATURE_PHOTO_COLLAGE,
 ] as const;
 
 export interface SocialPreset {
@@ -128,6 +130,27 @@ export const DEFAULT_PHOTO_TEMPLATES: { enabled: boolean; pricePoints: number; t
   ],
 };
 
+/** 照片拼貼 / Retro 月報（2026-12-09）：首張照片 basePricePoints，每多一張照片加 perPhotoPoints。 */
+export const DEFAULT_PHOTO_COLLAGE: { enabled: boolean; basePricePoints: number; perPhotoPoints: number; templates: PhotoTemplateSetting[] } = {
+  enabled: true,
+  basePricePoints: 12,
+  perPhotoPoints: 2,
+  templates: [
+    { id: "recap-16", name: "月報 16 宮格", active: true },
+    { id: "recap-12", name: "月報 12 宮格", active: true },
+    { id: "recap-9", name: "月報 9 宮格", active: true },
+    { id: "recap-20", name: "月報 20 宮格", active: true },
+    { id: "recap-6", name: "月報 6 宮格", active: true },
+    { id: "grid-4", name: "復古四格", active: true },
+    { id: "grid-6", name: "復古六格", active: true },
+    { id: "grid-9", name: "復古九宮格", active: true },
+    { id: "grid-12", name: "復古十二格", active: true },
+    { id: "grid-16", name: "復古十六格", active: true },
+    { id: "film-6", name: "底片六格", active: true },
+    { id: "polaroid-4", name: "拍立得四格", active: true },
+  ],
+};
+
 export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_QUICK_SEARCH]: DEFAULT_QUICK_SEARCH,
   [FEATURE_MOBILE_POINTS_CHIP]: DEFAULT_MOBILE_POINTS_CHIP,
@@ -142,4 +165,5 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_ANNUAL_BILLING]: DEFAULT_ANNUAL_BILLING,
   [FEATURE_CREDIT_PACKS]: DEFAULT_CREDIT_PACKS,
   [FEATURE_PHOTO_TEMPLATES]: DEFAULT_PHOTO_TEMPLATES,
+  [FEATURE_PHOTO_COLLAGE]: DEFAULT_PHOTO_COLLAGE,
 };

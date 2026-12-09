@@ -860,7 +860,7 @@ export default function AdminCampaignsPage() {
               全站免費試用與折扣特惠
             </h2>
             <p className="mt-0.5 text-xs text-[#64748B] font-medium">
-              開啟「全站免費試用」時，全站 66 個工具全部免扣除點數 (0 點)！
+              開啟「全站免費試用」時，全站 68 個工具全部免扣除點數 (0 點)！
             </p>
           </div>
           <button

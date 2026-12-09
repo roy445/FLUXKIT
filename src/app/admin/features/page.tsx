@@ -15,13 +15,14 @@ import {
   FEATURE_ANNUAL_BILLING,
   FEATURE_CREDIT_PACKS,
   FEATURE_PHOTO_TEMPLATES,
+  FEATURE_PHOTO_COLLAGE,
   type SocialPreset,
   type QuestDefinition,
   type CreditPack,
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 12 項新功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 14 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -41,6 +42,7 @@ interface AllSettings {
   annualBilling: { enabled: boolean; monthsCharged: number; priceIds: { professional: string; ultimate: string } };
   creditPacks: { enabled: boolean; packs: CreditPack[] };
   photoTemplates: { enabled: boolean; pricePoints: number; templates: PhotoTemplateSetting[] };
+  photoCollage: { enabled: boolean; basePricePoints: number; perPhotoPoints: number; templates: PhotoTemplateSetting[] };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -58,6 +60,7 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_ANNUAL_BILLING, "annualBilling"],
   [FEATURE_CREDIT_PACKS, "creditPacks"],
   [FEATURE_PHOTO_TEMPLATES, "photoTemplates"],
+  [FEATURE_PHOTO_COLLAGE, "photoCollage"],
 ];
 
 function clone<T>(v: T): T {
@@ -80,6 +83,7 @@ function defaultForm(): AllSettings {
     annualBilling: clone(d[FEATURE_ANNUAL_BILLING] as AllSettings["annualBilling"]),
     creditPacks: clone(d[FEATURE_CREDIT_PACKS] as AllSettings["creditPacks"]),
     photoTemplates: clone(d[FEATURE_PHOTO_TEMPLATES] as AllSettings["photoTemplates"]),
+    photoCollage: clone(d[FEATURE_PHOTO_COLLAGE] as AllSettings["photoCollage"]),
   };
 }
 
@@ -294,7 +298,7 @@ export default function AdminFeatures() {
     <div>
       <h1 className="text-2xl font-black">功能設定</h1>
       <p className="mt-2 text-sm text-[#64748B]">
-        管理 12 項新功能的開關與數值，每一區獨立儲存。標示「目前為預設值」表示資料庫還沒有存過這個設定，顯示的是程式內建的預設值。
+        管理 14 項功能的開關與數值，每一區獨立儲存。標示「目前為預設值」表示資料庫還沒有存過這個設定，顯示的是程式內建的預設值。
       </p>
 
       <div className="mt-6 space-y-4">
@@ -977,6 +981,57 @@ export default function AdminFeatures() {
           </div>
           <p className="rounded-xl bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
             套版本身寫在程式碼裡（src/lib/photo-templates.ts）；這裡只能開關與改價，新增或改版面需改程式碼再部署。
+          </p>
+        </Section>
+
+        <Section
+          title="14. 照片拼貼 / Retro 月報"
+          where="圖片工具「照片拼貼 / Retro 月報」的開關、首張照片點數、每多一張照片點數與各拼貼模板開關。關掉的模板不會出現在工具頁；全部關掉或關掉功能時，工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_PHOTO_COLLAGE]}
+          saved={!!saved[FEATURE_PHOTO_COLLAGE]}
+          saveFailed={!!saveFailed[FEATURE_PHOTO_COLLAGE]}
+          saving={!!saving[FEATURE_PHOTO_COLLAGE]}
+          onSave={() => saveSection(FEATURE_PHOTO_COLLAGE, form.photoCollage)}
+        >
+          <Toggle
+            label="啟用照片拼貼"
+            checked={form.photoCollage.enabled}
+            onChange={(v) => patch("photoCollage", { ...form.photoCollage, enabled: v }, FEATURE_PHOTO_COLLAGE)}
+          />
+          <NumField
+            label="首張照片點數"
+            hint="預設 12 點；拼貼總價 = 首張照片點數＋每多一張照片點數 ×（照片數 − 1），伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.photoCollage.basePricePoints}
+            min={0}
+            onChange={(v) => patch("photoCollage", { ...form.photoCollage, basePricePoints: v }, FEATURE_PHOTO_COLLAGE)}
+          />
+          <NumField
+            label="每多一張照片點數"
+            hint="預設 2 點；例如 16 張照片 = 12＋2×15 = 42 點。"
+            value={form.photoCollage.perPhotoPoints}
+            min={0}
+            onChange={(v) => patch("photoCollage", { ...form.photoCollage, perPhotoPoints: v }, FEATURE_PHOTO_COLLAGE)}
+          />
+          <div className="space-y-2">
+            {form.photoCollage.templates.map((t, i) => (
+              <label key={t.id} className="flex items-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 font-bold">
+                <input
+                  type="checkbox"
+                  checked={t.active}
+                  onChange={(e) => {
+                    const templates = [...form.photoCollage.templates];
+                    templates[i] = { ...t, active: e.target.checked };
+                    patch("photoCollage", { ...form.photoCollage, templates }, FEATURE_PHOTO_COLLAGE);
+                  }}
+                  className="h-4 w-4 accent-[#F59E0B]"
+                />
+                {t.name}
+                <span className="text-xs font-normal text-[#64748B]">（{t.active ? "開啟" : "關閉"}）</span>
+              </label>
+            ))}
+          </div>
+          <p className="rounded-xl bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
+            模板本身寫在程式碼裡（src/lib/photo-collage.ts）；這裡只能開關與改價，新增或改版面需改程式碼再部署。伺服器端只驗證模板是否開啟與照片數 1–20 張；模板與照片數的適配（例如月報 16 宮格配 16 張照片）由工具工作區在瀏覽器端檢查。
           </p>
         </Section>
       </div>

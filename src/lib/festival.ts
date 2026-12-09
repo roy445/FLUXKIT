@@ -308,7 +308,7 @@ export const FESTIVAL_THEMES: Record<FestivalThemeKey, FestivalThemeConfig> = {
     tag: "經典版",
     badgeBg: "bg-blue-100 text-blue-800",
     bannerGradient: "from-[#0284C7] via-[#0369A1] to-[#7C3AED]",
-    bannerMessage: "💎 FLUXKIT 點數永久累積不歸零！全平台支援 66 個真實檔案處理工具",
+    bannerMessage: "💎 FLUXKIT 點數永久累積不歸零！全平台支援 68 個真實檔案處理工具",
     accentColor: "#0284C7",
     promoCode: "FLUXKIT2026",
     promoCredits: 100,

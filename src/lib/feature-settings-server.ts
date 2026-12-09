@@ -11,6 +11,7 @@ import {
   DEFAULT_MOBILE_POINTS_CHIP,
   DEFAULT_ONBOARDING,
   DEFAULT_PHOTO_TEMPLATES,
+  DEFAULT_PHOTO_COLLAGE,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
   DEFAULT_QUICK_SEARCH,
@@ -24,6 +25,7 @@ import {
   FEATURE_MOBILE_POINTS_CHIP,
   FEATURE_ONBOARDING,
   FEATURE_PHOTO_TEMPLATES,
+  FEATURE_PHOTO_COLLAGE,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -56,3 +58,4 @@ export const getBrandKitSettings = () => getFeatureSetting(FEATURE_BRAND_KIT, DE
 export const getAnnualBillingSettings = () => getFeatureSetting(FEATURE_ANNUAL_BILLING, DEFAULT_ANNUAL_BILLING);
 export const getCreditPacksSettings = () => getFeatureSetting(FEATURE_CREDIT_PACKS, DEFAULT_CREDIT_PACKS);
 export const getPhotoTemplatesSettings = () => getFeatureSetting(FEATURE_PHOTO_TEMPLATES, DEFAULT_PHOTO_TEMPLATES);
+export const getPhotoCollageSettings = () => getFeatureSetting(FEATURE_PHOTO_COLLAGE, DEFAULT_PHOTO_COLLAGE);

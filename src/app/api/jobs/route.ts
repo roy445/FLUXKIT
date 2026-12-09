@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -75,7 +75,9 @@ export async function POST(req: Request) {
   const safeInputNames = inputNames.slice(0, 50).map((n) => sanitizeFileName(String(n)));
   const safeParams = sanitizeProcessingParams(params ?? {});
 
-  if (safeInputNames.length > user.maxBatch && tool.multiFile) {
+  // 批次上限：拼貼是一次任務帶多張輸入照片，不是多個任務，免除此檢查；
+  // 拼貼的照片數上限（20 張）由下方 img-collage-retro 區塊另外強制。
+  if (safeInputNames.length > user.maxBatch && tool.multiFile && tool.id !== "img-collage-retro") {
     return NextResponse.json({ error: `批次上限 ${user.maxBatch} 個檔案` }, { status: 400 });
   }
   if (Number(inputSize) > user.maxFileSizeMb * 1024 * 1024 * Math.max(1, safeInputNames.length)) {
@@ -104,16 +106,41 @@ export async function POST(req: Request) {
     photoTemplatePrice = tplSettings.pricePoints;
   }
 
+  // 照片拼貼 / Retro 月報：管理員開關、模板開關、照片數上下限與依照片數計價
+  // （/admin/features → feature_photo_collage，伺服器端強制，前端只是顯示）。
+  // 伺服器端只驗證：功能開啟、模板在啟用清單、照片數 1–20 張、依照片數計價。
+  // 不驗證模板與照片數是否相符（例如 recap-16 配 16 張照片）：模板格數定義在
+  // src/lib/photo-collage.ts（另一位工作者進行中的檔案），伺服器端不 import 它；
+  // 模板與照片數的適配由工作區在客戶端強制，使用者選錯模板時工作區會擋下。
+  let photoCollagePrice: number | undefined;
+  if (tool.id === "img-collage-retro") {
+    const collageSettings = await getPhotoCollageSettings();
+    if (!collageSettings.enabled) return NextResponse.json({ error: "照片拼貼功能目前暫停開放" }, { status: 503 });
+    const tplId = String(safeParams.template ?? "recap-16");
+    if (!collageSettings.templates.some((t) => t.id === tplId && t.active)) {
+      return NextResponse.json({ error: "此拼貼模板目前未開放" }, { status: 400 });
+    }
+    const photoCount = safeInputNames.length;
+    if (photoCount < 1 || photoCount > 20) {
+      return NextResponse.json({ error: "照片拼貼一次需要 1–20 張照片" }, { status: 400 });
+    }
+    photoCollagePrice = collageSettings.basePricePoints + collageSettings.perPhotoPoints * (photoCount - 1);
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
   const campaignState = await getActiveCampaignState();
   const isPro = user.canProMode;
 
+  // 拼貼的 photoCollagePrice 已是整件任務的總價（含全部照片），不能再乘上照片數：
+  // calculateDynamicToolCost 會把 base（override 取代登錄價，非相加）乘上 fileCount，
+  // 所以拼貼以 1 張計（總價不變），其餘工具維持原本的每檔 × 張數。
+  const pricingFileCount = tool.id === "img-collage-retro" ? 1 : safeInputNames.length;
   const pricing = calculateDynamicToolCost(
     tool,
     safeParams,
-    safeInputNames.length,
+    pricingFileCount,
     isPro,
     {
       isFreeTrial: Boolean(campaignState.isFreeTrial),
@@ -121,7 +148,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice,
+    photoTemplatePrice ?? photoCollagePrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

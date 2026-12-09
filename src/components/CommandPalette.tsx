@@ -1,4 +1,4 @@
-// Ctrl+K 快速搜尋選單：全域 Cmd/Ctrl+K 開啟，模糊比對 66 個工具
+// Ctrl+K 快速搜尋選單：全域 Cmd/Ctrl+K 開啟，模糊比對 68 個工具
 //（名稱＋分類＋英文 id，見 src/lib/quick-search.ts），上下鍵選擇、
 // Enter 前往工具頁、Esc／點遮罩關閉。頁首搜尋按鈕用
 // fluxkit:open-command-palette 事件開啟（觸控裝置沒有鍵盤）。

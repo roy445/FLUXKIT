@@ -1,4 +1,4 @@
-// 快速搜尋（Ctrl+K）：66 個工具的模糊比對，純函式、不用資料庫。
+// 快速搜尋（Ctrl+K）：68 個工具的模糊比對，純函式、不用資料庫。
 // 比對欄位：工具名稱、分類標籤、工具 id（英文關鍵字，例如 upscale、pdf）。
 // 中文直接用子字串／子序列比對，不做拼音轉換（不支援拼音搜尋）。
 import { TOOLS, CATEGORY_LABEL, type ToolDef } from "./tools";

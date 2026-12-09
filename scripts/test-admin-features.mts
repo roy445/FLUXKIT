@@ -1,5 +1,5 @@
 // 管理員「功能設定」頁的設定合約測試：
-//  (A) FEATURE_DEFAULTS 包含 13 個功能的 key，且每個預設值形狀正確；
+//  (A) FEATURE_DEFAULTS 包含 14 個功能的 key，且每個預設值形狀正確；
 //  (B) getFeatureSetting 真的讀資料庫：DB 缺 key 時回傳預設值，
 //      DB 有部分值時以 DB 為準、缺的欄位用預設值補齊（逐鍵合併）。
 // 資料庫來源（依序）：DATABASE_URL → 本機已有的 Postgres（5433/5432）
@@ -151,6 +151,7 @@ const {
   FEATURE_ANNUAL_BILLING,
   FEATURE_CREDIT_PACKS,
   FEATURE_PHOTO_TEMPLATES,
+  FEATURE_PHOTO_COLLAGE,
   DEFAULT_JOBS_LIST,
   DEFAULT_ONBOARDING,
   DEFAULT_PINNED_TOOLS,
@@ -160,6 +161,7 @@ const {
   DEFAULT_ANNUAL_BILLING,
   DEFAULT_CREDIT_PACKS,
   DEFAULT_PHOTO_TEMPLATES,
+  DEFAULT_PHOTO_COLLAGE,
 } = await import("../src/lib/feature-settings");
 const {
   getFeatureSetting,
@@ -183,14 +185,14 @@ try {
     if (r.rowCount && r.rowCount > 0) snapshot.set(key, r.rows[0].value);
   }
 
-  console.log("== (A) 13 個 key 都在 FEATURE_DEFAULTS ==");
-  check("FEATURE_SETTING_KEYS 共 13 個", FEATURE_SETTING_KEYS.length === 13, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
-  check("13 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 13);
+  console.log("== (A) 14 個 key 都在 FEATURE_DEFAULTS ==");
+  check("FEATURE_SETTING_KEYS 共 14 個", FEATURE_SETTING_KEYS.length === 14, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
+  check("14 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 14);
   check(
     "每個 key 在 FEATURE_DEFAULTS 都有預設值",
     FEATURE_SETTING_KEYS.every((k: string) => k in FEATURE_DEFAULTS),
   );
-  check("FEATURE_DEFAULTS 剛好 13 個 key（不多不少）", Object.keys(FEATURE_DEFAULTS).length === 13);
+  check("FEATURE_DEFAULTS 剛好 14 個 key（不多不少）", Object.keys(FEATURE_DEFAULTS).length === 14);
   const expectedKeys = [
     FEATURE_QUICK_SEARCH,
     FEATURE_MOBILE_POINTS_CHIP,
@@ -205,16 +207,17 @@ try {
     FEATURE_ANNUAL_BILLING,
     FEATURE_CREDIT_PACKS,
     FEATURE_PHOTO_TEMPLATES,
+    FEATURE_PHOTO_COLLAGE,
   ];
   check(
-    "13 個 key 與合約一致",
+    "14 個 key 與合約一致",
     same([...FEATURE_SETTING_KEYS].sort(), [...expectedKeys].sort()),
     `實際：${[...FEATURE_SETTING_KEYS].sort().join(", ")}`,
   );
 
   console.log("== (A) 每個預設值都有 enabled 開關 ==");
   check(
-    "13 個預設值都是物件且有 enabled（布林）",
+    "14 個預設值都是物件且有 enabled（布林）",
     FEATURE_SETTING_KEYS.every((k: string) => {
       const v = FEATURE_DEFAULTS[k] as Record<string, unknown>;
       return v !== null && typeof v === "object" && !Array.isArray(v) && typeof v.enabled === "boolean";
@@ -285,6 +288,16 @@ try {
       same(photoTpls.templates.map((t) => t.id), ["minimal", "travel", "food", "daily", "film"]) &&
       photoTpls.templates.every((t) => t.active && t.name),
   );
+  const photoCollage = (FEATURE_DEFAULTS[FEATURE_PHOTO_COLLAGE] as { basePricePoints: number; perPhotoPoints: number; templates: { id: string; name: string; active: boolean }[] });
+  check(
+    "照片拼貼：首張 12 點、每多一張 2 點、12 個模板全開",
+    photoCollage.basePricePoints === 12 &&
+      photoCollage.perPhotoPoints === 2 &&
+      photoCollage.templates.length === 12 &&
+      same(photoCollage.templates.map((t) => t.id), ["recap-16", "recap-12", "recap-9", "recap-20", "recap-6", "grid-4", "grid-6", "grid-9", "grid-12", "grid-16", "film-6", "polaroid-4"]) &&
+      photoCollage.templates.every((t) => t.active && t.name),
+  );
+  check("照片拼貼：模板 id 不重複", new Set(photoCollage.templates.map((t) => t.id)).size === photoCollage.templates.length);
   check(
     "點數包：點數與售價為正數、Stripe 價格 ID 預設為空、皆啟用",
     packs.every((p) => p.points > 0 && p.priceTwd > 0 && p.stripePriceId === "" && p.active === true),

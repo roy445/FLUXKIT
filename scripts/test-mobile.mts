@@ -255,9 +255,9 @@ check("P1：/tools 副標題的工具數量要綁定真實總數（不是空字�
   assert.ok(!p.includes('共 {""}'), "the empty-string count must be gone");
   assert.ok(src("src/components/ToolsExplorer.tsx").includes("全部分類 ({TOOLS.length})"), "explorer filter must use the same total");
 });
-check("P2：首頁數字與本地運算文案要誠實（67 個工具；AI 工具會傳送檔案）", () => {
+check("P2：首頁數字與本地運算文案要誠實（68 個工具；AI 工具會傳送檔案）", () => {
   const home = src("src/app/page.tsx");
-  assert.ok(!home.includes("50+"), "homepage must not say 50+ anywhere (registry has 67 tools)");
+  assert.ok(!home.includes("50+"), "homepage must not say 50+ anywhere (registry has 68 tools)");
   assert.ok(!home.includes("52"), "homepage must not say 52 anywhere");
   assert.ok(!home.includes("，全在瀏覽器端安全運算"), "hero must not claim all processing is browser-side (the honest wording scopes it: 本地工具全在瀏覽器端安全運算)");
   assert.ok(!home.includes("私人檔案絕不上傳第三方"), "hero must not claim files never leave the device");
