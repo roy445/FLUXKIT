@@ -1,5 +1,5 @@
-// 復古照片拼貼工作區（專用）：上傳多張照片 → 選拼貼套版／編輯文字 →
-// 預覽確認 → 匯出 PNG/JPG（全尺寸 1080×1920 或 1080×1080）。
+// 照片拼貼工作區（專用）：上傳多張照片 → 選拼貼套版／編輯文字 →
+// 預覽確認 → 匯出 PNG/JPG（標準 1080×1920 或 1080×1080，也可選高畫質 2K）。
 // 與照片套版工作區同一套流程：預覽與匯出共用同一支 drawPhotoCollage，
 // 所見即所得；點數只在成功匯出時才扣。全部瀏覽器端執行，照片不上傳
 // 伺服器；不使用 AI，沒有 AI 標示。
@@ -12,11 +12,14 @@ import { BeforeAfter } from "./BeforeAfter";
 import { StepIndicator } from "./SelectionStep";
 import {
   COLLAGE_TEMPLATES,
+  COLLAGE_EXPORT_QUALITY,
   collagePrice,
   templatesForCount,
   getCollageTemplate,
+  getCollageExportDims,
   defaultCollageTexts,
   drawPhotoCollage,
+  type CollageExportQuality,
   type CollageTemplate,
   type CollageTexts,
   type CollageTextSlot,
@@ -28,7 +31,7 @@ import { getTool } from "@/lib/tools";
 import { useJobRunner } from "./JobRunner";
 import { applyMemberPricing } from "@/lib/membership";
 
-const COLLAGE_TOOL = getTool("img-collage-retro")!;
+const COLLAGE_TOOL = getTool("img-collage-monthly")!;
 const COLLAGE_STEPS = ["上傳照片", "選套版與編輯", "匯出完成"];
 const MAX_PHOTOS = 20;
 
@@ -77,6 +80,8 @@ export function PhotoCollageWorkspace() {
   const [filter, setFilter] = useState<PhotoFilter>("fade");
   const [format, setFormat] = useState<"png" | "jpg">("png");
   const [quality, setQuality] = useState(90);
+  // 匯出畫質：預設標準 1080（手機也穩）；高畫質 2K 邊長兩倍、檔案較大，畫質不加價。
+  const [exportQuality, setExportQuality] = useState<CollageExportQuality>("standard");
   const [showSafeZone, setShowSafeZone] = useState(false);
   const [error, setError] = useState("");
   const [settings, setSettings] = useState<PublicPhotoCollage | null>(null);
@@ -85,7 +90,7 @@ export function PhotoCollageWorkspace() {
   const [lastOutName, setLastOutName] = useState("");
 
   const { job: runnerJob, startJob, dismissJob } = useJobRunner();
-  const myJob = runnerJob?.toolId === "img-collage-retro" ? runnerJob : null;
+  const myJob = runnerJob?.toolId === "img-collage-monthly" ? runnerJob : null;
   const running = myJob?.status === "running";
   const displayError = error || (myJob?.status === "failed" ? myJob.error ?? "" : "");
   const resultBlob = myJob?.status === "completed" ? myJob.results[0]?.blob ?? null : null;
@@ -171,6 +176,12 @@ export function PhotoCollageWorkspace() {
   const cost = memberPricing.finalCost;
   const memberNote = memberPricing.note;
   const slots = useMemo(() => usedSlots(template), [template]);
+  const exportDims = useMemo(() => getCollageExportDims(size, exportQuality), [size, exportQuality]);
+  // 各模板支援的照片張數（合用張數提示用，隨模板清單自動更新）。
+  const supportedCounts = useMemo(
+    () => [...new Set(COLLAGE_TEMPLATES.flatMap((t) => t.photoCounts))].sort((a, b) => a - b),
+    [],
+  );
   const totalBytes = useMemo(() => photos.reduce((a, p) => a + p.file.size, 0), [photos]);
 
   function addFiles(list: File[]) {
@@ -278,10 +289,9 @@ export function PhotoCollageWorkspace() {
     setError("");
     let jid: string | null = null;
     let charged = cost;
-    const dims = TEMPLATE_SIZES[size];
     const ext = format === "png" ? "png" : "jpg";
     const firstName = photos[0].file.name;
-    const outName = firstName.replace(/\.[^.]+$/, "") + `_collage_${template.id}_${size}.${ext}`;
+    const outName = firstName.replace(/\.[^.]+$/, "") + `_collage_${template.id}_${size}${exportQuality === "high" ? "_2k" : ""}.${ext}`;
     setLastOutName(outName);
     const templateSnapshot = template;
     const textsSnapshot = { ...texts };
@@ -289,48 +299,63 @@ export function PhotoCollageWorkspace() {
     const sizeSnapshot = size;
     const formatSnapshot = format;
     const qualitySnapshot = quality;
+    const exportQualitySnapshot = exportQuality;
     const imgsSnapshot = photos.map((p) => p.img);
     const inputNames = photos.map((p) => p.file.name);
     const promise = startJob({
-      toolId: "img-collage-retro",
+      toolId: "img-collage-monthly",
       toolName: COLLAGE_TOOL.name,
       returnUrl: window.location.pathname,
       inputNames,
       execute: async (report) => {
+        // 先在本機渲染＋編碼，成功後才建立伺服器任務（才扣點）：渲染或
+        // 編碼失敗時還沒有任務、完全不扣點。2K 畫布較吃記憶體，失敗時
+        // 明講原因並請使用者改用標準畫質，不要只說「編碼失敗」。
+        report(20, "拼貼渲染中…");
+        // 匯出前等字體載入完成，否則月份大字會掉回系統字。
+        if (typeof document !== "undefined" && document.fonts) {
+          await document.fonts.ready;
+        }
+        const exportDimsSnapshot = getCollageExportDims(sizeSnapshot, exportQualitySnapshot);
+        let blob: Blob;
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = exportDimsSnapshot.width;
+          canvas.height = exportDimsSnapshot.height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("無法建立畫布");
+          drawPhotoCollage(ctx, {
+            template: templateSnapshot,
+            size: sizeSnapshot,
+            photos: imgsSnapshot,
+            texts: textsSnapshot,
+            filter: filterSnapshot,
+            showSafeZone: false,
+          });
+          report(80, "編碼圖片…");
+          const mime = formatSnapshot === "png" ? "image/png" : "image/jpeg";
+          const encoded = await new Promise<Blob | null>((res) =>
+            canvas.toBlob((b) => res(b), mime, qualitySnapshot / 100),
+          );
+          if (!encoded) throw new Error("編碼失敗");
+          blob = encoded;
+        } catch (e) {
+          if (exportQualitySnapshot === "high") {
+            throw new Error("高畫質 2K 匯出失敗（裝置記憶體不足），沒有扣點；請改用標準 1080 畫質再匯出一次");
+          }
+          throw new Error(e instanceof Error ? e.message : "匯出失敗，請再試一次");
+        }
         if (me) {
           const res = await fetch("/api/jobs", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ toolId: "img-collage-retro", inputNames, inputSize: totalBytes, params: { template: templateSnapshot.id, size: sizeSnapshot, format: formatSnapshot, photoCount, filter: filterSnapshot } })
+            body: JSON.stringify({ toolId: "img-collage-monthly", inputNames, inputSize: totalBytes, params: { template: templateSnapshot.id, size: sizeSnapshot, format: formatSnapshot, photoCount, filter: filterSnapshot, exportQuality: exportQualitySnapshot, quality: qualitySnapshot } })
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? "建立任務失敗");
           jid = data.job.id;
           charged = data.creditsCharged ?? cost;
         }
-        report(20, "拼貼渲染中…");
-        // 匯出前等字體載入完成，否則月份大字會掉回系統字。
-        if (typeof document !== "undefined" && document.fonts) {
-          await document.fonts.ready;
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = dims.width;
-        canvas.height = dims.height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("無法建立畫布");
-        drawPhotoCollage(ctx, {
-          template: templateSnapshot,
-          size: sizeSnapshot,
-          photos: imgsSnapshot,
-          texts: textsSnapshot,
-          filter: filterSnapshot,
-          showSafeZone: false,
-        });
-        report(80, "編碼圖片…");
-        const mime = formatSnapshot === "png" ? "image/png" : "image/jpeg";
-        const blob = await new Promise<Blob>((res, rej) =>
-          canvas.toBlob((b) => (b ? res(b) : rej(new Error("編碼失敗"))), mime, qualitySnapshot / 100),
-        );
         report(100, "拼貼已完成");
         return { outs: [{ name: outName, blob }] };
       },
@@ -378,7 +403,7 @@ export function PhotoCollageWorkspace() {
                 <h3 className="text-base font-black text-[#0F172A]">步驟 1：上傳照片</h3>
                 <span className="rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[10px] font-black text-[#0284C7]">瀏覽器端處理</span>
               </div>
-              <p className="mt-1 text-xs text-[#475569] font-medium">上傳多張自己的照片，套用復古拼貼模板（月報宮格、復古四格／六格／九宮格、底片六格、拍立得四格），匯出 1080×1920 限時動態或 1080×1080 貼文。照片只在你的瀏覽器裡處理，不會上傳到伺服器。計費：首張 {basePrice} 點，之後每多一張照片加 {perPhotoPrice} 點（例如 16 張照片共 {collagePrice(16, basePrice, perPhotoPrice)} 點）。</p>
+              <p className="mt-1 text-xs text-[#475569] font-medium">上傳多張自己的照片，套用拼貼模板（月報宮格、四格／六格／九宮格、雙拼、主角大圖、底片條、拍立得），匯出 1080×1920 限時動態或 1080×1080 貼文，也可選高畫質 2K（2160×3840／2160×2160，畫質不加價）。照片只在你的瀏覽器裡處理，不會上傳到伺服器。計費：首張 {basePrice} 點，之後每多一張照片加 {perPhotoPrice} 點（例如 16 張照片共 {collagePrice(16, basePrice, perPhotoPrice)} 點）。</p>
               <label className="mt-5 flex cursor-pointer flex-col items-center rounded-3xl border-2 border-dashed border-[#CBD5E1] p-12 text-center hover:border-[#0284C7] bg-[#F8FAFC] transition">
                 <UploadCloud className="h-12 w-12 text-[#0284C7]" />
                 <span className="mt-3 text-sm font-black text-[#0F172A]">上傳要拼貼的照片（可多選，最多 {MAX_PHOTOS} 張）</span>
@@ -396,7 +421,7 @@ export function PhotoCollageWorkspace() {
                 />
               </label>
               <div className="mt-5">
-                <h4 className="text-sm font-black text-[#0F172A]">12 種復古拼貼套版（兩種尺寸都適用）</h4>
+                <h4 className="text-sm font-black text-[#0F172A]">{COLLAGE_TEMPLATES.length} 種拼貼套版（兩種尺寸都適用）</h4>
                 <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                   {COLLAGE_TEMPLATES.map((t) => (
                     <div key={t.id} className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
@@ -495,7 +520,7 @@ export function PhotoCollageWorkspace() {
                   className="block max-h-[560px] w-auto max-w-full rounded-lg"
                 />
               </div>
-              {photos.length > 0 && <p className="mt-2.5 text-xs font-bold text-[#475569]">{photoCount} 張照片 · 合計 {formatBytes(totalBytes)} → {TEMPLATE_SIZES[size].width}×{TEMPLATE_SIZES[size].height}</p>}
+              {photos.length > 0 && <p className="mt-2.5 text-xs font-bold text-[#475569]">{photoCount} 張照片 · 合計 {formatBytes(totalBytes)} → {exportDims.width}×{exportDims.height}{exportQuality === "high" ? "（高畫質 2K）" : ""}</p>}
               {step === 2 && (
                 <>
                   <div className="mt-4">
@@ -520,7 +545,7 @@ export function PhotoCollageWorkspace() {
                     </div>
                     <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">{template.style}。{template.description}</p>
                     {fittingVisible.length === 0 && photoCount > 0 && (
-                      <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs font-bold text-amber-800">目前 {photoCount} 張照片沒有合用的套版（合用的張數：4、6、9、12、16、20 張），請增減照片張數。</p>
+                      <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs font-bold text-amber-800">目前 {photoCount} 張照片沒有合用的套版（合用的張數：{supportedCounts.join("、")} 張），請增減照片張數。</p>
                     )}
                   </div>
 
@@ -576,7 +601,7 @@ export function PhotoCollageWorkspace() {
           <div className="rounded-3xl border-2 border-emerald-300 bg-emerald-50/70 p-6 shadow-sm">
             <div className="flex items-center gap-2 font-black text-emerald-800">
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              拼貼已匯出（{formatBytes(result.blob.size)} · {TEMPLATE_SIZES[size].width}×{TEMPLATE_SIZES[size].height}）
+              拼貼已匯出（{formatBytes(result.blob.size)} · {exportDims.width}×{exportDims.height}{exportQuality === "high" ? "（高畫質 2K）" : ""}）
             </div>
             <div className="mt-3.5">
               <BeforeAfter beforeUrl={photos[0].url} afterUrl={result.url} beforeLabel="第一張原圖" afterLabel="拼貼後" />
@@ -611,6 +636,27 @@ export function PhotoCollageWorkspace() {
                 {TEMPLATE_SIZES[s].label}
               </button>
             ))}
+          </div>
+          <div>
+            <span className="mb-1.5 block text-xs font-black text-[#0F172A]">匯出畫質（不加價）</span>
+            <div className="grid grid-cols-2 gap-2">
+              {(Object.keys(COLLAGE_EXPORT_QUALITY) as CollageExportQuality[]).map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={photoCount === 0}
+                  onClick={() => setExportQuality(q)}
+                  className={`min-h-11 rounded-xl border-2 px-3 py-2 text-xs font-black transition ${exportQuality === q ? "border-[#0284C7] bg-[#E0F2FE] text-[#0369A1]" : "border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"} disabled:opacity-40`}
+                >
+                  {COLLAGE_EXPORT_QUALITY[q].label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] font-medium text-[#64748B]">
+              {exportQuality === "high"
+                ? `高畫質 2K：${exportDims.width}×${exportDims.height}，檔案較大；手機記憶體不足時若匯出失敗不會扣點，請改用標準畫質。`
+                : `標準 1080：${exportDims.width}×${exportDims.height}，手機也穩。`}
+            </p>
           </div>
           <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
             <input type="checkbox" checked={showSafeZone} disabled={photoCount === 0} onChange={(e) => setShowSafeZone(e.target.checked)} className="h-4 w-4 accent-[#0284C7]" />

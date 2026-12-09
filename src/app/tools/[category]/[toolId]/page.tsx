@@ -79,7 +79,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
 
       {/* 登入門檻：全部工具都要登入才能使用（含直接開工具 URL）；瀏覽工具列表不受影響 */}
       <ToolLoginGate toolName={tool.name} earlyAccessUntil={tool.earlyAccessUntil}>
-        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : tool.id === "img-template" ? <PhotoTemplateWorkspace /> : tool.id === "img-collage-retro" ? <PhotoCollageWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : tool.id === "img-template" ? <PhotoTemplateWorkspace /> : tool.id === "img-collage-monthly" ? <PhotoCollageWorkspace /> : <ToolWorkspace toolId={tool.id} />}
       </ToolLoginGate>
 
       {related.length > 0 && (

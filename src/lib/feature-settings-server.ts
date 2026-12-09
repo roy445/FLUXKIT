@@ -12,6 +12,7 @@ import {
   DEFAULT_ONBOARDING,
   DEFAULT_PHOTO_TEMPLATES,
   DEFAULT_PHOTO_COLLAGE,
+  mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
   DEFAULT_QUICK_SEARCH,
@@ -58,4 +59,12 @@ export const getBrandKitSettings = () => getFeatureSetting(FEATURE_BRAND_KIT, DE
 export const getAnnualBillingSettings = () => getFeatureSetting(FEATURE_ANNUAL_BILLING, DEFAULT_ANNUAL_BILLING);
 export const getCreditPacksSettings = () => getFeatureSetting(FEATURE_CREDIT_PACKS, DEFAULT_CREDIT_PACKS);
 export const getPhotoTemplatesSettings = () => getFeatureSetting(FEATURE_PHOTO_TEMPLATES, DEFAULT_PHOTO_TEMPLATES);
-export const getPhotoCollageSettings = () => getFeatureSetting(FEATURE_PHOTO_COLLAGE, DEFAULT_PHOTO_COLLAGE);
+/**
+ * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
+ * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，
+ * 也避免管理員畫面殘留已改名的模板舊名。
+ */
+export async function getPhotoCollageSettings() {
+  const s = await getFeatureSetting(FEATURE_PHOTO_COLLAGE, DEFAULT_PHOTO_COLLAGE);
+  return { ...s, templates: mergeCollageTemplates(s.templates) };
+}

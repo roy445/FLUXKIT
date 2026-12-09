@@ -1,4 +1,4 @@
-// 復古照片拼貼 — 模板即資料 + 共用 Canvas 2D 渲染器。
+// 照片拼貼 — 模板即資料 + 共用 Canvas 2D 渲染器。
 // 與照片套版（src/lib/photo-templates.ts）同一套做法：模板是 JSON 層清單
 // （相對 0–1 座標），同一份定義在 1080×1920（9:16 限時動態）與
 // 1080×1080（1:1 貼文）都能渲染；預覽與匯出共用同一支 drawPhotoCollage，
@@ -18,6 +18,25 @@ import {
 import { taipeiParts } from "./taipei";
 
 export type { TemplateSize };
+
+/** 匯出畫質：標準 1080（預設，手機也穩）或高畫質 2K（邊長兩倍）。畫質不加價。 */
+export type CollageExportQuality = "standard" | "high";
+
+export const COLLAGE_EXPORT_QUALITY: Record<CollageExportQuality, { label: string; scale: number }> = {
+  standard: { label: "標準 1080", scale: 1 },
+  high: { label: "高畫質 2K", scale: 2 },
+};
+
+/**
+ * 匯出尺寸（尺寸 × 畫質）：標準 story 1080×1920、post 1080×1080；
+ * 高畫質 2K story 2160×3840、post 2160×2160。渲染器座標皆為相對值，
+ * 同一份模板定義在兩種畫質下畫出的版式一致。
+ */
+export function getCollageExportDims(size: TemplateSize, quality: CollageExportQuality): { width: number; height: number } {
+  const base = TEMPLATE_SIZES[size];
+  const scale = COLLAGE_EXPORT_QUALITY[quality].scale;
+  return { width: base.width * scale, height: base.height * scale };
+}
 
 const SANS = `"Helvetica Neue", Arial, "PingFang TC", "Microsoft JhengHei", sans-serif`;
 const SERIF = `Georgia, "Times New Roman", "Songti TC", "PMingLiU", serif`;
@@ -101,6 +120,8 @@ interface CellOpts {
   radius?: number;
   frame?: "polaroid" | "thin";
   rotations?: number[];
+  /** cell index 起始值（主角版式的小格從 1 開始，0 號留給主角大圖）。 */
+  startIndex?: number;
 }
 
 /** 依欄列數產生一組 cell 層（index 0..cols*rows-1，左上 → 右下）。 */
@@ -110,7 +131,7 @@ function gridCells(cols: number, rows: number, rect: GridRect, gapX: number, gap
   const layers: CollageLayer[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const index = r * cols + c;
+      const index = (opts.startIndex ?? 0) + r * cols + c;
       layers.push({
         type: "cell",
         index,
@@ -128,15 +149,15 @@ function gridCells(cols: number, rows: number, rect: GridRect, gapX: number, gap
 }
 
 /**
- * 月報共用文字層（參考圖風格）：左下大字「N月」、右下「YYYY」＋「retro」、
+ * 月報共用文字層（參考圖風格）：左下大字「N月」、右下「YYYY」、
  * 最下方一行註解（預設為空，不畫）。月份字高約 0.10 畫布寬，
  * 在 9:16 下底緣約 0.83 畫布高，落在 IG 安全區（底部 0.86）內。
+ * titleFont 為月份／年份大字的字體風格（無襯線／襯線）。
  */
-function recapTextLayers(): CollageLayer[] {
+function recapTextLayers(titleFont: "sans" | "serif" = "sans"): CollageLayer[] {
   return [
-    { type: "text", slot: "month", x: 0.05, y: 0.77, w: 0.55, align: "left", font: "sans", size: 0.1, weight: 800, color: "#1A1A1A" },
-    { type: "text", slot: "year", x: 0.66, y: 0.785, w: 0.29, align: "right", font: "sans", size: 0.032, weight: 700, color: "#1A1A1A", letterSpacing: 0.002 },
-    { type: "text", literal: "retro", x: 0.66, y: 0.82, w: 0.29, align: "right", font: "sans", size: 0.032, weight: 400, color: "#1A1A1A", letterSpacing: 0.002 },
+    { type: "text", slot: "month", x: 0.05, y: 0.77, w: 0.55, align: "left", font: titleFont, size: 0.1, weight: 800, color: "#1A1A1A" },
+    { type: "text", slot: "year", x: 0.66, y: 0.785, w: 0.29, align: "right", font: titleFont, size: 0.032, weight: 700, color: "#1A1A1A", letterSpacing: 0.002 },
     { type: "text", slot: "caption", x: 0.05, y: 0.895, w: 0.9, align: "center", font: "sans", size: 0.026, weight: 400, color: "#6B7280", lineHeight: 1.4, maxLines: 1 },
   ];
 }
@@ -156,33 +177,67 @@ function recapTemplate(
   cols: number,
   rows: number,
   defaultFilter: PhotoFilter,
+  titleFont: "sans" | "serif" = "sans",
 ): CollageTemplate {
   return {
     id,
     name,
-    style: "月報 × 復古底片色 × 大字月份",
-    description: `${cols}×${rows} 宮格月報：照片牆在上、月份大字左下、年份右下，像翻開一本舊相簿。`,
+    style: titleFont === "serif" ? "月報 × 襯線大字月份 × 底片色" : "月報 × 底片色 × 大字月份",
+    description: `${cols}×${rows} 宮格月報：照片牆在上、月份大字左下、年份右下，像翻開一本相簿。`,
     photoCounts: [cols * rows],
     defaultFilter,
     defaults: defaultCollageTexts(),
     layers: [
       { type: "bg", color: "#FBF8F1" },
       ...gridCells(cols, rows, { x: 0.03, y: 0.02, w: 0.94, h: 0.72 }, 0.012, 0.008, { radius: 0.02 }),
-      ...recapTextLayers(),
+      ...recapTextLayers(titleFont),
       { type: "grain", opacity: 0.05 },
       { type: "vignette", opacity: 0.1 },
     ],
   };
 }
 
-function gridTemplate(id: string, name: string, cols: number, rows: number): CollageTemplate {
+/**
+ * 主角版式：1 張主角大圖在上、其餘小格在下（index 0 是主角大圖，
+ * 小格 index 從 1 開始）。heroH 為大圖高度（相對值），小格區從
+ * heroH + 0.02 起、到底部 0.94。
+ */
+function heroTemplate(
+  id: string,
+  name: string,
+  cols: number,
+  rows: number,
+  heroH: number,
+  defaultFilter: PhotoFilter,
+): CollageTemplate {
+  const count = 1 + cols * rows;
+  const smallY = heroH + 0.02;
+  return {
+    id,
+    name,
+    style: "主角大圖 × 小格拼貼 × 圓角",
+    description: `1 張主角大圖在上、${cols * rows} 張小圖在下，適合先講一張主打照片，再補充其他瞬間。`,
+    photoCounts: [count],
+    defaultFilter,
+    defaults: defaultCollageTexts(),
+    layers: [
+      { type: "bg", color: "#F5EFE3" },
+      { type: "cell", index: 0, x: 0.03, y: 0.02, w: 0.94, h: heroH, radius: 0.02 },
+      ...gridCells(cols, rows, { x: 0.03, y: smallY, w: 0.94, h: 0.94 - smallY }, 0.012, 0.01, { radius: 0.015, startIndex: 1 }),
+      { type: "grain", opacity: 0.05 },
+      { type: "vignette", opacity: 0.1 },
+    ],
+  };
+}
+
+function gridTemplate(id: string, name: string, cols: number, rows: number, defaultFilter: PhotoFilter = "warm"): CollageTemplate {
   return {
     id,
     name,
     style: "滿版宮格 × 暖褪色調 × 圓角",
     description: `${cols}×${rows} 滿版宮格，暖褪色調、圓角、細顆粒，單純展示照片本身。`,
     photoCounts: [cols * rows],
-    defaultFilter: "warm",
+    defaultFilter,
     defaults: defaultCollageTexts(),
     layers: [
       { type: "bg", color: "#F5EFE3" },
@@ -193,7 +248,11 @@ function gridTemplate(id: string, name: string, cols: number, rows: number): Col
   };
 }
 
-// ---------- 12 個拼貼模板 ----------
+// ---------- 22 個拼貼模板 ----------
+// 版式：月報宮格（7）、滿版宮格（7）、雙拼（1）、主角大圖（3）、
+// 底片條（2）、拍立得（2）。樣式變化：相框（圓角／方角／拍立得白框／
+// 底片齒孔邊）、月份大字字體（無襯線／襯線）、預設色調（暖陽／冷調／
+// 淡褪／黑白；使用者仍可用濾鏡更換）。
 
 export const COLLAGE_TEMPLATES: CollageTemplate[] = [
   recapTemplate("recap-16", "月報 16 宮格", 4, 4, "fade"),
@@ -201,11 +260,34 @@ export const COLLAGE_TEMPLATES: CollageTemplate[] = [
   recapTemplate("recap-9", "月報 9 宮格", 3, 3, "warm"),
   recapTemplate("recap-20", "月報 20 宮格", 4, 5, "fade"),
   recapTemplate("recap-6", "月報 6 宮格", 2, 3, "warm"),
-  gridTemplate("grid-4", "復古四格", 2, 2),
-  gridTemplate("grid-6", "復古六格", 2, 3),
-  gridTemplate("grid-9", "復古九宮格", 3, 3),
-  gridTemplate("grid-12", "復古十二格", 3, 4),
-  gridTemplate("grid-16", "復古十六格", 4, 4),
+  recapTemplate("recap-4", "月報 4 宮格", 2, 2, "fade", "serif"),
+  recapTemplate("recap-8", "月報 8 宮格", 2, 4, "warm", "serif"),
+  gridTemplate("grid-4", "四格拼貼", 2, 2),
+  gridTemplate("grid-6", "六格拼貼", 2, 3),
+  gridTemplate("grid-9", "九宮格", 3, 3),
+  gridTemplate("grid-12", "十二格拼貼", 3, 4),
+  gridTemplate("grid-16", "十六格拼貼", 4, 4),
+  gridTemplate("grid-8", "八格拼貼", 2, 4),
+  gridTemplate("grid-10", "十格拼貼", 2, 5, "cool"),
+  {
+    id: "duo-2",
+    name: "雙拼",
+    style: "左右雙拼 × 方角 × 黑白",
+    description: "兩張照片左右並排、方角無圓角，黑白預設色調，適合一組對照或前後對比。",
+    photoCounts: [2],
+    defaultFilter: "bw",
+    defaults: defaultCollageTexts(),
+    layers: [
+      { type: "bg", color: "#F5EFE3" },
+      { type: "cell", index: 0, x: 0.03, y: 0.03, w: 0.455, h: 0.94 },
+      { type: "cell", index: 1, x: 0.515, y: 0.03, w: 0.455, h: 0.94 },
+      { type: "grain", opacity: 0.05 },
+      { type: "vignette", opacity: 0.1 },
+    ],
+  },
+  heroTemplate("hero-3", "主角 3 張", 2, 1, 0.6, "warm"),
+  heroTemplate("hero-5", "主角 5 張", 2, 2, 0.55, "cool"),
+  heroTemplate("hero-7", "主角 7 張", 3, 2, 0.5, "fade"),
   {
     id: "film-6",
     name: "底片六格",
@@ -224,6 +306,23 @@ export const COLLAGE_TEMPLATES: CollageTemplate[] = [
     ],
   },
   {
+    id: "film-8",
+    name: "底片八格",
+    style: "底片條 × 深色齒孔邊 × 顆粒 × 暗角",
+    description: "4×2 底片條：深色底、上下齒孔、淡褪色調加顆粒與暗角，像剛沖洗出來的底片。",
+    photoCounts: [8],
+    defaultFilter: "fade",
+    defaults: defaultCollageTexts(),
+    layers: [
+      { type: "bg", color: "#17130F" },
+      ...sprocketHoles(0.022),
+      ...gridCells(4, 2, { x: 0.045, y: 0.065, w: 0.91, h: 0.82 }, 0.02, 0.014, { radius: 0.006 }),
+      ...sprocketHoles(0.905),
+      { type: "grain", opacity: 0.12 },
+      { type: "vignette", opacity: 0.28 },
+    ],
+  },
+  {
     id: "polaroid-4",
     name: "拍立得四格",
     style: "拍立得白框 × 微傾斜 × 暖紙底",
@@ -236,6 +335,24 @@ export const COLLAGE_TEMPLATES: CollageTemplate[] = [
       ...gridCells(2, 2, { x: 0.06, y: 0.05, w: 0.88, h: 0.82 }, 0.03, 0.03, {
         frame: "polaroid",
         rotations: [-2, 1.5, -1.5, 2],
+      }),
+      { type: "grain", opacity: 0.06 },
+      { type: "vignette", opacity: 0.08 },
+    ],
+  },
+  {
+    id: "polaroid-6",
+    name: "拍立得六格",
+    style: "拍立得白框 × 微傾斜 × 暖紙底",
+    description: "3×2 拍立得：白框加厚底邊、六張微微傾斜，像隨手貼在牆上的即影即有。",
+    photoCounts: [6],
+    defaultFilter: "warm",
+    defaults: defaultCollageTexts(),
+    layers: [
+      { type: "bg", color: "#F2EBDD" },
+      ...gridCells(3, 2, { x: 0.06, y: 0.05, w: 0.88, h: 0.82 }, 0.03, 0.03, {
+        frame: "polaroid",
+        rotations: [-2, 1.5, -1, 2, -1.5, 1],
       }),
       { type: "grain", opacity: 0.06 },
       { type: "vignette", opacity: 0.08 },

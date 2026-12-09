@@ -130,7 +130,7 @@ export const DEFAULT_PHOTO_TEMPLATES: { enabled: boolean; pricePoints: number; t
   ],
 };
 
-/** 照片拼貼 / Retro 月報（2026-12-09）：首張照片 basePricePoints，每多一張照片加 perPhotoPoints。 */
+/** 照片拼貼 / 月報（2026-12-09，2026-12-09 擴充至 22 個模板）：首張照片 basePricePoints，每多一張照片加 perPhotoPoints。 */
 export const DEFAULT_PHOTO_COLLAGE: { enabled: boolean; basePricePoints: number; perPhotoPoints: number; templates: PhotoTemplateSetting[] } = {
   enabled: true,
   basePricePoints: 12,
@@ -141,15 +141,49 @@ export const DEFAULT_PHOTO_COLLAGE: { enabled: boolean; basePricePoints: number;
     { id: "recap-9", name: "月報 9 宮格", active: true },
     { id: "recap-20", name: "月報 20 宮格", active: true },
     { id: "recap-6", name: "月報 6 宮格", active: true },
-    { id: "grid-4", name: "復古四格", active: true },
-    { id: "grid-6", name: "復古六格", active: true },
-    { id: "grid-9", name: "復古九宮格", active: true },
-    { id: "grid-12", name: "復古十二格", active: true },
-    { id: "grid-16", name: "復古十六格", active: true },
+    { id: "recap-4", name: "月報 4 宮格", active: true },
+    { id: "recap-8", name: "月報 8 宮格", active: true },
+    { id: "grid-4", name: "四格拼貼", active: true },
+    { id: "grid-6", name: "六格拼貼", active: true },
+    { id: "grid-9", name: "九宮格", active: true },
+    { id: "grid-12", name: "十二格拼貼", active: true },
+    { id: "grid-16", name: "十六格拼貼", active: true },
+    { id: "grid-8", name: "八格拼貼", active: true },
+    { id: "grid-10", name: "十格拼貼", active: true },
+    { id: "duo-2", name: "雙拼", active: true },
+    { id: "hero-3", name: "主角 3 張", active: true },
+    { id: "hero-5", name: "主角 5 張", active: true },
+    { id: "hero-7", name: "主角 7 張", active: true },
     { id: "film-6", name: "底片六格", active: true },
+    { id: "film-8", name: "底片八格", active: true },
     { id: "polaroid-4", name: "拍立得四格", active: true },
+    { id: "polaroid-6", name: "拍立得六格", active: true },
   ],
 };
+
+/**
+ * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
+ * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
+ * 程式新增的模板預設開啟、程式刪掉的模板不再出現。DB 尚未存過此 key 時
+ * 直接回傳程式預設（與 getFeatureSetting 的逐鍵合併互補：那裡是整批
+ * 取代 templates 陣列，舊的 12 個模板清單會蓋掉新的 22 個）。
+ */
+export function mergeCollageTemplates(
+  dbTemplates: unknown,
+): PhotoTemplateSetting[] {
+  const defaults = DEFAULT_PHOTO_COLLAGE.templates;
+  if (!Array.isArray(dbTemplates)) return defaults.map((t) => ({ ...t }));
+  const byId = new Map<string, { active?: unknown }>();
+  for (const t of dbTemplates) {
+    if (t && typeof t === "object" && typeof (t as { id?: unknown }).id === "string") {
+      byId.set((t as { id: string }).id, t as { active?: unknown });
+    }
+  }
+  return defaults.map((t) => {
+    const saved = byId.get(t.id);
+    return { ...t, active: saved && typeof saved.active === "boolean" ? saved.active : true };
+  });
+}
 
 export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_QUICK_SEARCH]: DEFAULT_QUICK_SEARCH,

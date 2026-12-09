@@ -16,6 +16,7 @@ import {
   FEATURE_CREDIT_PACKS,
   FEATURE_PHOTO_TEMPLATES,
   FEATURE_PHOTO_COLLAGE,
+  mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
   type CreditPack,
@@ -88,6 +89,8 @@ function defaultForm(): AllSettings {
 }
 
 // DB 值蓋過預設值（與 getFeatureSetting 相同的逐鍵合併；清單類整批取代）。
+// 例外：拼貼模板清單以程式為準合併（DB 只決定開關），避免舊的 12 個
+// 模板清單蓋掉新的 22 個、也避免改名後的模板在管理員畫面殘留舊名。
 function mergeDb(dbSettings: Record<string, unknown>): AllSettings {
   const next = defaultForm();
   for (const [key, field] of KEY_FIELD) {
@@ -96,6 +99,12 @@ function mergeDb(dbSettings: Record<string, unknown>): AllSettings {
       const record = next as unknown as Record<string, unknown>;
       record[field] = { ...(record[field] as Record<string, unknown>), ...(v as Record<string, unknown>) };
     }
+  }
+  const dbCollage = dbSettings[FEATURE_PHOTO_COLLAGE];
+  if (dbCollage && typeof dbCollage === "object" && !Array.isArray(dbCollage)) {
+    next.photoCollage.templates = mergeCollageTemplates(
+      (dbCollage as { templates?: unknown }).templates,
+    );
   }
   return next;
 }
@@ -985,8 +994,8 @@ export default function AdminFeatures() {
         </Section>
 
         <Section
-          title="14. 照片拼貼 / Retro 月報"
-          where="圖片工具「照片拼貼 / Retro 月報」的開關、首張照片點數、每多一張照片點數與各拼貼模板開關。關掉的模板不會出現在工具頁；全部關掉或關掉功能時，工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          title="14. 照片拼貼 / 月報"
+          where="圖片工具「照片拼貼 / 月報」的開關、首張照片點數、每多一張照片點數與各拼貼模板開關。關掉的模板不會出現在工具頁；全部關掉或關掉功能時，工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
           isDefault={!inDb[FEATURE_PHOTO_COLLAGE]}
           saved={!!saved[FEATURE_PHOTO_COLLAGE]}
           saveFailed={!!saveFailed[FEATURE_PHOTO_COLLAGE]}

@@ -1,5 +1,5 @@
-// CDP verification for the FLUXKIT retro photo collage (2026-12-09):
-// new tool img-collage-retro (tool #68): multi-photo upload, template picker
+// CDP verification for the FLUXKIT photo collage (2026-12-09, 2026-12-09 follow-up):
+// new tool img-collage-monthly (tool #68): multi-photo upload, template picker
 // filtered by photo count, live per-photo price (12 + 2 per extra photo),
 // reorder/remove, preview render, export flow (mocked /api/jobs).
 // Drives the cached headless Chromium over CDP with Node's built-in
@@ -76,8 +76,9 @@ const FESTIVAL_CHRISTMAS = {
   currentTheme: "christmas", scheduledTheme: null, scheduleOverrides: {},
 };
 const COLLAGE_TEMPLATES = [
-  "recap-16", "recap-12", "recap-9", "recap-20", "recap-6",
-  "grid-4", "grid-6", "grid-9", "grid-12", "grid-16", "film-6", "polaroid-4",
+  "recap-16", "recap-12", "recap-9", "recap-20", "recap-6", "recap-4", "recap-8",
+  "grid-4", "grid-6", "grid-9", "grid-12", "grid-16", "grid-8", "grid-10",
+  "duo-2", "hero-3", "hero-5", "hero-7", "film-6", "film-8", "polaroid-4", "polaroid-6",
 ].map((id) => ({ id, name: id, active: true }));
 const MOCKS = {
   "/api/auth/me": { body: { user: { id: "cdp-user", email: "cdp@test.local", name: "測試使用者", role: "user", status: "active", planId: null, planSlug: "professional", planName: "PRO", canProMode: true, canAdvanced: true, maxFileSizeMb: 500, maxBatch: 20, dailyLimit: 200, balance: 1000, planExpiresAt: null, birthMonth: null, birthDay: null, birthdaySetAt: null, isMemberDay: false, isBirthdayToday: false, isBirthdayMonth: false, birthdayUsesLeft: 0 } } },
@@ -204,14 +205,14 @@ async function main() {
 
     // ---- 2. 工具頁 1440：上傳 4 張 → 價錢 18 點、套版依張數開關 ----
     {
-      const p = await openPage("/tools/image/img-collage-retro", 1440, 900);
+      const p = await openPage("/tools/image/img-collage-monthly", 1440, 900);
       const ready = await waitFor(p.sessionId, "步驟 1：上傳照片");
       check("工具頁 1440：載入上傳步驟", ready);
       await uploadFiles(p.sessionId, TEST_FILES.slice(0, 4));
       const priced = await waitFor(p.sessionId, "已選 4 張，共 18 點");
       check("上傳 4 張：即時價錢「已選 4 張，共 18 點」", priced);
-      const { value: fit } = await evaljs(p.sessionId, `(() => { const btns = [...document.querySelectorAll("button")]; const four = btns.find((b) => b.textContent.includes("復古四格")); const sixteen = btns.find((b) => b.textContent.includes("月報 16 宮格")); return { fourDisabled: four ? four.disabled : "NO_BTN", sixteenDisabled: sixteen ? sixteen.disabled : "NO_BTN", sixteenNeeds: sixteen ? sixteen.textContent.includes("需 16 張") : false }; })()`);
-      check("4 張：復古四格可選、月報 16 宮格禁用並標「需 16 張」", fit.fourDisabled === false && fit.sixteenDisabled === true && fit.sixteenNeeds === true, JSON.stringify(fit));
+      const { value: fit } = await evaljs(p.sessionId, `(() => { const btns = [...document.querySelectorAll("button")]; const four = btns.find((b) => b.textContent.includes("四格拼貼")); const sixteen = btns.find((b) => b.textContent.includes("月報 16 宮格")); return { fourDisabled: four ? four.disabled : "NO_BTN", sixteenDisabled: sixteen ? sixteen.disabled : "NO_BTN", sixteenNeeds: sixteen ? sixteen.textContent.includes("需 16 張") : false }; })()`);
+      check("4 張：四格拼貼可選、月報 16 宮格禁用並標「需 16 張」", fit.fourDisabled === false && fit.sixteenDisabled === true && fit.sixteenNeeds === true, JSON.stringify(fit));
       const { value: canvas } = await evaljs(p.sessionId, CANVAS_COLORS);
       check("4 張：預覽畫布真的畫出內容（多種顏色）", canvas.colors > 5, JSON.stringify(canvas));
       // 排序：第 1 張往右移後，第一張縮圖換了
@@ -233,14 +234,14 @@ async function main() {
 
     // ---- 3. 工具頁 1440：上傳 16 張 → 月報 16 宮格、42 點、匯出完成 ----
     {
-      const p = await openPage("/tools/image/img-collage-retro", 1440, 900);
+      const p = await openPage("/tools/image/img-collage-monthly", 1440, 900);
       const ready = await waitFor(p.sessionId, "步驟 1：上傳照片");
       check("16 張流程：工具頁載入", ready);
       await uploadFiles(p.sessionId, TEST_FILES.slice(0, 16));
       const priced = await waitFor(p.sessionId, "已選 16 張，共 42 點");
       check("上傳 16 張：即時價錢「已選 16 張，共 42 點」", priced);
-      const { value: fit } = await evaljs(p.sessionId, `(() => { const btns = [...document.querySelectorAll("button")]; const r16 = btns.find((b) => b.textContent.includes("月報 16 宮格")); const four = btns.find((b) => b.textContent.includes("復古四格")); return { r16Disabled: r16 ? r16.disabled : "NO_BTN", fourDisabled: four ? four.disabled : "NO_BTN" }; })()`);
-      check("16 張：月報 16 宮格可選、復古四格禁用", fit.r16Disabled === false && fit.fourDisabled === true, JSON.stringify(fit));
+      const { value: fit } = await evaljs(p.sessionId, `(() => { const btns = [...document.querySelectorAll("button")]; const r16 = btns.find((b) => b.textContent.includes("月報 16 宮格")); const four = btns.find((b) => b.textContent.includes("四格拼貼")); return { r16Disabled: r16 ? r16.disabled : "NO_BTN", fourDisabled: four ? four.disabled : "NO_BTN" }; })()`);
+      check("16 張：月報 16 宮格可選、四格拼貼禁用", fit.r16Disabled === false && fit.fourDisabled === true, JSON.stringify(fit));
       const clicked = await clickButton(p.sessionId, "月報 16 宮格");
       await sleep(800);
       const { value: hasMonth } = await evaljs(p.sessionId, `[...document.querySelectorAll("input")].some((i) => i.value === "12月")`);
@@ -257,7 +258,7 @@ async function main() {
 
     // ---- 4. 手機 390：上傳 4 張、無溢出 ----
     {
-      const p = await openPage("/tools/image/img-collage-retro", 390, 844);
+      const p = await openPage("/tools/image/img-collage-monthly", 390, 844);
       const ready = await waitFor(p.sessionId, "步驟 1：上傳照片");
       check("手機 390：工具頁載入", ready);
       await uploadFiles(p.sessionId, TEST_FILES.slice(0, 4));
@@ -265,6 +266,39 @@ async function main() {
       check("手機 390：價錢顯示正常", priced);
       const { value: overflow } = await evaljs(p.sessionId, `document.documentElement.scrollWidth <= 390`);
       check("手機 390：無水平溢出", overflow === true);
+      await closePage(p);
+    }
+    // ---- 5. 工具頁 1440：上傳 5 張 → 主角 5 張新版式、無 retro 字眼、2K 匯出 ----
+    {
+      const p = await openPage("/tools/image/img-collage-monthly", 1440, 900);
+      const ready = await waitFor(p.sessionId, "步驟 1：上傳照片");
+      check("新版式流程：工具頁載入", ready);
+      const { value: count22 } = await evaljs(p.sessionId, `document.body.innerText.includes("22 種拼貼套版")`);
+      check("步驟 1 列出 22 種拼貼套版", count22 === true);
+      await uploadFiles(p.sessionId, TEST_FILES.slice(0, 5));
+      const priced = await waitFor(p.sessionId, "已選 5 張，共 20 點");
+      check("上傳 5 張：即時價錢「已選 5 張，共 20 點」", priced);
+      const { value: noRetro } = await evaljs(p.sessionId, `!/retro|復古/i.test(document.body.innerText)`);
+      check("全頁無 retro／復古字眼（工具名、套版名、說明）", noRetro === true);
+      const clickedHero = await clickButton(p.sessionId, "主角 5 張");
+      await sleep(800);
+      const { value: canvas5 } = await evaljs(p.sessionId, CANVAS_COLORS);
+      check("主角 5 張：點選後預覽畫布真的畫出內容", clickedHero === true && canvas5.colors > 5, JSON.stringify(canvas5));
+      const { value: qualityBtns } = await evaljs(p.sessionId, `document.body.innerText.includes("標準 1080") && document.body.innerText.includes("高畫質 2K")`);
+      check("畫質選項：出現「標準 1080」與「高畫質 2K」", qualityBtns === true);
+      const clicked2k = await clickButton(p.sessionId, "高畫質 2K");
+      await sleep(400);
+      const { value: dims2k } = await evaljs(p.sessionId, `document.body.innerText.includes("2160×3840")`);
+      check("選高畫質 2K 後顯示 2160×3840", clicked2k === true && dims2k === true);
+      const exported2k = await clickButton(p.sessionId, "匯出 PNG（共 20 點）");
+      const done2k = await waitFor(p.sessionId, "2160×3840", 30000);
+      check("2K 匯出：完成並顯示 2160×3840（高畫質 2K）", exported2k === true && done2k);
+      const doneDl = await waitFor(p.sessionId, "下載成品", 20000);
+      check("2K 匯出：可下載成品", doneDl);
+      const { value: errors } = await evaljs(p.sessionId, `window.__PAGE_ERRORS__.length`);
+      check("新版式＋2K 流程：無頁面錯誤", errors === 0, `errors=${errors}`);
+      const { value: overflow } = await evaljs(p.sessionId, `document.documentElement.scrollWidth <= 1440`);
+      check("新版式流程 1440：無水平溢出", overflow === true);
       await closePage(p);
     }
   } finally {

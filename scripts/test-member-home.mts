@@ -23,7 +23,7 @@ check("isNew：只有 7 個最近新上的工具標示，舊工具不標", () =>
     "vid-subtitles",
     "vid-enhance",
     "img-template",
-    "img-collage-retro",
+    "img-collage-monthly",
   ];
   const flagged = TOOLS.filter((t) => t.isNew).map((t) => t.id).sort();
   assert.deepEqual(flagged, [...expected].sort(), "isNew must be exactly the 7 recent tools");

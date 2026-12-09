@@ -290,11 +290,11 @@ try {
   );
   const photoCollage = (FEATURE_DEFAULTS[FEATURE_PHOTO_COLLAGE] as { basePricePoints: number; perPhotoPoints: number; templates: { id: string; name: string; active: boolean }[] });
   check(
-    "照片拼貼：首張 12 點、每多一張 2 點、12 個模板全開",
+    "照片拼貼：首張 12 點、每多一張 2 點、22 個模板全開",
     photoCollage.basePricePoints === 12 &&
       photoCollage.perPhotoPoints === 2 &&
-      photoCollage.templates.length === 12 &&
-      same(photoCollage.templates.map((t) => t.id), ["recap-16", "recap-12", "recap-9", "recap-20", "recap-6", "grid-4", "grid-6", "grid-9", "grid-12", "grid-16", "film-6", "polaroid-4"]) &&
+      photoCollage.templates.length === 22 &&
+      same(photoCollage.templates.map((t) => t.id), ["recap-16", "recap-12", "recap-9", "recap-20", "recap-6", "recap-4", "recap-8", "grid-4", "grid-6", "grid-9", "grid-12", "grid-16", "grid-8", "grid-10", "duo-2", "hero-3", "hero-5", "hero-7", "film-6", "film-8", "polaroid-4", "polaroid-6"]) &&
       photoCollage.templates.every((t) => t.active && t.name),
   );
   check("照片拼貼：模板 id 不重複", new Set(photoCollage.templates.map((t) => t.id)).size === photoCollage.templates.length);

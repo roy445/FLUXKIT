@@ -76,8 +76,10 @@ export async function POST(req: Request) {
   const safeParams = sanitizeProcessingParams(params ?? {});
 
   // 批次上限：拼貼是一次任務帶多張輸入照片，不是多個任務，免除此檢查；
-  // 拼貼的照片數上限（20 張）由下方 img-collage-retro 區塊另外強制。
-  if (safeInputNames.length > user.maxBatch && tool.multiFile && tool.id !== "img-collage-retro") {
+  // 拼貼的照片數上限（20 張）由下方 img-collage-monthly 區塊另外強制。
+  // 工具 id 是 img-collage-monthly（2026-12-09 由 img-collage-retro 改名，配合「不出現 retro 字眼」；
+  // img-collage 已是另一個工具（圖片拼貼／合併），不能用那個 slug）。id 只出現在程式內部與工具網址。
+  if (safeInputNames.length > user.maxBatch && tool.multiFile && tool.id !== "img-collage-monthly") {
     return NextResponse.json({ error: `批次上限 ${user.maxBatch} 個檔案` }, { status: 400 });
   }
   if (Number(inputSize) > user.maxFileSizeMb * 1024 * 1024 * Math.max(1, safeInputNames.length)) {
@@ -106,14 +108,14 @@ export async function POST(req: Request) {
     photoTemplatePrice = tplSettings.pricePoints;
   }
 
-  // 照片拼貼 / Retro 月報：管理員開關、模板開關、照片數上下限與依照片數計價
+  // 照片拼貼 / 月報：管理員開關、模板開關、照片數上下限與依照片數計價
   // （/admin/features → feature_photo_collage，伺服器端強制，前端只是顯示）。
   // 伺服器端只驗證：功能開啟、模板在啟用清單、照片數 1–20 張、依照片數計價。
   // 不驗證模板與照片數是否相符（例如 recap-16 配 16 張照片）：模板格數定義在
   // src/lib/photo-collage.ts（另一位工作者進行中的檔案），伺服器端不 import 它；
   // 模板與照片數的適配由工作區在客戶端強制，使用者選錯模板時工作區會擋下。
   let photoCollagePrice: number | undefined;
-  if (tool.id === "img-collage-retro") {
+  if (tool.id === "img-collage-monthly") {
     const collageSettings = await getPhotoCollageSettings();
     if (!collageSettings.enabled) return NextResponse.json({ error: "照片拼貼功能目前暫停開放" }, { status: 503 });
     const tplId = String(safeParams.template ?? "recap-16");
@@ -136,7 +138,7 @@ export async function POST(req: Request) {
   // 拼貼的 photoCollagePrice 已是整件任務的總價（含全部照片），不能再乘上照片數：
   // calculateDynamicToolCost 會把 base（override 取代登錄價，非相加）乘上 fileCount，
   // 所以拼貼以 1 張計（總價不變），其餘工具維持原本的每檔 × 張數。
-  const pricingFileCount = tool.id === "img-collage-retro" ? 1 : safeInputNames.length;
+  const pricingFileCount = tool.id === "img-collage-monthly" ? 1 : safeInputNames.length;
   const pricing = calculateDynamicToolCost(
     tool,
     safeParams,
