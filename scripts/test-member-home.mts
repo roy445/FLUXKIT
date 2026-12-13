@@ -5,6 +5,7 @@
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import { TOOLS, getTool } from "../src/lib/tools";
+import { isNewTool } from "../src/lib/new-tool";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -14,29 +15,34 @@ function check(name: string, fn: () => void) {
 }
 const src = (f: string) => readFileSync(f, "utf-8");
 
-// ---------- isNew：只有真的新上的工具才標 ----------
-check("isNew：只有 10 個最近新上的工具標示，舊工具不標", () => {
-  const expected = [
-    "img-watermark-remove",
-    "vid-watermark-remove",
-    "vid-watermark",
-    "vid-subtitles",
-    "vid-enhance",
-    "img-template",
-    "img-collage-monthly",
-    "aud-compress",
-    "img-gif-compress",
-    "doc-media-compress",
-  ];
-  const flagged = TOOLS.filter((t) => t.isNew).map((t) => t.id).sort();
-  assert.deepEqual(flagged, [...expected].sort(), "isNew must be exactly the 10 recent tools");
-  for (const id of expected) {
+// ---------- 新功能標籤：上線日期 + 2 週自動到期（2026-12-14 規則） ----------
+check("新功能：只有 10 個最近上線的工具有上線日期，舊工具沒有", () => {
+  const expected: Record<string, string> = {
+    "img-watermark-remove": "2026-12-03",
+    "vid-watermark-remove": "2026-12-03",
+    "vid-watermark": "2026-12-03",
+    "vid-subtitles": "2026-12-01",
+    "vid-enhance": "2026-12-01",
+    "img-template": "2026-12-07",
+    "img-collage-monthly": "2026-12-09",
+    "aud-compress": "2026-12-14",
+    "img-gif-compress": "2026-12-14",
+    "doc-media-compress": "2026-12-14",
+  };
+  const flagged = TOOLS.filter((t) => t.addedAt).map((t) => t.id).sort();
+  assert.deepEqual(flagged, Object.keys(expected).sort(), "addedAt must be exactly the 10 recent tools");
+  for (const [id, date] of Object.entries(expected)) {
     const t = getTool(id);
     assert.ok(t, `${id} must exist in the registry`);
+    assert.equal(t!.addedAt, date, `${id} launch date must be ${date}`);
     assert.ok(!t!.comingSoon, `${id} must be usable, not comingSoon`);
   }
-  // 擴充過但不是新工具的 img-watermark 不標新。
-  assert.ok(!getTool("img-watermark")!.isNew, "img-watermark existed before, must not be marked new");
+  // 擴充過但不是新工具的 img-watermark 沒有上線日期，永遠不標新。
+  assert.equal(getTool("img-watermark")!.addedAt, undefined, "img-watermark existed before, must not be marked new");
+  // 2026-12-14 當天 10 個都在 2 週期限內；12/16 起 12/1 上線的兩個自動到期。
+  const on = (today: string) => TOOLS.filter((t) => isNewTool(t, 14, today)).length;
+  assert.equal(on("2026-12-14"), 10, "all 10 within the 2-week window on 2026-12-14");
+  assert.equal(on("2026-12-16"), 8, "Dec 1 tools expire after 14 days");
 });
 
 // ---------- 首頁分流 ----------
@@ -87,7 +93,7 @@ check("會員首頁：四個推薦區 + 歡迎列 + 全部工具，標籤與資�
   assert.ok(m.includes("大家都在用"), "must have the popular section");
   assert.ok(m.includes("全站已完成任務數最多的工具"), "popular label must say it is site-wide counts");
   assert.ok(m.includes("你最近用過"), "must have the recent section");
-  assert.ok(m.includes("TOOLS.filter((t) => t.isNew"), "new section must come from the isNew registry flag");
+  assert.ok(m.includes("isNewTool(t, newLabel.windowDays)"), "new section must compute newness from launch dates (2-week rule)");
   assert.ok(m.includes("TOOLS.filter((t) => t.isAi"), "AI section must come from the isAi registry flag");
   assert.ok(m.includes("歡迎回來"), "must greet the logged-in user by name");
   assert.ok(m.includes("剩餘 {me.balance} 點"), "must show the real points balance from /api/auth/me");

@@ -137,7 +137,7 @@ check("登錄：img-template 在 TOOLS，分類 圖片工具，12 點，非 PRO�
   assert.equal(tool.creditCost, 12);
   assert.equal(tool.isAi, undefined);
   assert.equal(tool.requiresPro, false);
-  assert.equal(tool.isNew, true);
+  assert.equal(tool.addedAt, "2026-12-07");
   assert.equal(tool.comingSoon, undefined);
   assert.deepEqual(tool.outputFormats, ["PNG", "JPG"]);
   assert.ok(toolsByCategory("image").some((t) => t.id === "img-template"));

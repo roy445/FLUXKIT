@@ -1,4 +1,4 @@
-// 17 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 18 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -19,6 +19,7 @@ export const FEATURE_PHOTO_COLLAGE = "feature_photo_collage";
 export const FEATURE_AUDIO_COMPRESS = "feature_audio_compress";
 export const FEATURE_GIF_COMPRESS = "feature_gif_compress";
 export const FEATURE_DOC_MEDIA_COMPRESS = "feature_doc_media_compress";
+export const FEATURE_NEW_TOOL_LABEL = "feature_new_tool_label";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -38,6 +39,7 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_AUDIO_COMPRESS,
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
+  FEATURE_NEW_TOOL_LABEL,
 ] as const;
 
 export interface SocialPreset {
@@ -186,6 +188,16 @@ export const DEFAULT_DOC_MEDIA_COMPRESS: { enabled: boolean; pricePoints: number
 };
 
 /**
+ * 新功能標籤（2026-12-14 Wei 規則「新功能標籤持續2週」）：工具上線後
+ * windowDays 天（含）內顯示「新功能」標籤、之後自動消失（判斷見
+ * src/lib/new-tool.ts）。enabled 關閉時全部工具都不顯示標籤。
+ */
+export const DEFAULT_NEW_TOOL_LABEL: { enabled: boolean; windowDays: number } = {
+  enabled: true,
+  windowDays: 14,
+};
+
+/**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
  * 程式新增的模板預設開啟、程式刪掉的模板不再出現。DB 尚未存過此 key 時
@@ -227,4 +239,5 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_AUDIO_COMPRESS]: DEFAULT_AUDIO_COMPRESS,
   [FEATURE_GIF_COMPRESS]: DEFAULT_GIF_COMPRESS,
   [FEATURE_DOC_MEDIA_COMPRESS]: DEFAULT_DOC_MEDIA_COMPRESS,
+  [FEATURE_NEW_TOOL_LABEL]: DEFAULT_NEW_TOOL_LABEL,
 };

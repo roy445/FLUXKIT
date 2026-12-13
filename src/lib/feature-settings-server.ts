@@ -15,6 +15,7 @@ import {
   DEFAULT_AUDIO_COMPRESS,
   DEFAULT_GIF_COMPRESS,
   DEFAULT_DOC_MEDIA_COMPRESS,
+  DEFAULT_NEW_TOOL_LABEL,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -33,6 +34,7 @@ import {
   FEATURE_AUDIO_COMPRESS,
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
+  FEATURE_NEW_TOOL_LABEL,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -68,6 +70,7 @@ export const getPhotoTemplatesSettings = () => getFeatureSetting(FEATURE_PHOTO_T
 export const getAudioCompressSettings = () => getFeatureSetting(FEATURE_AUDIO_COMPRESS, DEFAULT_AUDIO_COMPRESS);
 export const getGifCompressSettings = () => getFeatureSetting(FEATURE_GIF_COMPRESS, DEFAULT_GIF_COMPRESS);
 export const getDocMediaCompressSettings = () => getFeatureSetting(FEATURE_DOC_MEDIA_COMPRESS, DEFAULT_DOC_MEDIA_COMPRESS);
+export const getNewToolLabelSettings = () => getFeatureSetting(FEATURE_NEW_TOOL_LABEL, DEFAULT_NEW_TOOL_LABEL);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

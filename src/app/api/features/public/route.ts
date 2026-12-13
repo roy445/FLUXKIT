@@ -6,6 +6,7 @@ import {
   getCreditPacksSettings,
   getPhotoTemplatesSettings,
   getPhotoCollageSettings,
+  getNewToolLabelSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 
@@ -13,12 +14,13 @@ import { activeCreditPacks } from "@/lib/billing";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
     getPhotoTemplatesSettings(),
     getPhotoCollageSettings(),
+    getNewToolLabelSettings(),
   ]);
   return NextResponse.json({
     subtitleTranslation: { enabled: sub.enabled, pricePoints: sub.pricePoints },
@@ -46,5 +48,7 @@ export async function GET() {
         .filter((t) => t.active)
         .map((t) => ({ id: t.id, name: t.name })),
     },
+    // 新功能標籤：會員首頁「新功能」區與標籤天數（預設上線後 14 天）。
+    newToolLabel: { enabled: newToolLabel.enabled, windowDays: newToolLabel.windowDays },
   });
 }

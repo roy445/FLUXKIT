@@ -15,6 +15,8 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { TOOLS, CATEGORY_LABEL, getTool, type ToolDef } from "@/lib/tools";
+import { isNewTool } from "@/lib/new-tool";
+import { DEFAULT_NEW_TOOL_LABEL } from "@/lib/feature-settings";
 import { isEarlyAccessActive } from "@/lib/membership";
 import { ToolTabs } from "@/components/ToolTabs";
 import { PinButton } from "@/components/PinButton";
@@ -36,7 +38,7 @@ type JobRow = { toolId: string; createdAt: string };
 const cardCls =
   "card-hover group relative flex h-full flex-col justify-between rounded-3xl border-2 border-[#E2E8F0] bg-white p-6 shadow-sm transition active:scale-[0.98]";
 
-function ToolCard({ tool, note }: { tool: ToolDef; note?: string }) {
+function ToolCard({ tool, note, showNewBadge }: { tool: ToolDef; note?: string; showNewBadge?: boolean }) {
   return (
     <Link href={`/tools/${tool.category}/${tool.id}`} className={cardCls}>
       <div>
@@ -46,7 +48,7 @@ function ToolCard({ tool, note }: { tool: ToolDef; note?: string }) {
             {CATEGORY_LABEL[tool.category]}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
-            {tool.isNew && (
+            {showNewBadge && (
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-emerald-700">
                 新功能
               </span>
@@ -111,9 +113,21 @@ function SectionHead({
 export function MemberHome({ me }: { me: MemberMe }) {
   const [popular, setPopular] = useState<PopularTool[] | null>(null);
   const [recent, setRecent] = useState<ToolDef[]>([]);
+  // 新功能標籤天數（管理員可調，預設上線後 14 天）；讀不到設定時用預設值，
+  // 標籤仍照 2 週規則顯示，不會因為 API 失敗就全部消失或全部出現。
+  const [newLabel, setNewLabel] = useState(DEFAULT_NEW_TOOL_LABEL);
   const { enabled: pinsEnabled, pins } = usePins();
 
   useEffect(() => {
+    fetch("/api/features/public")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const s = d?.newToolLabel;
+        if (s && typeof s.enabled === "boolean" && typeof s.windowDays === "number") {
+          setNewLabel({ enabled: s.enabled, windowDays: s.windowDays });
+        }
+      })
+      .catch(() => {});
     fetch("/api/tools/popular")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setPopular(d?.tools ?? []))
@@ -141,7 +155,14 @@ export function MemberHome({ me }: { me: MemberMe }) {
       (x): x is { tool: ToolDef; count: number } =>
         !!x.tool && !x.tool.comingSoon,
     );
-  const newTools = TOOLS.filter((t) => t.isNew && !t.comingSoon);
+  // 新功能：上線後 windowDays 天（含）內的工具，過期自動消失（isNewTool 計算）；
+  // 管理員關閉標籤時整區不顯示。最新上線的排前面。
+  const newTools = newLabel.enabled
+    ? TOOLS.filter((t) => isNewTool(t, newLabel.windowDays) && !t.comingSoon).sort((a, b) =>
+        (b.addedAt ?? "").localeCompare(a.addedAt ?? ""),
+      )
+    : [];
+  const newIds = new Set(newTools.map((t) => t.id));
   const aiTools = TOOLS.filter((t) => t.isAi && !t.comingSoon).slice(0, 6);
   // 我的收藏：只有開啟收藏功能、且使用者真的有收藏時才顯示。
   const pinnedList = pinsEnabled
@@ -225,7 +246,7 @@ export function MemberHome({ me }: { me: MemberMe }) {
           />
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {pinnedList.map((t) => (
-              <ToolCard key={t.id} tool={t} />
+              <ToolCard key={t.id} tool={t} showNewBadge={newIds.has(t.id)} />
             ))}
           </div>
         </section>
@@ -245,6 +266,7 @@ export function MemberHome({ me }: { me: MemberMe }) {
                 key={tool.id}
                 tool={tool}
                 note={`全站已完成 ${count} 次`}
+                showNewBadge={newIds.has(tool.id)}
               />
             ))}
           </div>
@@ -261,7 +283,7 @@ export function MemberHome({ me }: { me: MemberMe }) {
           />
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recent.map((t) => (
-              <ToolCard key={t.id} tool={t} />
+              <ToolCard key={t.id} tool={t} showNewBadge={newIds.has(t.id)} />
             ))}
           </div>
         </section>
@@ -277,7 +299,7 @@ export function MemberHome({ me }: { me: MemberMe }) {
           />
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {newTools.map((t) => (
-              <ToolCard key={t.id} tool={t} />
+              <ToolCard key={t.id} tool={t} showNewBadge={newIds.has(t.id)} />
             ))}
           </div>
         </section>
@@ -292,7 +314,7 @@ export function MemberHome({ me }: { me: MemberMe }) {
         />
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {aiTools.map((t) => (
-            <ToolCard key={t.id} tool={t} />
+            <ToolCard key={t.id} tool={t} showNewBadge={newIds.has(t.id)} />
           ))}
         </div>
       </section>

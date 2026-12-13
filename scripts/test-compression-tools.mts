@@ -50,7 +50,7 @@ check("登錄：aud-compress 是音訊工具，10 點、FFmpeg.wasm、非 AI、�
   assert.equal(tool.engine, "FFmpeg.wasm");
   assert.equal(tool.isAi, undefined);
   assert.equal(tool.requiresPro, false);
-  assert.equal(tool.isNew, true);
+  assert.equal(tool.addedAt, "2026-12-14");
   assert.equal(tool.comingSoon, undefined);
   assert.equal(tool.multiFile, true);
   assert.equal(tool.accept, "audio/*");
@@ -94,7 +94,7 @@ check("登錄：img-gif-compress 是圖片工具，10 點、只吃 GIF、有減�
   assert.equal(tool.creditCost, 10);
   assert.equal(tool.engine, "FFmpeg.wasm");
   assert.equal(tool.isAi, undefined);
-  assert.equal(tool.isNew, true);
+  assert.equal(tool.addedAt, "2026-12-14");
   assert.deepEqual(tool.inputFormats, ["GIF"]);
   assert.deepEqual(tool.outputFormats, ["GIF"]);
   assert.equal(tool.accept, "image/gif");
@@ -112,7 +112,7 @@ check("登錄：doc-media-compress 是文件工具，12 點、吃 docx／pptx／
   assert.equal(tool.category, "document");
   assert.equal(tool.creditCost, 12);
   assert.equal(tool.isAi, undefined);
-  assert.equal(tool.isNew, true);
+  assert.equal(tool.addedAt, "2026-12-14");
   assert.deepEqual(tool.inputFormats, ["DOCX", "PPTX", "XLSX"]);
   assert.deepEqual(tool.outputFormats, ["DOCX", "PPTX", "XLSX"]);
   assert.equal(tool.showSizeSaving, true);
@@ -252,7 +252,7 @@ check("接線：/admin/features 有 15／16／17 區（開關＋單價）", () =
     assert.ok(page.includes(title), `管理頁沒有「${title}」區`);
     assert.ok(page.includes(key), `管理頁沒有 ${key}`);
   }
-  assert.ok(page.includes("17 項功能"), "管理頁標題須為 17 項功能");
+  assert.ok(page.includes("18 項功能"), "管理頁標題須為 18 項功能");
 });
 
 check("接線：seed 與 SQL 都有三個壓縮功能設定（SQL 冪等、無 // 註解）", () => {

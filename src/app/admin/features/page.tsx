@@ -19,6 +19,7 @@ import {
   FEATURE_AUDIO_COMPRESS,
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
+  FEATURE_NEW_TOOL_LABEL,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -26,7 +27,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 17 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 18 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -50,6 +51,7 @@ interface AllSettings {
   audioCompress: { enabled: boolean; pricePoints: number };
   gifCompress: { enabled: boolean; pricePoints: number };
   docMediaCompress: { enabled: boolean; pricePoints: number };
+  newToolLabel: { enabled: boolean; windowDays: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -71,6 +73,7 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_AUDIO_COMPRESS, "audioCompress"],
   [FEATURE_GIF_COMPRESS, "gifCompress"],
   [FEATURE_DOC_MEDIA_COMPRESS, "docMediaCompress"],
+  [FEATURE_NEW_TOOL_LABEL, "newToolLabel"],
 ];
 
 function clone<T>(v: T): T {
@@ -97,6 +100,7 @@ function defaultForm(): AllSettings {
     audioCompress: clone(d[FEATURE_AUDIO_COMPRESS] as AllSettings["audioCompress"]),
     gifCompress: clone(d[FEATURE_GIF_COMPRESS] as AllSettings["gifCompress"]),
     docMediaCompress: clone(d[FEATURE_DOC_MEDIA_COMPRESS] as AllSettings["docMediaCompress"]),
+    newToolLabel: clone(d[FEATURE_NEW_TOOL_LABEL] as AllSettings["newToolLabel"]),
   };
 }
 
@@ -1133,6 +1137,33 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("docMediaCompress", { ...form.docMediaCompress, pricePoints: v }, FEATURE_DOC_MEDIA_COMPRESS)
+            }
+          />
+        </Section>
+
+        <Section
+          title="18. 新功能標籤"
+          where="工具上線後幾天內顯示「新功能」標籤（會員首頁「新功能」區與工具卡片標籤）。以工具的上線日期計算，過期自動消失，不需要手動拿掉。關閉時全部工具都不顯示標籤、「新功能」區整區隱藏。"
+          isDefault={!inDb[FEATURE_NEW_TOOL_LABEL]}
+          saved={!!saved[FEATURE_NEW_TOOL_LABEL]}
+          saveFailed={!!saveFailed[FEATURE_NEW_TOOL_LABEL]}
+          saving={!!saving[FEATURE_NEW_TOOL_LABEL]}
+          onSave={() => saveSection(FEATURE_NEW_TOOL_LABEL, form.newToolLabel)}
+        >
+          <Toggle
+            label="顯示新功能標籤"
+            checked={form.newToolLabel.enabled}
+            onChange={(v) =>
+              patch("newToolLabel", { ...form.newToolLabel, enabled: v }, FEATURE_NEW_TOOL_LABEL)
+            }
+          />
+          <NumField
+            label="標籤持續天數"
+            hint="預設 14 天（2 週）：上線當天算第 0 天，顯示到上線後第 14 天（含），第 15 天起消失。例如 12/1 上線的工具顯示到 12/15。"
+            value={form.newToolLabel.windowDays}
+            min={0}
+            onChange={(v) =>
+              patch("newToolLabel", { ...form.newToolLabel, windowDays: v }, FEATURE_NEW_TOOL_LABEL)
             }
           />
         </Section>
