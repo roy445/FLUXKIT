@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import JSZip from "jszip";
 import type { OutFile, ProgressFn } from "./image";
 
 function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
@@ -106,6 +107,42 @@ export async function processDocumentTool(toolId: string, files: File[], params:
         const arr = rows.slice(1).map((r) => Object.fromEntries(header.map((h, idx) => [h, r[idx] ?? ""])));
         outs.push({ name: baseName(f.name) + ".json", blob: new Blob([JSON.stringify(arr, null, 2)], { type: "application/json" }) });
       }
+    } else if (toolId === "doc-media-compress") {
+      // 文件圖片壓縮：docx/pptx/xlsx 本身就是 ZIP 容器，重新壓縮 ZIP 是 no-op；
+      // 真正能縮小的做法是把內嵌的大照片降尺寸、重新編碼再打包回去。
+      // 只處理 JPEG／PNG（保持原副檔名，[Content_Types] 與文字、表格、排版完全不動）；
+      // 沒有內嵌圖片、或圖片已經夠小時誠實失敗，不扣點。
+      const maxDim = Math.min(4000, Math.max(200, Number(params.maxWidth ?? 1280) || 1280));
+      const quality = Math.min(0.95, Math.max(0.5, Number(params.quality ?? 82) / 100 || 0.82));
+      const lower = f.name.toLowerCase();
+      const ext = lower.endsWith(".pptx") ? "pptx" : lower.endsWith(".xlsx") ? "xlsx" : "docx";
+      const mediaDir = ext === "pptx" ? "ppt/media/" : ext === "xlsx" ? "xl/media/" : "word/media/";
+      const mime = ext === "pptx" ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : ext === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      const zip = await JSZip.loadAsync(await f.arrayBuffer());
+      const entries = Object.keys(zip.files).filter((n) => n.startsWith(mediaDir) && /\.(jpe?g|png)$/i.test(n) && !zip.files[n].dir);
+      if (!entries.length) throw new Error("這個檔案裡沒有可壓縮的內嵌圖片（只處理 JPEG／PNG 照片）");
+      let shrunk = 0;
+      for (const name of entries) {
+        const orig = await zip.files[name].async("uint8array");
+        const isPng = /\.png$/i.test(name);
+        let bmp: ImageBitmap;
+        try { bmp = await createImageBitmap(new Blob([orig as BlobPart], { type: isPng ? "image/png" : "image/jpeg" })); } catch { continue; }
+        const longest = Math.max(bmp.width, bmp.height);
+        if (longest <= maxDim) { bmp.close(); continue; }
+        const scale = maxDim / longest;
+        const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        c.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+        bmp.close();
+        const outType = isPng ? "image/png" : "image/jpeg";
+        const outBlob: Blob | null = await new Promise((res) => c.toBlob((b) => res(b), outType, isPng ? undefined : quality));
+        if (!outBlob || outBlob.size >= orig.length) continue;
+        zip.file(name, await outBlob.arrayBuffer());
+        shrunk++;
+      }
+      if (shrunk === 0) throw new Error("內嵌圖片已經夠小，壓縮後沒有變小（本次不扣點）");
+      const out = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+      outs.push({ name: f.name, blob: new Blob([out as BlobPart], { type: mime }) });
     } else throw new Error("不支援的文件工具：" + toolId);
     onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${f.name}`);
   }

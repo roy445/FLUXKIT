@@ -1,4 +1,4 @@
-// 12 項新功能的管理員設定（2026-12-06）：全部存在 systemSettings，每個功能一個 key。
+// 17 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -16,6 +16,9 @@ export const FEATURE_ANNUAL_BILLING = "feature_annual_billing";
 export const FEATURE_CREDIT_PACKS = "feature_credit_packs";
 export const FEATURE_PHOTO_TEMPLATES = "feature_photo_templates";
 export const FEATURE_PHOTO_COLLAGE = "feature_photo_collage";
+export const FEATURE_AUDIO_COMPRESS = "feature_audio_compress";
+export const FEATURE_GIF_COMPRESS = "feature_gif_compress";
+export const FEATURE_DOC_MEDIA_COMPRESS = "feature_doc_media_compress";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -32,6 +35,9 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_CREDIT_PACKS,
   FEATURE_PHOTO_TEMPLATES,
   FEATURE_PHOTO_COLLAGE,
+  FEATURE_AUDIO_COMPRESS,
+  FEATURE_GIF_COMPRESS,
+  FEATURE_DOC_MEDIA_COMPRESS,
 ] as const;
 
 export interface SocialPreset {
@@ -161,6 +167,24 @@ export const DEFAULT_PHOTO_COLLAGE: { enabled: boolean; basePricePoints: number;
   ],
 };
 
+/** 音檔壓縮（2026-12-13）：每檔點數，與檔案壓縮（10 點）同級。 */
+export const DEFAULT_AUDIO_COMPRESS: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 10,
+};
+
+/** GIF 動圖壓縮（2026-12-13）：每檔點數，與音檔壓縮同級。 */
+export const DEFAULT_GIF_COMPRESS: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 10,
+};
+
+/** 文件圖片壓縮（2026-12-13）：每檔點數，內嵌圖片逐張解碼重壓，略高於純轉碼工具。 */
+export const DEFAULT_DOC_MEDIA_COMPRESS: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 12,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -200,4 +224,7 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_CREDIT_PACKS]: DEFAULT_CREDIT_PACKS,
   [FEATURE_PHOTO_TEMPLATES]: DEFAULT_PHOTO_TEMPLATES,
   [FEATURE_PHOTO_COLLAGE]: DEFAULT_PHOTO_COLLAGE,
+  [FEATURE_AUDIO_COMPRESS]: DEFAULT_AUDIO_COMPRESS,
+  [FEATURE_GIF_COMPRESS]: DEFAULT_GIF_COMPRESS,
+  [FEATURE_DOC_MEDIA_COMPRESS]: DEFAULT_DOC_MEDIA_COMPRESS,
 };

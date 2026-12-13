@@ -78,13 +78,30 @@ export async function processVideoTool(toolId: string, files: File[], params: Re
     onProgress(Math.round((i / files.length) * 20), `準備 ${f.name}`);
     if (toolId === "vid-convert" || toolId === "vid-compress") {
       const out = `out.${fmt}`;
-      // MOV 容器只接受 H.264（VP9 裝進 MOV 幾乎沒有播放器認得）：選 MOV 時強制 libx264。
-      const vcodec = fmt === "mov" ? "libx264" : String(params.vcodec ?? "libx264");
-      const args: string[] = ["-vf", `${fpsFilter}${scaleFilter}`, "-c:v", vcodec, "-preset", preset, "-crf", crf];
-      if (vbitrate > 0) args.push("-b:v", `${vbitrate}k`);
-      args.push("-c:a", "aac", "-b:a", `${abitrate}k`);
-      if (params.keepMeta) args.push("-map_metadata", "0");
-      outs.push(await runSingle(ff, f, args, out, videoMime(fmt)));
+      if (fmt === "webm") {
+        // WebM 只接受 VP8/VP9 + Vorbis/Opus：H.264 與 AAC 裝進 WebM 會被 muxer 拒絕，
+        // 所以 WebM 一律強制 VP8 + Vorbis（也順手修好 vid-convert 選 WebM 配 H.264 會失敗的問題）。
+        // VP8（不是 VP9）：此 FFmpeg.wasm 版本的 libvpx-vp9 編碼會觸發 wasm
+        // 記憶體越界而整段崩掉（實測各種參數組合皆 crash，連 video-only 都跑不完）；
+        // VP8 實測正常，5 秒 360p 約 9 秒完成，且比 MP4 小約 68%。
+        // VP8 用 -b:v 0 + -crf 恆定品質；瀏覽器端編碼比 H.264 慢，工具頁已有說明。
+        // cpu-used 5（不是 2）：瀏覽器端 VP8 必須夠快才實用；cpu-used 2 在本機
+        // 實測 5 秒 360p 影片 300 秒才跑 15%，等於不可用。
+        // 音訊用 Vorbis（WebM 原生支援、立體聲正常）：此 FFmpeg.wasm 版本的
+        // libopus 立體聲編碼會觸發 wasm 記憶體越界而整段崩掉，絕不能用在 WebM；
+        // Vorbis 實測立體聲正常，且 WebM 容器本就支援 Vorbis。
+        const webmArgs: string[] = ["-vf", `${fpsFilter}${scaleFilter}`, "-c:v", "libvpx", "-b:v", "0", "-crf", crf, "-deadline", "good", "-cpu-used", "5", "-c:a", "libvorbis", "-b:a", `${abitrate}k`];
+        if (params.keepMeta) webmArgs.push("-map_metadata", "0");
+        outs.push(await runSingle(ff, f, webmArgs, out, videoMime(fmt)));
+      } else {
+        // MOV 容器只接受 H.264（VP9 裝進 MOV 幾乎沒有播放器認得）：選 MOV 時強制 libx264。
+        const vcodec = fmt === "mov" ? "libx264" : String(params.vcodec ?? "libx264");
+        const args: string[] = ["-vf", `${fpsFilter}${scaleFilter}`, "-c:v", vcodec, "-preset", preset, "-crf", crf];
+        if (vbitrate > 0) args.push("-b:v", `${vbitrate}k`);
+        args.push("-c:a", "aac", "-b:a", `${abitrate}k`);
+        if (params.keepMeta) args.push("-map_metadata", "0");
+        outs.push(await runSingle(ff, f, args, out, videoMime(fmt)));
+      }
     } else if (toolId === "vid-trim") {
       const start = String(params.start ?? 0), dur = String(params.duration ?? 10);
       outs.push(await runSingle(ff, f, ["-ss", start, "-t", dur, "-c:v", "libx264", "-preset", preset, "-crf", crf, "-c:a", "aac"], `trimmed.${fmt}`, videoMime(fmt)));

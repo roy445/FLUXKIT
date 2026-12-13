@@ -16,6 +16,9 @@ import {
   FEATURE_CREDIT_PACKS,
   FEATURE_PHOTO_TEMPLATES,
   FEATURE_PHOTO_COLLAGE,
+  FEATURE_AUDIO_COMPRESS,
+  FEATURE_GIF_COMPRESS,
+  FEATURE_DOC_MEDIA_COMPRESS,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -23,7 +26,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 14 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 17 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -44,6 +47,9 @@ interface AllSettings {
   creditPacks: { enabled: boolean; packs: CreditPack[] };
   photoTemplates: { enabled: boolean; pricePoints: number; templates: PhotoTemplateSetting[] };
   photoCollage: { enabled: boolean; basePricePoints: number; perPhotoPoints: number; templates: PhotoTemplateSetting[] };
+  audioCompress: { enabled: boolean; pricePoints: number };
+  gifCompress: { enabled: boolean; pricePoints: number };
+  docMediaCompress: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -62,6 +68,9 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_CREDIT_PACKS, "creditPacks"],
   [FEATURE_PHOTO_TEMPLATES, "photoTemplates"],
   [FEATURE_PHOTO_COLLAGE, "photoCollage"],
+  [FEATURE_AUDIO_COMPRESS, "audioCompress"],
+  [FEATURE_GIF_COMPRESS, "gifCompress"],
+  [FEATURE_DOC_MEDIA_COMPRESS, "docMediaCompress"],
 ];
 
 function clone<T>(v: T): T {
@@ -85,6 +94,9 @@ function defaultForm(): AllSettings {
     creditPacks: clone(d[FEATURE_CREDIT_PACKS] as AllSettings["creditPacks"]),
     photoTemplates: clone(d[FEATURE_PHOTO_TEMPLATES] as AllSettings["photoTemplates"]),
     photoCollage: clone(d[FEATURE_PHOTO_COLLAGE] as AllSettings["photoCollage"]),
+    audioCompress: clone(d[FEATURE_AUDIO_COMPRESS] as AllSettings["audioCompress"]),
+    gifCompress: clone(d[FEATURE_GIF_COMPRESS] as AllSettings["gifCompress"]),
+    docMediaCompress: clone(d[FEATURE_DOC_MEDIA_COMPRESS] as AllSettings["docMediaCompress"]),
   };
 }
 
@@ -1042,6 +1054,87 @@ export default function AdminFeatures() {
           <p className="rounded-xl bg-[#FFFBEB] p-3 text-xs leading-relaxed text-[#92400E]">
             模板本身寫在程式碼裡（src/lib/photo-collage.ts）；這裡只能開關與改價，新增或改版面需改程式碼再部署。伺服器端只驗證模板是否開啟與照片數 1–20 張；模板與照片數的適配（例如月報 16 宮格配 16 張照片）由工具工作區在瀏覽器端檢查。
           </p>
+        </Section>
+
+        <Section
+          title="15. 音檔壓縮"
+          where="音訊工具「音檔壓縮」的開關與每檔點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_AUDIO_COMPRESS]}
+          saved={!!saved[FEATURE_AUDIO_COMPRESS]}
+          saveFailed={!!saveFailed[FEATURE_AUDIO_COMPRESS]}
+          saving={!!saving[FEATURE_AUDIO_COMPRESS]}
+          onSave={() => saveSection(FEATURE_AUDIO_COMPRESS, form.audioCompress)}
+        >
+          <Toggle
+            label="啟用音檔壓縮"
+            checked={form.audioCompress.enabled}
+            onChange={(v) =>
+              patch("audioCompress", { ...form.audioCompress, enabled: v }, FEATURE_AUDIO_COMPRESS)
+            }
+          />
+          <NumField
+            label="每檔點數"
+            hint="預設 10 點，與檔案壓縮同級；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.audioCompress.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("audioCompress", { ...form.audioCompress, pricePoints: v }, FEATURE_AUDIO_COMPRESS)
+            }
+          />
+        </Section>
+
+        <Section
+          title="16. GIF 動圖壓縮"
+          where="圖片工具「GIF 動圖壓縮」的開關與每檔點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_GIF_COMPRESS]}
+          saved={!!saved[FEATURE_GIF_COMPRESS]}
+          saveFailed={!!saveFailed[FEATURE_GIF_COMPRESS]}
+          saving={!!saving[FEATURE_GIF_COMPRESS]}
+          onSave={() => saveSection(FEATURE_GIF_COMPRESS, form.gifCompress)}
+        >
+          <Toggle
+            label="啟用 GIF 動圖壓縮"
+            checked={form.gifCompress.enabled}
+            onChange={(v) =>
+              patch("gifCompress", { ...form.gifCompress, enabled: v }, FEATURE_GIF_COMPRESS)
+            }
+          />
+          <NumField
+            label="每檔點數"
+            hint="預設 10 點，與音檔壓縮同級；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.gifCompress.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("gifCompress", { ...form.gifCompress, pricePoints: v }, FEATURE_GIF_COMPRESS)
+            }
+          />
+        </Section>
+
+        <Section
+          title="17. 文件圖片壓縮"
+          where="文件工具「文件圖片壓縮」的開關與每檔點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_DOC_MEDIA_COMPRESS]}
+          saved={!!saved[FEATURE_DOC_MEDIA_COMPRESS]}
+          saveFailed={!!saveFailed[FEATURE_DOC_MEDIA_COMPRESS]}
+          saving={!!saving[FEATURE_DOC_MEDIA_COMPRESS]}
+          onSave={() => saveSection(FEATURE_DOC_MEDIA_COMPRESS, form.docMediaCompress)}
+        >
+          <Toggle
+            label="啟用文件圖片壓縮"
+            checked={form.docMediaCompress.enabled}
+            onChange={(v) =>
+              patch("docMediaCompress", { ...form.docMediaCompress, enabled: v }, FEATURE_DOC_MEDIA_COMPRESS)
+            }
+          />
+          <NumField
+            label="每檔點數"
+            hint="預設 12 點；內嵌圖片逐張解碼重壓，伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.docMediaCompress.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("docMediaCompress", { ...form.docMediaCompress, pricePoints: v }, FEATURE_DOC_MEDIA_COMPRESS)
+            }
+          />
         </Section>
       </div>
     </div>

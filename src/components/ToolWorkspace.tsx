@@ -4,6 +4,7 @@ import Link from "next/link";
 import { UploadCloud, X, Download, Play, Loader2, CheckCircle2, AlertTriangle, Save, Trash2, Crown, Sparkles } from "lucide-react";
 import { getTool, type ProParam } from "@/lib/tools";
 import { processTool, formatBytes, type OutFile } from "@/lib/engine";
+import { sizeSavingPercent } from "@/lib/format";
 import { removeBackground } from "@/lib/engine/repair";
 import { measureSharpness, BLURRY_LAP_VAR_THRESHOLD } from "@/lib/engine/deblur";
 import { processUpscaleImage } from "@/lib/engine/upscale";
@@ -593,6 +594,25 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               處理完成，共 {results.length} 個輸出檔案
             </div>
+            {tool.showSizeSaving && files.length > 0 && (() => {
+              const inTotal = totalSize;
+              const outTotal = results.reduce((a, r) => a + r.blob.size, 0);
+              const pct = sizeSavingPercent(inTotal, outTotal);
+              return (
+                <div className="mt-3.5 rounded-2xl border border-emerald-200 bg-white p-4 text-sm">
+                  <div className="flex flex-wrap gap-x-6 gap-y-1 font-bold text-[#0F172A]">
+                    <span>壓縮前：{formatBytes(inTotal)}</span>
+                    <span>壓縮後：{formatBytes(outTotal)}</span>
+                    {pct >= 0 ? (
+                      <span className="text-emerald-700">已節省 {pct}%</span>
+                    ) : (
+                      <span className="text-red-600">檔案反而變大 {-pct}%（壓縮後比原檔大，建議改用較低碼率／較強壓縮，或保留原檔）</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs font-semibold text-[#64748B]">以上為實際檔案大小；多檔時為加總。</p>
+                </div>
+              );
+            })()}
             {showCompare && results.map((r, i) => (
               <div key={`cmp-${i}`} className="mt-3.5">
                 <BeforeAfter beforeUrl={originalUrls[i]} afterUrl={resultUrls[i]} beforeLabel="原圖" afterLabel="處理後" checkerboard={toolId === "img-bgremove"} />

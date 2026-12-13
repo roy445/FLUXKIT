@@ -32,7 +32,8 @@
     "test:admin-features": "tsx scripts/test-admin-features.mts",
     "test:photo-templates": "tsx scripts/test-photo-templates.mts",
     "test:photo-collage": "tsx scripts/test-photo-collage.mts",
-    "test:compare-flag": "tsx scripts/test-compare-flag.mts"
+    "test:compare-flag": "tsx scripts/test-compare-flag.mts",
+    "test:compression-tools": "tsx scripts/test-compression-tools.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -129,6 +129,28 @@ export async function POST(req: Request) {
     photoCollagePrice = collageSettings.basePricePoints + collageSettings.perPhotoPoints * (photoCount - 1);
   }
 
+  // 壓縮工具三件套（2026-12-13）：管理員開關與單價（/admin/features → feature_audio_compress /
+  // feature_gif_compress / feature_doc_media_compress，伺服器端強制，前端只是顯示）。
+  // 單價取代登錄價（非相加），再由 calculateDynamicToolCost 按檔案數計價、套用活動與會員價。
+  let audioCompressPrice: number | undefined;
+  if (tool.id === "aud-compress") {
+    const s = await getAudioCompressSettings();
+    if (!s.enabled) return NextResponse.json({ error: "音檔壓縮功能目前暫停開放" }, { status: 503 });
+    audioCompressPrice = s.pricePoints;
+  }
+  let gifCompressPrice: number | undefined;
+  if (tool.id === "img-gif-compress") {
+    const s = await getGifCompressSettings();
+    if (!s.enabled) return NextResponse.json({ error: "GIF 動圖壓縮功能目前暫停開放" }, { status: 503 });
+    gifCompressPrice = s.pricePoints;
+  }
+  let docMediaCompressPrice: number | undefined;
+  if (tool.id === "doc-media-compress") {
+    const s = await getDocMediaCompressSettings();
+    if (!s.enabled) return NextResponse.json({ error: "文件圖片壓縮功能目前暫停開放" }, { status: 503 });
+    docMediaCompressPrice = s.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -150,7 +172,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice ?? photoCollagePrice,
+    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

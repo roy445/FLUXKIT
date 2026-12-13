@@ -15,7 +15,7 @@ function check(name: string, fn: () => void) {
 const src = (f: string) => readFileSync(f, "utf-8");
 
 // ---------- isNew：只有真的新上的工具才標 ----------
-check("isNew：只有 7 個最近新上的工具標示，舊工具不標", () => {
+check("isNew：只有 10 個最近新上的工具標示，舊工具不標", () => {
   const expected = [
     "img-watermark-remove",
     "vid-watermark-remove",
@@ -24,9 +24,12 @@ check("isNew：只有 7 個最近新上的工具標示，舊工具不標", () =>
     "vid-enhance",
     "img-template",
     "img-collage-monthly",
+    "aud-compress",
+    "img-gif-compress",
+    "doc-media-compress",
   ];
   const flagged = TOOLS.filter((t) => t.isNew).map((t) => t.id).sort();
-  assert.deepEqual(flagged, [...expected].sort(), "isNew must be exactly the 7 recent tools");
+  assert.deepEqual(flagged, [...expected].sort(), "isNew must be exactly the 10 recent tools");
   for (const id of expected) {
     const t = getTool(id);
     assert.ok(t, `${id} must exist in the registry`);

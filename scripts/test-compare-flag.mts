@@ -43,6 +43,7 @@ const NO_COMPARE_IMAGE = [
   "img-collage",
   "img-split",
   "img-gif",
+  "img-gif-compress",
   "img-ocr",
   "img-generate",
   "img-info",
@@ -56,7 +57,7 @@ check("registry: 恰好 8 個工具開啟 compareBeforeAfter", () => {
   assert.deepEqual(flagged.sort(), [...KEEP].sort(), "只能有這 8 個工具開旗標");
 });
 
-check("registry: 明確不比對的 13 個圖片工具旗標皆為 falsy", () => {
+check("registry: 明確不比對的 14 個圖片工具旗標皆為 falsy", () => {
   for (const id of NO_COMPARE_IMAGE) {
     assert.ok(getTool(id), `${id} 應存在於工具註冊`);
     assert.ok(!getTool(id)?.compareBeforeAfter, `${id} 不應開啟比對`);

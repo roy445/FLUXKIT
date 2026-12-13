@@ -163,6 +163,7 @@ check("AVIF：引擎已無靜默改出 WebP 的 fallback，不支援時明確報
   const { execSync } = await import("node:child_process");
   const { globSync } = await import("node:fs");
   const candidates = [
+    ...globSync(join(process.env.HOME ?? "", ".cache/ms-playwright/chromium-*/chrome-linux64/chrome")),
     ...globSync(join(process.env.HOME ?? "", ".cache/ms-playwright/chromium-*/chrome-linux/chrome")),
     "/opt/meta-chromium/chrome",
   ].filter((p) => existsSync(p));

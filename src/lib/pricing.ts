@@ -57,7 +57,7 @@ export function calculateDynamicToolCost(
   fileCount: number = 1,
   isPro: boolean = false,
   campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 },
-  /** 管理員在 /admin/features 覆寫的單價（目前只有照片套版用；未傳 = 用登錄價）。 */
+  /** 管理員在 /admin/features 覆寫的單價（照片套版、照片拼貼與壓縮工具用；未傳 = 用登錄價）。 */
   baseCostOverride?: number,
 ): PricingBreakdown {
   let base = baseCostOverride ?? tool.creditCost;

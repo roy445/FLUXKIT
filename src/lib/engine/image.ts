@@ -2,6 +2,7 @@ import * as exifr from "exifr";
 import { compositeRegionCanvases, loadMaskCanvas } from "./region";
 import { encodeIcoFromPng } from "./ico";
 import { encodeTiffFromRgb } from "./tiff";
+import { getFFmpeg, fetchFile } from "./ffmpeg-loader";
 
 export interface OutFile { name: string; blob: Blob; }
 export type ProgressFn = (pct: number, msg: string) => void;
@@ -141,6 +142,42 @@ export async function processImageTool(toolId: string, files: File[], params: Re
       const o = await encode(c, f, params); outs.push({ name: `${baseName(f.name)}_r${r + 1}c${col + 1}.${extFor(String(params.outputFormat ?? "image/jpeg"))}`, blob: o.blob });
     }
     onProgress(100, "分割完成"); return outs;
+  }
+  if (toolId === "img-gif-compress") {
+    // GIF 動圖壓縮：FFmpeg 兩階段調色盤（palettegen/paletteuse，與 vid-gif 相同做法），
+    // 減色＋可選降影格率／縮尺寸。Canvas 讀 GIF 只會拿到第一幀、動畫會丟失，
+    // 所以這裡不能走下面的 Canvas 路徑，一定要用 FFmpeg。
+    const ff = await getFFmpeg(onProgress);
+    const colors = Math.min(256, Math.max(2, Number(params.colors ?? 128) || 128));
+    const fps = String(params.fps ?? "keep");
+    const maxW = Number(params.maxWidth ?? 0);
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const inputName = "in.gif";
+      await ff.writeFile(inputName, await fetchFile(f));
+      // 先探測原影格率：fps 濾鏡在目標高於原影格率時會「補幀」反而讓檔案變大，
+      // 所以只有目標低於原影格率時才套用；探測不到時不動影格率，只減色。
+      let probeFps = 0;
+      const logHandler = ({ message }: { message: string }) => {
+        const m = message.match(/(\d+(?:\.\d+)?)\s+fps/);
+        if (m) probeFps = Number(m[1]);
+      };
+      ff.on("log", logHandler);
+      await ff.exec(["-i", inputName]).catch(() => {});
+      ff.off("log", logHandler);
+      const pre: string[] = [];
+      if (maxW > 0) pre.push(`scale=${maxW}:-1:flags=lanczos`);
+      if (fps !== "keep" && probeFps > 0 && Number(fps) < probeFps) pre.push(`fps=${fps}`);
+      const vf = [...pre, `split[a][b];[a]palettegen=max_colors=${colors}[p];[b][p]paletteuse`].join(",");
+      const exit = await ff.exec(["-i", inputName, "-vf", vf, "out.gif"]);
+      if (exit !== 0) throw new Error("GIF 壓縮失敗，請確認檔案是 GIF 動圖");
+      const data = await ff.readFile("out.gif");
+      outs.push({ name: `${baseName(f.name)}_compressed.gif`, blob: new Blob([data as BlobPart], { type: "image/gif" }) });
+      await ff.deleteFile("out.gif").catch(() => {});
+      await ff.deleteFile(inputName).catch(() => {});
+      onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${f.name}`);
+    }
+    return outs;
   }
   for (let i = 0; i < files.length; i++) {
     const f = files[i];

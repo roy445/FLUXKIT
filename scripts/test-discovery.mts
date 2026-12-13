@@ -25,9 +25,9 @@ const src = (p: string) => readFileSync(p, "utf-8");
 const ids = (tools: { id: string }[]) => tools.map((t) => t.id);
 
 console.log("== 快速搜尋：工具總數 ==");
-check("TOOLS 共 68 個工具", () => {
-  assert.equal(TOOLS.length, 68);
-  assert.equal(searchTools("").length, 68);
+check("TOOLS 共 71 個工具", () => {
+  assert.equal(TOOLS.length, 71);
+  assert.equal(searchTools("").length, 71);
 });
 
 console.log("== 快速搜尋：精確／前綴／子字串 ==");
@@ -44,11 +44,11 @@ check("前綴比對：「圖片」回傳圖片工具＋名稱含圖片的工具"
   );
   assert.equal(r[0].category, "image");
 });
-check("子字串比對：「壓縮」找到四種壓縮工具（含檔案壓縮）", () => {
+check("子字串比對：「壓縮」找到七種壓縮工具（含檔案壓縮與三件套新工具）", () => {
   const r = ids(searchTools("壓縮"));
   assert.deepEqual(
     new Set(r),
-    new Set(["img-compress", "vid-compress", "pdf-compress", "file-zip"]),
+    new Set(["img-compress", "vid-compress", "pdf-compress", "file-zip", "aud-compress", "img-gif-compress", "doc-media-compress"]),
   );
   assert.equal(searchTools("壓縮")[0].id, "img-compress");
 });
@@ -66,10 +66,14 @@ check("大小寫不敏感：pdf 與 PDF 結果相同", () => {
 });
 
 console.log("== 快速搜尋：模糊子序列 ==");
-check("子序列：「圖壓」對上「圖片壓縮」", () => {
+check("子序列：「圖壓」對上三個圖片壓縮工具，「圖壓」連字者（GIF 動圖壓縮）排首", () => {
   const r = searchTools("圖壓");
-  assert.equal(r.length, 1);
-  assert.equal(r[0].id, "img-compress");
+  assert.equal(r.length, 3);
+  assert.equal(r[0].id, "img-gif-compress");
+  assert.deepEqual(
+    new Set(r.map((t) => t.id)),
+    new Set(["img-compress", "img-gif-compress", "doc-media-compress"]),
+  );
 });
 check("子序列（英文 id）：「upscle」對上 img-upscale", () => {
   const r = searchTools("upscle");
@@ -79,10 +83,14 @@ check("子序列（英文 id）：「upscle」對上 img-upscale", () => {
 check("英文 id 子字串：「upscale」找到圖片插值升頻", () => {
   assert.equal(searchTools("upscale")[0].id, "img-upscale");
 });
-check("多 token：全部 token 都要命中，「圖片 壓縮」只剩圖片壓縮", () => {
+check("多 token：全部 token 都要命中，「圖片 壓縮」剩三個圖片壓縮工具", () => {
   const r = searchTools("圖片 壓縮");
-  assert.equal(r.length, 1);
+  assert.equal(r.length, 3);
   assert.equal(r[0].id, "img-compress");
+  assert.deepEqual(
+    new Set(r.map((t) => t.id)),
+    new Set(["img-compress", "img-gif-compress", "doc-media-compress"]),
+  );
 });
 
 console.log("== 快速搜尋：不該命中的 ==");

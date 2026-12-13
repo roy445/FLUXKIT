@@ -40,13 +40,45 @@ async function loadFfmpegClass(): Promise<any> {
  * 載入 FFmpeg 核心。ff.load() 一定帶上 blob: classWorkerURL，
  * 絕不讓它退回 CDN 跨域的 worker.js。worker 與 core 必須來自同一組 CDN；
  * 任一檔案取不到就整組換下一個 CDN。
+ *
+ * 關鍵：worker.js 是 ESM，開頭 import "./const.js" / "./errors.js"。
+ * 直接把 worker.js 做成 blob URL 當 classWorkerURL 時，相對匯入會對著
+ * blob: 解析成 blob:<origin>/const.js——不存在的 blob——worker 啟動即
+ * onerror，ff.load() 永遠不 resolve（卡在 5%「下載中…」），且 FFmpeg
+ * 類別不會把這個失敗 reject 出來。實測：原版 worker blob 25ms 內
+ * onerror、ff.load() 90 秒逾時；改寫後 <1 秒載入完成。
+ * 因此先把 const.js / errors.js 也做成 blob URL，再把 worker.js 原始碼
+ * 裡的兩個相對匯入改寫成 blob URL，worker 就不再有相對匯入。
+ * 改寫不到（上游改了匯入路徑）就丟錯，讓外層換下一個 CDN / 報錯，
+ * 絕不靜默用壞掉的 worker。
  */
+/** 純函式：把 worker.js 裡的相對匯入改寫成 blob URL（可單元測試）。 */
+export function rewriteWorkerImports(src: string, constURL: string, errorsURL: string): string {
+  if (!src.includes("./const.js") || !src.includes("./errors.js")) {
+    throw new Error("worker.js 匯入路徑已變更，無法修補");
+  }
+  return src
+    .replaceAll(`"./const.js"`, `"${constURL}"`)
+    .replaceAll(`'./const.js'`, `'${constURL}'`)
+    .replaceAll(`"./errors.js"`, `"${errorsURL}"`)
+    .replaceAll(`'./errors.js'`, `'${errorsURL}'`);
+}
+
+async function buildWorkerURL(base: string): Promise<string> {
+  const constURL = await toBlobURL(`${base}/const.js`, "text/javascript");
+  const errorsURL = await toBlobURL(`${base}/errors.js`, "text/javascript");
+  const res = await fetch(`${base}/worker.js`);
+  if (!res.ok) throw new Error(`worker.js 下載失敗 (${res.status})`);
+  const fixed = rewriteWorkerImports(await res.text(), constURL, errorsURL);
+  return URL.createObjectURL(new Blob([fixed], { type: "text/javascript" }));
+}
+
 export async function loadCore(ff: any): Promise<void> {
   const order = ffmpegEsmBase === FFMPEG_ESM_BASES[1] ? [1, 0] : [0, 1];
   let lastErr: unknown = null;
   for (const i of order) {
     try {
-      const classWorkerURL = await toBlobURL(`${FFMPEG_ESM_BASES[i]}/worker.js`, "text/javascript");
+      const classWorkerURL = await buildWorkerURL(FFMPEG_ESM_BASES[i]);
       await ff.load({
         classWorkerURL,
         coreURL: await toBlobURL(`${CORE_BASES[i]}/ffmpeg-core.js`, "text/javascript"),

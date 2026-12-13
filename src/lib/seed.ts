@@ -169,6 +169,10 @@ async function seedDatabase() {
         { id: "daily", name: "日常手寫", active: true },
         { id: "film", name: "底片時光", active: true },
       ] } },
+      // 壓縮工具三件套（2026-12-13；與 src/lib/feature-settings.ts 同步）。
+      { key: "feature_audio_compress", value: { enabled: true, pricePoints: 10 } },
+      { key: "feature_gif_compress", value: { enabled: true, pricePoints: 10 } },
+      { key: "feature_doc_media_compress", value: { enabled: true, pricePoints: 12 } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }

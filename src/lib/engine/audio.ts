@@ -61,6 +61,37 @@ export async function processAudioTool(toolId: string, files: File[], params: Re
       const outMime = fmt === "wav" ? "audio/wav" : fmt === "ogg" ? "audio/ogg" : fmt === "flac" ? "audio/flac" : fmt === "m4a" ? "audio/mp4" : "audio/mpeg";
       outs.push({ name: `${baseName(f.name)}.${fmt}`, blob: new Blob([data as BlobPart], { type: outMime }) });
       await ff.deleteFile(`out.${fmt}`).catch(() => {});
+    } else if (toolId === "aud-compress") {
+      // 音檔壓縮：重新編碼成較低碼率。FLAC/WAV 是無損／未壓縮，不列為輸出格式
+      // （選了等於沒壓縮）；輸出只給 MP3 / AAC / Opus / M4A / OGG。
+      // Opus 語音在低碼率最省；AAC 通用音質較好；OGG 是 Vorbis。
+      const fmt = String(params.format ?? "mp3");
+      const bitrate = Math.min(320, Math.max(16, Number(params.bitrate ?? 128) || 128));
+      const sr = Math.min(48000, Math.max(8000, Number(params.sampleRate ?? 44100) || 44100));
+      const mono = params.mono === true || params.mono === "true" || String(params.channels ?? "2") === "1";
+      // Opus 只接受 8000/12000/16000/24000/48000 Hz；44.1kHz 會讓 libopus
+      // 初始化失敗（exit=1）。使用者選了無效取樣率時改用 48000（音質最好），
+      // 合法的低取樣率（如語音 16000）則保留。
+      const OPUS_RATES = [8000, 12000, 16000, 24000, 48000];
+      const outSr = fmt === "opus" ? (OPUS_RATES.includes(sr) ? sr : 48000) : sr;
+      // 此 FFmpeg.wasm 版本的 libopus 立體聲編碼會觸發 wasm 記憶體越界而
+      // 整個崩掉（實測：立體聲必 crash、單聲道正常）。Opus 一律強制單聲道，
+      // 介面文案已註明；語音為主的 Opus 用途不受影響。
+      const ch = fmt === "opus" ? "1" : mono ? "1" : "2";
+      onProgress(30, `音檔壓縮中（${fmt.toUpperCase()} ${bitrate} kbps）…`);
+      const args: string[] = ["-i", inputName];
+      if (fmt === "opus") args.push("-c:a", "libopus", "-b:a", `${bitrate}k`);
+      else if (fmt === "ogg") args.push("-c:a", "libvorbis", "-b:a", `${bitrate}k`);
+      else if (fmt === "aac") args.push("-c:a", "aac", "-b:a", `${bitrate}k`);
+      else if (fmt === "m4a") args.push("-c:a", "aac", "-b:a", `${bitrate}k`);
+      else args.push("-c:a", "libmp3lame", "-b:a", `${bitrate}k`);
+      args.push("-ar", String(outSr), "-ac", ch, `out.${fmt}`);
+      const exit = await ff.exec(args);
+      if (exit !== 0) throw new Error("音檔壓縮失敗，請確認檔案格式");
+      const data = await ff.readFile(`out.${fmt}`);
+      const outMime = fmt === "opus" || fmt === "ogg" ? "audio/ogg" : fmt === "aac" ? "audio/aac" : fmt === "m4a" ? "audio/mp4" : "audio/mpeg";
+      outs.push({ name: `${baseName(f.name)}_compressed.${fmt}`, blob: new Blob([data as BlobPart], { type: outMime }) });
+      await ff.deleteFile(`out.${fmt}`).catch(() => {});
     } else if (toolId === "aud-volume") {
       const gain = Number(params.gain ?? 2.0);
       onProgress(30, `音訊增益處理中 (${gain}x)…`);

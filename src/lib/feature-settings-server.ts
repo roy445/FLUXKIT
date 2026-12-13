@@ -12,6 +12,9 @@ import {
   DEFAULT_ONBOARDING,
   DEFAULT_PHOTO_TEMPLATES,
   DEFAULT_PHOTO_COLLAGE,
+  DEFAULT_AUDIO_COMPRESS,
+  DEFAULT_GIF_COMPRESS,
+  DEFAULT_DOC_MEDIA_COMPRESS,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -27,6 +30,9 @@ import {
   FEATURE_ONBOARDING,
   FEATURE_PHOTO_TEMPLATES,
   FEATURE_PHOTO_COLLAGE,
+  FEATURE_AUDIO_COMPRESS,
+  FEATURE_GIF_COMPRESS,
+  FEATURE_DOC_MEDIA_COMPRESS,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -59,6 +65,9 @@ export const getBrandKitSettings = () => getFeatureSetting(FEATURE_BRAND_KIT, DE
 export const getAnnualBillingSettings = () => getFeatureSetting(FEATURE_ANNUAL_BILLING, DEFAULT_ANNUAL_BILLING);
 export const getCreditPacksSettings = () => getFeatureSetting(FEATURE_CREDIT_PACKS, DEFAULT_CREDIT_PACKS);
 export const getPhotoTemplatesSettings = () => getFeatureSetting(FEATURE_PHOTO_TEMPLATES, DEFAULT_PHOTO_TEMPLATES);
+export const getAudioCompressSettings = () => getFeatureSetting(FEATURE_AUDIO_COMPRESS, DEFAULT_AUDIO_COMPRESS);
+export const getGifCompressSettings = () => getFeatureSetting(FEATURE_GIF_COMPRESS, DEFAULT_GIF_COMPRESS);
+export const getDocMediaCompressSettings = () => getFeatureSetting(FEATURE_DOC_MEDIA_COMPRESS, DEFAULT_DOC_MEDIA_COMPRESS);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，
