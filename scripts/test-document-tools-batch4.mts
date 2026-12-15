@@ -1,6 +1,6 @@
 // 文件工具批次 4 測試（2026-12-15）：PDF 加頁碼、Markdown 轉換、AI 文案產生。
 // 執行：npm run test:document-tools-batch4
-// 涵蓋：登錄（87 工具、價格、addedAt、AI 標示只有文案、無比對滑桿）、
+// 涵蓋：登錄（90 工具、價格、addedAt、AI 標示只有文案、無比對滑桿）、
 // 頁碼格式／位置／起始／跳過首頁邏輯與 pdf-lib 真實加頁碼（純數字格式免字型下載）、
 // Markdown → HTML（清理 script）／HTML → Markdown 往返、Markdown → PDF 真實產出、
 // AI 文案驗證／提示詞／輸出清理／守衛、後台設定預設（§31–33）、
@@ -61,8 +61,8 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-check("總數：TOOLS 共 87 個工具（84 + 文件批次 4 三個）", () => {
-  assert.equal(TOOLS.length, 87);
+check("總數：TOOLS 共 90 個工具（87 + AI 圖片批次 5 三個）", () => {
+  assert.equal(TOOLS.length, 90);
   const ids = TOOLS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, "工具 id 不可重複");
 });
@@ -384,9 +384,9 @@ check("接線：三個客製化工作區（分類頁+工具頁、render-before-c
   assert.ok(src("src/lib/engine/document-tools.ts").includes("resolveTextFont"), "中文必須走 CJK 字型引擎");
 });
 
-check("文案：全站工具數處處都是 87", () => {
-  assert.ok(src("src/lib/festival.ts").includes("87 個真實檔案處理工具"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 87 個工具"));
+check("文案：全站工具數處處都是 90", () => {
+  assert.ok(src("src/lib/festival.ts").includes("90 個真實檔案處理工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 90 個工具"));
   assert.ok(!src("src/lib/festival.ts").includes("84 個"));
 });
 

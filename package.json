@@ -38,7 +38,8 @@
     "test:image-tools-batch1": "tsx scripts/test-image-tools-batch1.mts",
     "test:video-tools-batch2": "tsx scripts/test-video-tools-batch2.mts",
     "test:audio-tools-batch3": "tsx scripts/test-audio-tools-batch3.mts",
-    "test:document-tools-batch4": "tsx scripts/test-document-tools-batch4.mts"
+    "test:document-tools-batch4": "tsx scripts/test-document-tools-batch4.mts",
+    "test:ai-image-batch5": "tsx scripts/test-ai-image-batch5.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

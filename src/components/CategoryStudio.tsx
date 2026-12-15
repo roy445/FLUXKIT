@@ -24,6 +24,9 @@ import { WaveformWorkspace } from "./WaveformWorkspace";
 import { PdfPageNumWorkspace } from "./PdfPageNumWorkspace";
 import { MarkdownWorkspace } from "./MarkdownWorkspace";
 import { AiCopywriteWorkspace } from "./AiCopywriteWorkspace";
+import { ObjectRemoveWorkspace } from "./ObjectRemoveWorkspace";
+import { ColorizeWorkspace } from "./ColorizeWorkspace";
+import { StyleWorkspace } from "./StyleWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -102,7 +105,8 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
             {/* 圖片批次 1 五個工具（擴圖／證件照／QR／取色／加字）、影片批次 2
                 四個工具（裁切／倒放／字幕燒錄／封面）、音訊批次 3 四個工具
                 （逐字稿／降噪／變聲／波形圖）與文件批次 4 三個工具
-                （PDF 加頁碼／Markdown 轉換／AI 文案）沒有通用引擎實作，
+                （PDF 加頁碼／Markdown 轉換／AI 文案）與 AI 圖片批次 5
+                三個工具（物件移除／老照片上色／風格轉換）沒有通用引擎實作，
                 必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
@@ -148,6 +152,12 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <MarkdownWorkspace key={tool.id} />
             ) : tool.id === "doc-ai-copy" ? (
               <AiCopywriteWorkspace key={tool.id} />
+            ) : tool.id === "img-object-remove" ? (
+              <ObjectRemoveWorkspace key={tool.id} />
+            ) : tool.id === "img-colorize" ? (
+              <ColorizeWorkspace key={tool.id} />
+            ) : tool.id === "img-style" ? (
+              <StyleWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

@@ -20,7 +20,7 @@ function src(path: string) {
   return readFileSync(path, "utf-8");
 }
 
-// 恰好 8 個工具開旗標：輸出是同一張輸入圖的視覺修改版，比對能判斷效果。
+// 恰好 11 個工具開旗標：輸出是同一張輸入圖的視覺修改版，比對能判斷效果。
 const KEEP = [
   "img-upscale",
   "img-repair",
@@ -30,6 +30,10 @@ const KEEP = [
   "img-threshold",
   "img-watermark",
   "img-watermark-remove",
+  // AI 圖片批次 5（2026-12-15）：輸出皆為同一張圖的視覺修改版，開比對。
+  "img-object-remove",
+  "img-colorize",
+  "img-style",
 ];
 
 // 明確不開的圖片工具：像素相同只換格式／尺寸／構圖不同／多張合併或拆分／
@@ -58,10 +62,10 @@ const NO_COMPARE_IMAGE = [
   "img-text",
 ];
 
-check("registry: 恰好 8 個工具開啟 compareBeforeAfter", () => {
+check("registry: 恰好 11 個工具開啟 compareBeforeAfter", () => {
   for (const id of KEEP) assert.equal(getTool(id)?.compareBeforeAfter, true, id);
   const flagged = TOOLS.filter((t) => t.compareBeforeAfter === true).map((t) => t.id);
-  assert.deepEqual(flagged.sort(), [...KEEP].sort(), "只能有這 8 個工具開旗標");
+  assert.deepEqual(flagged.sort(), [...KEEP].sort(), "只能有這 11 個工具開旗標");
 });
 
 check("registry: 明確不比對的 19 個圖片工具旗標皆為 falsy", () => {

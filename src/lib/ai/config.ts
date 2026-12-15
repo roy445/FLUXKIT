@@ -7,7 +7,7 @@ import { aiModelConfig } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import type { NvidiaModelId } from "./nvidia";
 
-export type AiToolId = "img-upscale" | "img-repair" | "img-bgremove" | "img-ocr" | "img-generate" | "img-outpaint";
+export type AiToolId = "img-upscale" | "img-repair" | "img-bgremove" | "img-ocr" | "img-generate" | "img-outpaint" | "img-object-remove" | "img-colorize" | "img-style";
 
 export interface AiToolConfig {
   toolId: AiToolId;
@@ -60,6 +60,30 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     enabled: true,
     creditCost: 50,
     note: "AI 擴圖：延伸區域由 AI 生成，原圖部分保持原樣；生成內容可能與原場景不完全銜接。照片會傳送至 AI 服務處理。",
+  },
+  "img-object-remove": {
+    toolId: "img-object-remove",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 50,
+    note: "AI 物件移除：圈選區域由 AI 生成填補背景，未圈選區域保持原圖。填補內容是 AI 生成的估算，可能與周圍不完全銜接。照片會傳送至 AI 服務處理。",
+  },
+  "img-colorize": {
+    toolId: "img-colorize",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 50,
+    note: "AI 上色：色彩由 AI 依場景估算，不是照片原本的顏色；細節可能與原照略有差異。照片會傳送至 AI 服務處理。",
+  },
+  "img-style": {
+    toolId: "img-style",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 50,
+    note: "AI 風格轉換：整張照片由 AI 依所選風格重繪，細節與人臉可能與原照不同。照片會傳送至 AI 服務處理。",
   },
   "img-generate": {
     toolId: "img-generate",

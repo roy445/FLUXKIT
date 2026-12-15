@@ -30,7 +30,7 @@ import { getAiConfig } from "@/lib/ai/config";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, aiOutpaint] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
@@ -53,6 +53,9 @@ export async function GET() {
     getMarkdownSettings(),
     getAiCopywriteSettings(),
     getAiConfig("img-outpaint"),
+    getAiConfig("img-object-remove"),
+    getAiConfig("img-colorize"),
+    getAiConfig("img-style"),
   ]);
   return NextResponse.json({
     subtitleTranslation: { enabled: sub.enabled, pricePoints: sub.pricePoints },
@@ -105,5 +108,9 @@ export async function GET() {
     // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
     // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
     aiOutpaint: { enabled: aiOutpaint.enabled, pricePoints: aiOutpaint.creditCost },
+    // AI 圖片批次 5（2026-12-15）：同上，價格單一真相來源是 /admin/ai-usage。
+    aiObjectRemove: { enabled: aiObjectRemove.enabled, pricePoints: aiObjectRemove.creditCost },
+    aiColorize: { enabled: aiColorize.enabled, pricePoints: aiColorize.creditCost },
+    aiStyle: { enabled: aiStyle.enabled, pricePoints: aiStyle.creditCost },
   });
 }

@@ -39,6 +39,8 @@ export async function runAiTool(args: {
   imageBase64?: string;
   imageMime?: string;
   prompt?: string;
+  /** 工具選項（如風格預設 id、上色模式）；伺服器端白名單驗證後組提示詞 */
+  option?: string;
   model?: string;
 }): Promise<AiRunResponse> {
   const res = await fetch("/api/ai/run", {

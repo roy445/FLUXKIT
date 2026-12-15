@@ -19,6 +19,7 @@ import {
   AiError,
 } from "@/lib/ai/nvidia";
 import { getAiConfig, isAiToolId, type AiToolId } from "@/lib/ai/config";
+import { objectRemovePrompt, colorizePrompt, stylePrompt } from "@/lib/ai-image-tools";
 
 // AI 生成可能需要 2 分鐘以上（免費方案排隊）；Render 不設短超時，設高一點。
 export const maxDuration = 180;
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
   try {
     user = await requireUser();
   } catch {
-    return NextResponse.json({ error: "請先登入才能使用 AI 模式（本地免費模式不需登入）" }, { status: 401 });
+    return NextResponse.json({ error: "請先登入才能使用 AI 功能" }, { status: 401 });
   }
   const maintenance = await getSetting("maintenance_mode", false);
   if (maintenance === true) return NextResponse.json({ error: "系統維護中，請稍後再試" }, { status: 503 });
@@ -99,8 +100,13 @@ export async function POST(req: Request) {
   }
 
   const config = await getAiConfig(toolId as AiToolId);
+  // 只有這四個工具有本地模式；AI-only 工具（擴圖/文生圖/批次 5）不能叫使用者改用本地。
+  const hasLocalMode = ["img-upscale", "img-repair", "img-bgremove", "img-ocr"].includes(toolId);
   if (!config.enabled) {
-    return NextResponse.json({ error: "此 AI 模式目前已由管理員停用，請改用本地模式" }, { status: 503 });
+    return NextResponse.json(
+      { error: hasLocalMode ? "此 AI 模式目前已由管理員停用，請改用本地模式" : "此 AI 功能目前已由管理員停用，請稍後再試" },
+      { status: 503 },
+    );
   }
   // 管理員可於後台指定 allowedModels 內的模型；請求帶 model 時必須在允許清單內
   const requestedModel = typeof body.model === "string" ? body.model : null;
@@ -181,7 +187,7 @@ export async function POST(req: Request) {
       error: "NVIDIA_API_KEY 未設定",
     });
     return NextResponse.json(
-      { error: "AI 功能尚未設定：管理員尚未設定 AI 服務金鑰，請改用本地模式" },
+      { error: hasLocalMode ? "AI 功能尚未設定：管理員尚未設定 AI 服務金鑰，請改用本地模式" : "AI 功能尚未設定：管理員尚未設定 AI 服務金鑰，請稍後再試" },
       { status: 503 }
     );
   }
@@ -264,9 +270,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: "ai_generated.png", creditsCharged: cost });
     }
 
-    // img-upscale / img-repair / img-bgremove / img-outpaint：圖片編輯
-    // 擴圖：客戶端只傳使用者選填的提示（可空）；伺服器端一律加上「延伸場景、
-    // 中央原圖不變」的預設指令，提示只是額外方向說明。
+    // img-upscale / img-repair / img-bgremove / img-outpaint /
+    // img-object-remove / img-colorize / img-style：圖片編輯
+    // 擴圖與批次 5 三個工具：客戶端只傳選項（option）與選填提示，
+    // 伺服器端以白名單組裝完整指令，前端不能竄改核心提示詞。
+    const option = typeof body.option === "string" ? body.option.slice(0, 64) : "";
     const outpaintDefault =
       "Extend this photo seamlessly to fill the entire canvas: continue the scene, background, lighting and style into the blurred border areas so the whole image looks like one natural wider photo. The sharp photo in the center must stay completely unchanged. Photorealistic, no text, no watermark, no border or frame.";
     const editPrompt =
@@ -274,23 +282,41 @@ export async function POST(req: Request) {
         ? prompt.trim()
           ? `${outpaintDefault} Additional direction for the extended area: ${prompt.trim()}`
           : outpaintDefault
-        : prompt ||
-      (toolId === "img-repair"
-        ? "Fill the white masked area naturally with the surrounding content, photorealistic, seamless, keep the rest of the image unchanged."
-        : toolId === "img-bgremove"
-          ? "Regenerate this image with the main subject preserved exactly and placed on a pure solid white background, nothing else in the background."
-          : "Enhance this image: restore fine details, sharpen edges, reduce noise, keep the composition and colors unchanged. Do not add new objects.");
+        : toolId === "img-object-remove"
+          ? // 客戶端已把選取區域塗成洋紅標記；提示詞明講標記的意義，
+            // 使用者選填的物件描述只是輔助說明。
+            objectRemovePrompt(prompt.trim().slice(0, 200))
+          : toolId === "img-colorize"
+            ? colorizePrompt(option, prompt.trim().slice(0, 200))
+            : toolId === "img-style"
+              ? stylePrompt(option, prompt.trim().slice(0, 200))
+              : prompt ||
+                (toolId === "img-repair"
+                  ? "Fill the white masked area naturally with the surrounding content, photorealistic, seamless, keep the rest of the image unchanged."
+                  : toolId === "img-bgremove"
+                    ? "Regenerate this image with the main subject preserved exactly and placed on a pure solid white background, nothing else in the background."
+                    : "Enhance this image: restore fine details, sharpen edges, reduce noise, keep the composition and colors unchanged. Do not add new objects.");
+    const outputName =
+      toolId === "img-outpaint"
+        ? "ai_outpaint.png"
+        : toolId === "img-object-remove"
+          ? "ai_object_remove.png"
+          : toolId === "img-colorize"
+            ? "ai_colorize.png"
+            : toolId === "img-style"
+              ? "ai_style.png"
+              : "ai_result.png";
     const out = await editImageWithAi({ model: model as "black-forest-labs/flux.1-kontext-dev" | "qwen/qwen-image-edit", imageBase64: stripDataUrl(imageBase64), imageMime, prompt: editPrompt, planSlug: user.planSlug });
     const outBytes = base64Bytes(out.base64);
     const updated = await db
       .update(processingJobs)
-      .set({ status: "completed", progress: 100, outputNames: [toolId === "img-outpaint" ? "ai_outpaint.png" : "ai_result.png"], outputSize: outBytes, completedAt: new Date() })
+      .set({ status: "completed", progress: 100, outputNames: [outputName], outputSize: outBytes, completedAt: new Date() })
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
     await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: outBytes, creditsCharged: cost });
     await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "AI 任務完成", content: `「${toolName}（AI）」已處理完成。` });
-    return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: toolId === "img-outpaint" ? "ai_outpaint.png" : "ai_result.png", creditsCharged: cost });
+    return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: outputName, creditsCharged: cost });
   } catch (e) {
     if (e instanceof AiError) {
       const status = e.code === "RATE_LIMITED" ? "rate_limited" : e.code === "TIMEOUT" || e.code === "UPSTREAM" ? "failed" : "error";
