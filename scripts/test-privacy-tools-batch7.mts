@@ -295,7 +295,7 @@ await check("後台設定：三 key 預設 15/10/5、共 39 個 key、FEATURE_DE
   assert.deepEqual(DEFAULT_FACE_BLUR, { enabled: true, pricePoints: 15 });
   assert.deepEqual(DEFAULT_SIMILAR_PHOTOS, { enabled: true, pricePoints: 10 });
   assert.deepEqual(DEFAULT_EXIF_STRIP, { enabled: true, pricePoints: 5 });
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
   assert.equal(FEATURE_DEFAULTS[FEATURE_FACE_BLUR], DEFAULT_FACE_BLUR);
   assert.equal(FEATURE_DEFAULTS[FEATURE_SIMILAR_PHOTOS], DEFAULT_SIMILAR_PHOTOS);
   assert.equal(FEATURE_DEFAULTS[FEATURE_EXIF_STRIP], DEFAULT_EXIF_STRIP);

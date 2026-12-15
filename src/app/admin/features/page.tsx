@@ -45,6 +45,7 @@ import {
   FEATURE_PDF_SEARCHABLE,
   FEATURE_SUBTITLE_FILE_TRANSLATE,
   FEATURE_AUDIO_LOUDNORM,
+  FEATURE_AI_TOKEN_PRICING,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -52,7 +53,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 43 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 44 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -65,7 +66,7 @@ interface AllSettings {
   onboarding: { enabled: boolean; bonusPoints: number; steps: string[] };
   pinnedTools: { enabled: boolean; maxPins: number };
   socialPresets: { enabled: boolean; presets: SocialPreset[] };
-  subtitleTranslation: { enabled: boolean; pricePoints: number; model: string };
+  subtitleTranslation: { enabled: boolean; model: string };
   quests: { enabled: boolean; quests: QuestDefinition[] };
   jobNotifications: { enabled: boolean };
   brandKit: { enabled: boolean };
@@ -91,7 +92,7 @@ interface AllSettings {
   audioWaveform: { enabled: boolean; pricePoints: number };
   pdfPageNum: { enabled: boolean; pricePoints: number };
   markdown: { enabled: boolean; pricePoints: number };
-  aiCopywrite: { enabled: boolean; pricePoints: number; model: string };
+  aiCopywrite: { enabled: boolean; model: string };
   videoChromakey: { enabled: boolean; pricePoints: number };
   videoStabilize: { enabled: boolean; pricePoints: number };
   videoFrames: { enabled: boolean; pricePoints: number };
@@ -100,8 +101,9 @@ interface AllSettings {
   exifStrip: { enabled: boolean; pricePoints: number };
   pdfTable: { enabled: boolean; pricePoints: number };
   pdfSearchable: { enabled: boolean; pricePoints: number };
-  subtitleFileTranslate: { enabled: boolean; pricePoints: number; model: string };
+  subtitleFileTranslate: { enabled: boolean; model: string };
   audioLoudnorm: { enabled: boolean; pricePoints: number };
+  aiTokenPricing: { ratePer1000Tokens: number; minPoints: number; capPoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -149,6 +151,7 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_PDF_SEARCHABLE, "pdfSearchable"],
   [FEATURE_SUBTITLE_FILE_TRANSLATE, "subtitleFileTranslate"],
   [FEATURE_AUDIO_LOUDNORM, "audioLoudnorm"],
+  [FEATURE_AI_TOKEN_PRICING, "aiTokenPricing"],
 ];
 
 function clone<T>(v: T): T {
@@ -201,6 +204,7 @@ function defaultForm(): AllSettings {
     pdfSearchable: clone(d[FEATURE_PDF_SEARCHABLE] as AllSettings["pdfSearchable"]),
     subtitleFileTranslate: clone(d[FEATURE_SUBTITLE_FILE_TRANSLATE] as AllSettings["subtitleFileTranslate"]),
     audioLoudnorm: clone(d[FEATURE_AUDIO_LOUDNORM] as AllSettings["audioLoudnorm"]),
+    aiTokenPricing: clone(d[FEATURE_AI_TOKEN_PRICING] as AllSettings["aiTokenPricing"]),
   };
 }
 
@@ -697,14 +701,7 @@ export default function AdminFeatures() {
               patch("subtitleTranslation", { ...form.subtitleTranslation, enabled: v }, FEATURE_SUBTITLE_TRANSLATION)
             }
           />
-          <NumField
-            label="每次翻譯收費點數"
-            value={form.subtitleTranslation.pricePoints}
-            min={0}
-            onChange={(v) =>
-              patch("subtitleTranslation", { ...form.subtitleTranslation, pricePoints: v }, FEATURE_SUBTITLE_TRANSLATION)
-            }
-          />
+          <p className="text-xs text-[#64748B]">點數依實際用量計算，費率在第 44 區「文字 AI 用量計價」調整。</p>
           <TextField
             label="文字模型 ID（model）"
             hint="已驗證可用的文字模型：nvidia/nemotron-3.5-bolt-e4b（2026-12-06 對 NVIDIA live /v1/models 確認）。留空會讓翻譯停用，請勿填未驗證的模型。"
@@ -1638,7 +1635,7 @@ export default function AdminFeatures() {
         </Section>
         <Section
           title="33. AI 文案產生"
-          where="文件工具「AI 文案產生」的開關、每次生成點數與文字模型（伺服器端 AI 生成，成功才扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕生成。"
+          where="文件工具「AI 文案產生」的開關與文字模型（伺服器端 AI 生成，點數依實際用量計算、成功才扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕生成。"
           isDefault={!inDb[FEATURE_AI_COPYWRITE]}
           saved={!!saved[FEATURE_AI_COPYWRITE]}
           saveFailed={!!saveFailed[FEATURE_AI_COPYWRITE]}
@@ -1652,15 +1649,7 @@ export default function AdminFeatures() {
               patch("aiCopywrite", { ...form.aiCopywrite, enabled: v }, FEATURE_AI_COPYWRITE)
             }
           />
-          <NumField
-            label="每次生成點數"
-            hint="預設 10 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
-            value={form.aiCopywrite.pricePoints}
-            min={0}
-            onChange={(v) =>
-              patch("aiCopywrite", { ...form.aiCopywrite, pricePoints: v }, FEATURE_AI_COPYWRITE)
-            }
-          />
+          <p className="text-xs text-[#64748B]">點數依實際用量計算，費率在第 44 區「文字 AI 用量計價」調整。</p>
           <TextField
             label="文字模型 ID（model）"
             hint="與字幕翻譯共用已驗證的文字模型：nvidia/nemotron-3.5-bolt-e4b（2026-12-06 對 NVIDIA live /v1/models 確認）。留空會讓 AI 文案停用，請勿填未驗證的模型。"
@@ -1882,7 +1871,7 @@ export default function AdminFeatures() {
         </Section>
         <Section
           title="42. 字幕檔翻譯"
-          where="影片工具「字幕檔翻譯」的開關、每份字幕檔點數與文字模型（伺服器端 AI 翻譯，一次最多 1000 條，成功才扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕翻譯。"
+          where="影片工具「字幕檔翻譯」的開關與文字模型（伺服器端 AI 翻譯，一次最多 1000 條，點數依實際用量計算、成功才扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕翻譯。"
           isDefault={!inDb[FEATURE_SUBTITLE_FILE_TRANSLATE]}
           saved={!!saved[FEATURE_SUBTITLE_FILE_TRANSLATE]}
           saveFailed={!!saveFailed[FEATURE_SUBTITLE_FILE_TRANSLATE]}
@@ -1896,15 +1885,7 @@ export default function AdminFeatures() {
               patch("subtitleFileTranslate", { ...form.subtitleFileTranslate, enabled: v }, FEATURE_SUBTITLE_FILE_TRANSLATE)
             }
           />
-          <NumField
-            label="每份字幕檔點數"
-            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
-            value={form.subtitleFileTranslate.pricePoints}
-            min={0}
-            onChange={(v) =>
-              patch("subtitleFileTranslate", { ...form.subtitleFileTranslate, pricePoints: v }, FEATURE_SUBTITLE_FILE_TRANSLATE)
-            }
-          />
+          <p className="text-xs text-[#64748B]">點數依實際用量計算，費率在第 44 區「文字 AI 用量計價」調整。</p>
           <TextField
             label="文字模型 ID（model）"
             hint="與字幕翻譯、AI 文案共用已驗證的文字模型：nvidia/nemotron-3.5-bolt-e4b（2026-12-06 對 NVIDIA live /v1/models 確認）。留空會讓字幕檔翻譯停用，請勿填未驗證的模型。"
@@ -1938,6 +1919,43 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("audioLoudnorm", { ...form.audioLoudnorm, pricePoints: v }, FEATURE_AUDIO_LOUDNORM)
+            }
+          />
+        </Section>
+        <Section
+          title="44. 文字 AI 用量計價"
+          where="AI 文案產生、字幕翻譯、字幕檔翻譯、AI OCR 的收費方式：依實際消耗的 token 計價，用越多越貴。點數 = clamp(ceil(總 token / 1000 × 每千 token 點數), 最低點數, 單次上限)，之後再套用全站活動與會員日／生日折扣。使用者介面只顯示點數（預估／實際），不顯示費率；token 用量在 /admin/ai-usage 查看。"
+          isDefault={!inDb[FEATURE_AI_TOKEN_PRICING]}
+          saved={!!saved[FEATURE_AI_TOKEN_PRICING]}
+          saveFailed={!!saveFailed[FEATURE_AI_TOKEN_PRICING]}
+          saving={!!saving[FEATURE_AI_TOKEN_PRICING]}
+          onSave={() => saveSection(FEATURE_AI_TOKEN_PRICING, form.aiTokenPricing)}
+        >
+          <NumField
+            label="每 1000 token 點數"
+            hint="預設 10 點。例如消耗約 4000 token 收約 40 點（折扣前）。"
+            value={form.aiTokenPricing.ratePer1000Tokens}
+            min={0}
+            onChange={(v) =>
+              patch("aiTokenPricing", { ...form.aiTokenPricing, ratePer1000Tokens: v }, FEATURE_AI_TOKEN_PRICING)
+            }
+          />
+          <NumField
+            label="單次最低點數"
+            hint="預設 10 點；工具列表顯示「10 點起」。用量再少也至少收這個數字（折扣前）。"
+            value={form.aiTokenPricing.minPoints}
+            min={0}
+            onChange={(v) =>
+              patch("aiTokenPricing", { ...form.aiTokenPricing, minPoints: v }, FEATURE_AI_TOKEN_PRICING)
+            }
+          />
+          <NumField
+            label="單次上限點數"
+            hint="預設 150 點；用量再多單次最多收這個數字（折扣前）。執行前會先確認餘額足以支付上限價，成功後退回差額。"
+            value={form.aiTokenPricing.capPoints}
+            min={0}
+            onChange={(v) =>
+              patch("aiTokenPricing", { ...form.aiTokenPricing, capPoints: v }, FEATURE_AI_TOKEN_PRICING)
             }
           />
         </Section>

@@ -55,11 +55,11 @@ check("總數：TOOLS 共 100 個工具（98 + 批次 9 兩個）", () => {
   assert.ok(!ids.includes("aud-tts"), "TTS 未驗證可行性前不得登錄");
 });
 
-check("登錄：字幕檔翻譯 video/15 點、響度正規化 audio/10 點、addedAt、須登入、非 PRO、無比對滑桿", () => {
+check("登錄：字幕檔翻譯 video/依實際用量計價、響度正規化 audio/10 點、addedAt、須登入、非 PRO、無比對滑桿", () => {
   const sub = getTool("vid-subtitle-translate")!;
   const loud = getTool("aud-loudnorm")!;
   assert.equal(sub.category, "video");
-  assert.equal(sub.creditCost, 15);
+  assert.equal(sub.tokenPricing, true);
   assert.equal(loud.category, "audio");
   assert.equal(loud.creditCost, 10);
   for (const t of [sub, loud]) {
@@ -288,13 +288,13 @@ check("串流探測：音檔/影片/無音軌判斷正確", () => {
 });
 
 // ---------- 4. 設定與計價接線 ----------
-check("後台設定：兩 key 在清單與預設中，價格 15/10，模型為已驗證文字模型", () => {
+check("後台設定：兩 key 在清單與預設中，字幕檔翻譯依用量計價、響度 10 點，模型為已驗證文字模型", () => {
   assert.ok(FEATURE_SETTING_KEYS.includes(FEATURE_SUBTITLE_FILE_TRANSLATE));
   assert.ok(FEATURE_SETTING_KEYS.includes(FEATURE_AUDIO_LOUDNORM));
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
   assert.deepEqual(FEATURE_DEFAULTS[FEATURE_SUBTITLE_FILE_TRANSLATE], DEFAULT_SUBTITLE_FILE_TRANSLATE);
   assert.deepEqual(FEATURE_DEFAULTS[FEATURE_AUDIO_LOUDNORM], DEFAULT_AUDIO_LOUDNORM);
-  assert.equal(DEFAULT_SUBTITLE_FILE_TRANSLATE.pricePoints, 15);
+  assert.ok(!("pricePoints" in DEFAULT_SUBTITLE_FILE_TRANSLATE));
   assert.equal(DEFAULT_AUDIO_LOUDNORM.pricePoints, 10);
   assert.equal(DEFAULT_SUBTITLE_FILE_TRANSLATE.model, "nvidia/nemotron-3.5-bolt-e4b");
 });
@@ -317,7 +317,7 @@ check("接線：工作區/路由/公開價格/admin 區段/SQL 都在", () => {
   assert.ok(src("src/app/api/features/public/route.ts").includes("audioLoudnorm"));
   assert.ok(src("src/app/api/jobs/route.ts").includes("getAudioLoudnormSettings"));
   const route = src("src/app/api/subtitles/translate-file/route.ts");
-  assert.ok(route.includes("chunkCues") && route.includes("refundCredits"));
+  assert.ok(route.includes("chunkCues") && route.includes("failTokenCharge") && route.includes("settleTokenCharge"));
   assert.ok(route.includes("getSubtitleFileTranslateSettings"));
   const admin = src("src/app/admin/features/page.tsx");
   assert.ok(admin.includes("42. 字幕檔翻譯") && admin.includes("43. 響度正規化"));

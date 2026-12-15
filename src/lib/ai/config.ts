@@ -15,7 +15,10 @@ export interface AiToolConfig {
   defaultModel: NvidiaModelId;
   allowedModels: NvidiaModelId[];
   enabled: boolean;
+  /** 固定價點數；tokenPricing 為 true 時不使用（依實際用量計算） */
   creditCost: number;
+  /** 依實際用量計價（AI OCR）：費率在 /admin/features 第 44 區調整 */
+  tokenPricing?: boolean;
   /** 給使用者的誠實說明（顯示於工具頁） */
   note: string;
 }
@@ -51,7 +54,8 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     allowedModels: ["nvidia/nemotron-3.5-super-vl-120b-a12b"],
     enabled: true,
     creditCost: 30,
-    note: "AI OCR：由 AI 雲端模型辨識圖片文字，繁中與英文皆可。手寫字或模糊圖片辨識率會下降。",
+    tokenPricing: true,
+    note: "AI OCR：由 AI 雲端模型辨識圖片文字，繁中與英文皆可，點數依實際用量計算。手寫字或模糊圖片辨識率會下降。",
   },
   "img-outpaint": {
     toolId: "img-outpaint",
@@ -105,7 +109,10 @@ export interface ResolvedAiConfig {
   toolId: AiToolId;
   model: NvidiaModelId;
   enabled: boolean;
+  /** 固定價點數；tokenPricing 為 true 時不使用（依實際用量計算） */
   creditCost: number;
+  /** 依實際用量計價（AI OCR）：費率在 /admin/features 第 44 區調整 */
+  tokenPricing?: boolean;
   note: string;
   allowedModels: NvidiaModelId[];
 }
@@ -128,6 +135,7 @@ export async function getAiConfig(toolId: AiToolId): Promise<ResolvedAiConfig> {
         model: def.allowedModels.includes(model) ? model : def.defaultModel,
         enabled: row.enabled,
         creditCost: row.creditCost,
+        tokenPricing: Boolean(def.tokenPricing),
         note: def.note,
         allowedModels: def.allowedModels,
       };
@@ -140,6 +148,7 @@ export async function getAiConfig(toolId: AiToolId): Promise<ResolvedAiConfig> {
     model: def.defaultModel,
     enabled: def.enabled,
     creditCost: def.creditCost,
+    tokenPricing: Boolean(def.tokenPricing),
     note: def.note,
     allowedModels: def.allowedModels,
   };

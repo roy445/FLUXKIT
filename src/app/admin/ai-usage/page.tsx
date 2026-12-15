@@ -20,6 +20,7 @@ rateLimited: number;
 errors: number;
 avgLatency: number;
 totalCredits: number;
+totalTokens?: number;
 }
 
 interface PerModel {
@@ -53,6 +54,10 @@ latencyMs: number;
 inputBytes: number;
 outputBytes: number;
 creditsCharged: number;
+promptTokens?: number;
+completionTokens?: number;
+totalTokens?: number;
+usageEstimated?: boolean;
 error: string | null;
 createdAt: string;
 }
@@ -62,6 +67,7 @@ toolId: string;
 model: string;
 enabled: boolean;
 creditCost: number;
+tokenPricing?: boolean;
 note: string;
 allowedModels: string[];
 }
@@ -82,6 +88,13 @@ const TOOL_NAMES: Record<string, string> = {
 "img-bgremove": "圖片去背（AI 輔助去背）",
 "img-ocr": "圖片 OCR（AI OCR）",
 "img-generate": "AI 文生圖",
+"doc-ai-copy": "AI 文案產生",
+"vid-subtitles": "字幕翻譯",
+"vid-subtitle-translate": "字幕檔翻譯",
+"img-outpaint": "AI 擴圖",
+"img-object-remove": "AI 物件移除",
+"img-colorize": "AI 上色",
+"img-style": "AI 風格轉換",
 };
 
 function fmtBytes(n: number): string {
@@ -283,6 +296,7 @@ msg.type === "success"? "border-emerald-300 bg-emerald-50 text-emerald-800": "bo
 <Coins className="h-4 w-4 text-[#0284C7]" /> AI 點數收入
 </p>
 <p className="mt-2 text-3xl font-black text-[#0F172A]">{t.totalCredits} 點</p>
+<p className="text-xs font-medium text-[#64748B]">文字 AI 共消耗 {(t.totalTokens ?? 0).toLocaleString()} token</p>
 </div>
 </div>
 
@@ -377,6 +391,12 @@ className="rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 text-xs font-
 ))}
 </select>
 </div>
+{c.tokenPricing ? (
+<div>
+<label className="mb-1 block text-[11px] font-black text-[#64748B]">收費方式</label>
+<p className="rounded-xl border-2 border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#0F172A]">依實際用量計價（費率在功能管理第 44 區調整）</p>
+</div>
+) : (
 <div>
 <label className="mb-1 block text-[11px] font-black text-[#64748B]">點數 / 次</label>
 <input
@@ -388,6 +408,7 @@ onChange={(e) => updateConfig(c.toolId, "creditCost", Number(e.target.value))}
 className="w-24 rounded-xl border-2 border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0F172A] outline-none focus:border-[#0284C7]"
 />
 </div>
+)}
 <button
 onClick={() => saveConfig(c)}
 disabled={savingId === c.toolId}
@@ -415,6 +436,7 @@ className="rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover
 <th className="py-2 pr-3 font-black">狀態</th>
 <th className="py-2 pr-3 font-black">耗時</th>
 <th className="py-2 pr-3 font-black">輸入 / 輸出</th>
+<th className="py-2 pr-3 font-black">用量（token）</th>
 <th className="py-2 pr-3 font-black">點數</th>
 <th className="py-2 font-black">錯誤</th>
 </tr>
@@ -430,6 +452,7 @@ className="rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover
 <td className="py-2 pr-3">
 {fmtBytes(r.inputBytes)} / {fmtBytes(r.outputBytes)}
 </td>
+<td className="py-2 pr-3">{(r.totalTokens ?? 0) > 0 ? `${(r.totalTokens ?? 0).toLocaleString()}${r.usageEstimated ? "（估算）" : ""}` : "—"}</td>
 <td className="py-2 pr-3">{r.creditsCharged} 點</td>
 <td className="max-w-56 truncate py-2 text-red-700" title={r.error?? ""}>
 {r.error?? "—"}

@@ -40,7 +40,7 @@ export interface ToolPricing {
 export function useToolPricing(publicKey: string, defaultPrice: number): ToolPricing {
   const [me, setMe] = useState<Me | null>(null);
   const [isFreeTrial, setIsFreeTrial] = useState(false);
-  const [setting, setSetting] = useState<{ enabled: boolean; pricePoints: number } | null>(null);
+  const [setting, setSetting] = useState<{ enabled: boolean; pricePoints?: number } | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/me")

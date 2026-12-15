@@ -20,17 +20,23 @@ import {
   useToolPricing,
   ErrorBox,
   DisabledBox,
-  PriceLine,
   RunButton,
   ChipGroup,
   inputCls,
   labelCls,
 } from "./image-tool-shared";
+import {
+  useTokenEstimate,
+  useAiTokenMinPoints,
+  TokenEstimateLine,
+  ActualPointsLine,
+} from "./token-pricing-ui";
 
 const TOOL = getTool("doc-ai-copy")!;
 
 export function AiCopywriteWorkspace() {
   const pricing = useToolPricing("aiCopywrite", 10);
+  const minPoints = useAiTokenMinPoints();
 
   const [topic, setTopic] = useState("");
   const [type, setType] = useState<CopywriteType>("social");
@@ -42,6 +48,13 @@ export function AiCopywriteWorkspace() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [generatedCount, setGeneratedCount] = useState(0);
+  const [actualPoints, setActualPoints] = useState<number | null>(null);
+  const estimate = useTokenEstimate(
+    topic.trim()
+      ? { kind: "copywrite", topic, customInstruction, type, length }
+      : null,
+  );
+  const estimateLabel = estimate ? `預估約 ${estimate.estimatedPoints} 點` : `${minPoints} 點起`;
 
   async function onGenerate() {
     if (!pricing.me) {
@@ -56,8 +69,8 @@ export function AiCopywriteWorkspace() {
       setError("自訂類型請填寫需求，例如「寫一封邀請函開頭」");
       return;
     }
-    if (pricing.me.balance < pricing.cost) {
-      setError(`點數不足：需要 ${pricing.cost} 點，目前餘額 ${pricing.me.balance} 點`);
+    if (estimate && pricing.me.balance < estimate.estimatedPoints) {
+      setError(`點數不足：預估約 ${estimate.estimatedPoints} 點，目前餘額 ${pricing.me.balance} 點`);
       return;
     }
     setError("");
@@ -79,6 +92,7 @@ export function AiCopywriteWorkspace() {
         throw new Error(data.error ?? "AI 文案產生失敗，請稍後再試（沒有扣點）");
       }
       setResult(data.text);
+      setActualPoints(typeof data.creditsCharged === "number" ? data.creditsCharged : null);
       setGeneratedCount((c) => c + 1);
       if (typeof data.balance === "number") {
         pricing.setMe((m) => (m ? { ...m, balance: data.balance as number } : m));
@@ -168,14 +182,14 @@ export function AiCopywriteWorkspace() {
       )}
 
       <ErrorBox message={error} />
-      <PriceLine pricing={pricing} unit="次生成" />
+      <TokenEstimateLine estimate={estimate} minPoints={minPoints} balance={pricing.me?.balance ?? null} />
       <RunButton running={generating} disabled={!topic.trim()} onClick={onGenerate}>
         <PenLine className="h-4 w-4" />
         {generating
           ? "AI 生成中…"
           : generatedCount > 0
-            ? `重新生成（${pricing.cost} 點）`
-            : `產生文案（${pricing.cost} 點）`}
+            ? `重新生成（${estimateLabel}）`
+            : `產生文案（${estimateLabel}）`}
       </RunButton>
 
       {result && (
@@ -192,6 +206,11 @@ export function AiCopywriteWorkspace() {
             className="mt-3 w-full resize-y rounded-2xl border-2 border-emerald-200 bg-white px-4 py-3 text-sm leading-relaxed text-[#0F172A] outline-none focus:border-emerald-500"
           />
           <p className="mt-1.5 text-xs text-[#64748B]">共 {result.length} 字</p>
+          {actualPoints !== null && (
+            <div className="mt-1.5">
+              <ActualPointsLine points={actualPoints} />
+            </div>
+          )}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -219,7 +238,7 @@ export function AiCopywriteWorkspace() {
             className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#E2E8F0] bg-white px-4 py-2.5 text-sm font-black text-[#334155] transition hover:border-[#0284C7] disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${generating ? "animate-spin" : ""}`} />
-            不滿意，重新生成（{pricing.cost} 點）
+            不滿意，重新生成（{estimateLabel}）
           </button>
         </div>
       )}

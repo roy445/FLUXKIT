@@ -255,12 +255,12 @@ await check("不可見文字層：Tr 3 運算子與文字真的寫進 PDF 內容
 });
 
 // ---------- 5. 設定與計價接線 ----------
-await check("後台設定：預設 15/20、key 在 FEATURE_DEFAULTS（共 43 項）", () => {
+await check("後台設定：預設 15/20、key 在 FEATURE_DEFAULTS（共 44 項）", () => {
   assert.deepEqual(DEFAULT_PDF_TABLE, { enabled: true, pricePoints: 15 });
   assert.deepEqual(DEFAULT_PDF_SEARCHABLE, { enabled: true, pricePoints: 20 });
   assert.equal(FEATURE_DEFAULTS[FEATURE_PDF_TABLE], DEFAULT_PDF_TABLE);
   assert.equal(FEATURE_DEFAULTS[FEATURE_PDF_SEARCHABLE], DEFAULT_PDF_SEARCHABLE);
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
   assert.equal(PDF_SEARCHABLE_MAX_PAGES, 20);
   assert.ok(PDF_TABLE_MAX_PAGES >= 20);
 });

@@ -183,6 +183,25 @@ export async function refundCredits(userId: string, amount: number, jobId: strin
     .returning({ balance: creditWallets.balance });
   const newBalance = result[0]?.balance ?? 0;
   await db.insert(creditTransactions).values({ userId, type: "refund", amount, balanceAfter: newBalance, jobId, note });
+  return newBalance;
+}
+
+/**
+ * 帳本備註（金額 0）：用量計價結算時預扣額剛好等於實際點數、沒有差額
+ * 可退時，用一筆 0 點紀錄把結算結果寫進帳本，讓使用者看得到實際扣點。
+ * 不改餘額；回傳目前餘額。
+ */
+export async function recordCreditNote(userId: string, jobId: string, note: string): Promise<number> {
+  const wallet = await ensureWallet(userId);
+  await db.insert(creditTransactions).values({
+    userId,
+    type: "adjustment",
+    amount: 0,
+    balanceAfter: wallet.balance,
+    jobId,
+    note,
+  });
+  return wallet.balance;
 }
 
 export async function assignPlanWithDays(userId: string, planId: string, days: number) {

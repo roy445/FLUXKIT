@@ -306,18 +306,18 @@ check("文案輸出清理：去程式碼框/引號，空內容回空字串", () 
 });
 
 check("文案守衛：停用/模型留空擋下，正常放行", () => {
-  assert.equal(copywriteGuard({ enabled: false, pricePoints: 10, model: "m" })?.status, 503);
-  assert.equal(copywriteGuard({ enabled: true, pricePoints: 10, model: "  " })?.status, 503);
-  assert.equal(copywriteGuard({ enabled: true, pricePoints: 10, model: "m" }), null);
+  assert.equal(copywriteGuard({ enabled: false, model: "m" })?.status, 503);
+  assert.equal(copywriteGuard({ enabled: true, model: "  " })?.status, 503);
+  assert.equal(copywriteGuard({ enabled: true, model: "m" }), null);
 });
 
 // ---------- 5. 後台設定與計價鏈 ----------
 check("後台設定：36 項、§31–33 預設值（8/8/10）與已驗證模型", () => {
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
   assert.deepEqual(DEFAULT_PDF_PAGE_NUM, { enabled: true, pricePoints: 8 });
   assert.deepEqual(DEFAULT_MARKDOWN, { enabled: true, pricePoints: 8 });
   assert.equal(DEFAULT_AI_COPYWRITE.enabled, true);
-  assert.equal(DEFAULT_AI_COPYWRITE.pricePoints, 10);
+  assert.ok(!("pricePoints" in DEFAULT_AI_COPYWRITE)); // 依實際用量計價，無固定價
   // 與字幕翻譯共用已驗證文字模型，絕不另填未驗證模型
   assert.equal(DEFAULT_AI_COPYWRITE.model, DEFAULT_SUBTITLE_TRANSLATION.model);
   assert.equal(FEATURE_DEFAULTS[FEATURE_PDF_PAGE_NUM], DEFAULT_PDF_PAGE_NUM);
@@ -338,9 +338,9 @@ check("計價：管理員覆寫價取代登錄價（jobs 鏈）與 AI 計價（�
 
 check("接線：jobs 覆寫、public API、admin §31–33、seed、SQL 檔", () => {
   const jobs = src("src/app/api/jobs/route.ts");
-  for (const s of ["getPdfPageNumSettings", "getMarkdownSettings", "getAiCopywriteSettings",
+  for (const s of ["getPdfPageNumSettings", "getMarkdownSettings",
     'tool.id === "pdf-pagenum"', 'tool.id === "doc-markdown"', 'tool.id === "doc-ai-copy"',
-    "pdfPageNumPrice ?? markdownPrice ?? aiCopywritePrice"]) {
+    "pdfPageNumPrice ?? markdownPrice"]) {
     assert.ok(jobs.includes(s), `jobs 缺 ${s}`);
   }
   const pub = src("src/app/api/features/public/route.ts");
@@ -363,8 +363,8 @@ check("接線：jobs 覆寫、public API、admin §31–33、seed、SQL 檔", ()
 
 check("接線：文案路由成功才扣點（退款/白話錯誤/無原始上游 JSON）", () => {
   const route = src("src/app/api/ai/copywrite/route.ts");
-  for (const s of ["generateTextWithAi", "refundCredits", "copywriteGuard", "validateCopywriteInput",
-    "getAiCopywriteSettings", "aiUsage"]) {
+  for (const s of ["generateTextWithAi", "failTokenCharge", "settleTokenCharge", "copywriteGuard", "validateCopywriteInput",
+    "getAiCopywriteSettings", "logAiUsage"]) {
     assert.ok(route.includes(s), `copywrite route 缺 ${s}`);
   }
   const nvidia = src("src/lib/ai/nvidia.ts");

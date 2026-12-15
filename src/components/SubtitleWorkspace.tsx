@@ -10,6 +10,7 @@ import { downloadBlob } from "@/lib/download";
 import { calculateDynamicToolCost, type ActiveCampaignState } from "@/lib/pricing";
 import { useJobRunner } from "./JobRunner";
 import { applyMemberPricing } from "@/lib/membership";
+import { useTokenEstimate, useAiTokenMinPoints, TokenEstimateLine, ActualPointsLine } from "./token-pricing-ui";
 
 interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; planSlug: string; isBirthdayToday?: boolean; birthdayUsesLeft?: number; }
 
@@ -34,11 +35,13 @@ export function SubtitleWorkspace() {
   const [segments, setSegments] = useState<SubtitleSegment[]>([]);
   const [error, setError] = useState("");
   // AI 翻譯（字幕翻譯功能）：翻譯整份字幕，時間軸不變；成功才扣點。
-  const [translateSettings, setTranslateSettings] = useState<{ enabled: boolean; pricePoints: number } | null>(null);
+  const [translateSettings, setTranslateSettings] = useState<{ enabled: boolean } | null>(null);
   const [targetLanguage, setTargetLanguage] = useState("en");
   const [translated, setTranslated] = useState<SubtitleSegment[] | null>(null);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState("");
+  const [translateActualPoints, setTranslateActualPoints] = useState<number | null>(null);
+  const tokenMinPoints = useAiTokenMinPoints();
   // 工作狀態住在背景執行器（JobRunner，掛在 layout）：辨識與匯出
   // 都在背景跑，站內換頁不中斷；回到本頁就從這裡接回顯示。
   // 進度由它保證只升不降；辨識結果（segments）存在工作的 data 裡，
@@ -89,6 +92,12 @@ export function SubtitleWorkspace() {
   const memberPricing = useMemo(() => applyMemberPricing({ planSlug: me?.planSlug ?? "free", baseCost: rawCost, birthdayToday: me?.isBirthdayToday ?? false, birthdayUsesLeft: me?.birthdayUsesLeft ?? 0 }), [me, rawCost]);
   const cost = memberPricing.finalCost;
   const memberNote = memberPricing.note;
+  const translateEstimate = useTokenEstimate(
+    segments.length ? { kind: "subtitle-translate", text: segments.map((seg) => seg.text).join("\n") } : null,
+  );
+  const translateEstimateLabel = translateEstimate
+    ? `預估約 ${translateEstimate.estimatedPoints} 點`
+    : `${tokenMinPoints} 點起`;
 
   function refreshVtt(segs: SubtitleSegment[]) {
     if (vttUrl) URL.revokeObjectURL(vttUrl);
@@ -170,6 +179,7 @@ export function SubtitleWorkspace() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setTranslateError(data.error ?? "翻譯失敗，請稍後再試"); return; }
       setTranslated(data.segments as SubtitleSegment[]);
+      setTranslateActualPoints(typeof data.creditsCharged === "number" ? data.creditsCharged : null);
       if (typeof data.balance === "number") setMe((m) => (m ? { ...m, balance: data.balance } : m));
     } catch {
       setTranslateError("網路連線失敗，請稍後再試。");
@@ -373,8 +383,11 @@ export function SubtitleWorkspace() {
           <div className="rounded-3xl border-2 border-[#E2E8F0] bg-white p-5 shadow-sm">
             <h3 className="flex items-center gap-2 font-black text-[#0F172A]"><Languages className="h-4 w-4 text-[#0284C7]" /> AI 翻譯字幕</h3>
             <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[#475569]">
-              把整份字幕翻譯成另一種語言，時間軸不變。翻譯成功才扣 {translateSettings.pricePoints} 點，失敗不扣點。
+              把整份字幕翻譯成另一種語言，時間軸不變。點數依實際用量計算，翻譯成功才扣點，失敗不扣點。
             </p>
+            <div className="mt-1.5">
+              <TokenEstimateLine estimate={translateEstimate} minPoints={tokenMinPoints} balance={me?.balance ?? null} />
+            </div>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <select
                 value={targetLanguage}
@@ -392,7 +405,7 @@ export function SubtitleWorkspace() {
                 className="btn-shine flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0284C7] px-5 py-2.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
               >
                 {translating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Languages className="h-4 w-4" />}
-                {translating ? "翻譯中…" : `開始翻譯（${translateSettings.pricePoints} 點）`}
+                {translating ? "翻譯中…" : `開始翻譯（${translateEstimateLabel}）`}
               </button>
             </div>
             {!me && (
@@ -412,6 +425,7 @@ export function SubtitleWorkspace() {
                   <p className="text-sm font-black text-[#0F172A]">
                     翻譯完成（{translated.length} 句，{SUPPORTED_LANGUAGES.find((o) => o.value === targetLanguage)?.label}）
                   </p>
+                  {translateActualPoints !== null && <ActualPointsLine points={translateActualPoints} />}
                 </div>
                 <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                   {translated.map((s, i) => (

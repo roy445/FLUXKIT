@@ -102,6 +102,13 @@ export const aiUsage = pgTable("ai_usage", {
   inputBytes: integer("input_bytes").notNull().default(0),
   outputBytes: integer("output_bytes").notNull().default(0),
   creditsCharged: integer("credits_charged").notNull().default(0),
+  // 文字 AI 用量計價（2026-12-15）：token 數只供後台查看，使用者介面不顯示。
+  // 舊資料庫需跑 scripts/sql/ai-token-pricing.sql 補欄位；補上之前
+  // logAiUsage 會自動退回不寫 token 欄位的 insert，主流程不受影響。
+  promptTokens: integer("prompt_tokens").notNull().default(0),
+  completionTokens: integer("completion_tokens").notNull().default(0),
+  totalTokens: integer("total_tokens").notNull().default(0),
+  usageEstimated: boolean("usage_estimated").notNull().default(false),
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("idx_ai_usage_tool").on(t.toolId), index("idx_ai_usage_model").on(t.model), index("idx_ai_usage_created").on(t.createdAt), index("idx_ai_usage_user").on(t.userId)]);

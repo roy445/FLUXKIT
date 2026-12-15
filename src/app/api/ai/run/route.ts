@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { processingJobs, aiUsage, notifications } from "@/db/schema";
+import { processingJobs, notifications } from "@/db/schema";
 import { eq, and, gte } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
@@ -19,6 +19,17 @@ import {
   AiError,
 } from "@/lib/ai/nvidia";
 import { getAiConfig, isAiToolId, type AiToolId } from "@/lib/ai/config";
+import { getAiTokenPricingSettings } from "@/lib/feature-settings-server";
+import {
+  prepareTokenCharge,
+  spendTokenHold,
+  settleTokenCharge,
+  failTokenCharge,
+  releaseTokenChargeReservation,
+  logAiUsage,
+  type PreparedTokenCharge,
+} from "@/lib/token-billing-server";
+import { estimateOcrTokens, resolveTokenUsage } from "@/lib/token-pricing";
 import { objectRemovePrompt, colorizePrompt, stylePrompt } from "@/lib/ai-image-tools";
 
 // AI 生成可能需要 2 分鐘以上（免費方案排隊）；Render 不設短超時，設高一點。
@@ -34,34 +45,6 @@ function base64Bytes(b64: string): number {
 
 function stripDataUrl(b64: string): string {
   return b64.replace(/^data:[^;]+;base64,/, "");
-}
-
-async function logUsage(row: {
-  userId: string | null;
-  toolId: string;
-  model: string;
-  status: string;
-  latencyMs: number;
-  inputBytes: number;
-  outputBytes: number;
-  creditsCharged: number;
-  error?: string | null;
-}) {
-  try {
-    await db.insert(aiUsage).values({
-      userId: row.userId,
-      toolId: row.toolId,
-      model: row.model,
-      status: row.status,
-      latencyMs: row.latencyMs,
-      inputBytes: row.inputBytes,
-      outputBytes: row.outputBytes,
-      creditsCharged: row.creditsCharged,
-      error: row.error ?? null,
-    });
-  } catch {
-    // 用量紀錄失敗不應拖垮主流程
-  }
 }
 
 export async function POST(req: Request) {
@@ -140,42 +123,67 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `已達每日 ${user.dailyLimit} 次上限` }, { status: 429 });
   }
 
-  // 點數（伺服器端重新計算，不信任前端傳來的數字）
+  // 點數（伺服器端重新計算，不信任前端傳來的數字）。
+  // AI OCR 依實際用量計價（費率後台第 44 區調整）：預扣最高可能結算價，
+  // 成功後結算退差額。圖片 AI 工具沒有用量回報，維持固定價。
   const campaignState = await getActiveCampaignState();
-  const aiPricing = calculateAiToolCost(tool, config.creditCost, user.canProMode, {
-    isFreeTrial: Boolean(campaignState.isFreeTrial),
-    discountPercent: campaignState.discountPercent || 0,
-  });
-  // 會員定價（伺服器端為準）：會員日折扣／生日當天上限 10 點，取較低價、不疊加。
-  // 生日特惠要先原子性預約一次次數；預約失敗（並行搶光）時退回會員日價重算。
   const todayStr = taipeiDateString();
-  let memberPricing = applyMemberPricing({
-    planSlug: user.planSlug,
-    baseCost: aiPricing.totalCost,
-    birthdayToday: user.isBirthdayToday,
-    birthdayUsesLeft: user.birthdayUsesLeft,
-  });
+  let charge: PreparedTokenCharge | null = null;
+  let cost: number;
   let birthdayUseReserved = false;
-  if (memberPricing.consumesBirthdayUse) {
-    birthdayUseReserved = await reserveBirthdayDayUse(user.id, todayStr);
-    if (!birthdayUseReserved) {
-      memberPricing = applyMemberPricing({
-        planSlug: user.planSlug,
-        baseCost: aiPricing.totalCost,
-        birthdayToday: false,
-        birthdayUsesLeft: 0,
-      });
+  if (toolId === "img-ocr") {
+    const prepared = await prepareTokenCharge({
+      user,
+      label: "AI 文字辨識",
+      settings: await getAiTokenPricingSettings(),
+      campaignState: {
+        isFreeTrial: Boolean(campaignState.isFreeTrial),
+        discountPercent: campaignState.discountPercent || 0,
+      },
+      estimatedTokens: estimateOcrTokens(base64Bytes(imageBase64)),
+    });
+    if (!prepared.ok) {
+      return NextResponse.json({ error: prepared.error }, { status: 402 });
     }
-  }
-  const cost = memberPricing.finalCost;
-  const wallet = await ensureWallet(user.id);
-  if (wallet.balance < cost) {
-    return NextResponse.json({ error: `點數不足：AI 模式需要 ${cost} 點，目前餘額 ${wallet.balance} 點` }, { status: 402 });
+    charge = prepared.charge;
+    cost = charge.holdPoints;
+  } else {
+    const aiPricing = calculateAiToolCost(tool, config.creditCost, user.canProMode, {
+      isFreeTrial: Boolean(campaignState.isFreeTrial),
+      discountPercent: campaignState.discountPercent || 0,
+    });
+    // 會員定價（伺服器端為準）：會員日折扣／生日當天上限 10 點，取較低價、不疊加。
+    // 生日特惠要先原子性預約一次次數；預約失敗（並行搶光）時退回會員日價重算。
+    let memberPricing = applyMemberPricing({
+      planSlug: user.planSlug,
+      baseCost: aiPricing.totalCost,
+      birthdayToday: user.isBirthdayToday,
+      birthdayUsesLeft: user.birthdayUsesLeft,
+    });
+    if (memberPricing.consumesBirthdayUse) {
+      birthdayUseReserved = await reserveBirthdayDayUse(user.id, todayStr);
+      if (!birthdayUseReserved) {
+        memberPricing = applyMemberPricing({
+          planSlug: user.planSlug,
+          baseCost: aiPricing.totalCost,
+          birthdayToday: false,
+          birthdayUsesLeft: 0,
+        });
+      }
+    }
+    cost = memberPricing.finalCost;
+    const wallet = await ensureWallet(user.id);
+    if (wallet.balance < cost) {
+      if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
+      return NextResponse.json({ error: `點數不足：AI 模式需要 ${cost} 點，目前餘額 ${wallet.balance} 點` }, { status: 402 });
+    }
   }
 
   // 金鑰未設定：明確 503，並記錄一次用量（status=error），方便管理員在後台看到
   if (!isNvidiaConfigured()) {
-    await logUsage({
+    if (charge) await releaseTokenChargeReservation(charge, user.id);
+    if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
+    await logAiUsage({
       userId: user.id,
       toolId,
       model,
@@ -205,15 +213,21 @@ export async function POST(req: Request) {
       inputSize: base64Bytes(imageBase64),
       creditsCharged: cost,
       engine: `NVIDIA ${model}`,
-      params: { prompt, model },
+      params: charge ? { prompt, model, estimatedPoints: charge.estimatedPoints } : { prompt, model },
     })
     .returning();
 
-  const spent = await spendCredits(user.id, cost, job.id, `使用 ${toolName}（AI）`);
+  const spent = charge
+    ? await spendTokenHold(charge, user.id, job.id)
+    : await spendCredits(user.id, cost, job.id, `使用 ${toolName}（AI）`);
   if (!spent.ok) {
     // 扣點失敗（並行搶點數）：預約到的生日次數還回去，不白白消耗。
     if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
-    return NextResponse.json({ error: "點數不足" }, { status: 402 });
+    await db
+      .update(processingJobs)
+      .set({ status: "failed", errorMessage: "點數不足", completedAt: new Date() })
+      .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")));
+    return NextResponse.json({ error: "點數不足（沒有扣點）" }, { status: 402 });
   }
 
   const startedAt = Date.now();
@@ -226,9 +240,14 @@ export async function POST(req: Request) {
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (updated.length) {
-      await refundCredits(user.id, cost, job.id, `AI 任務失敗退款：${toolName}`);
+      if (charge) {
+        await failTokenCharge({ charge, userId: user.id, jobId: job.id });
+      } else {
+        await refundCredits(user.id, cost, job.id, `AI 任務失敗退款：${toolName}`);
+        if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
+      }
     }
-    await logUsage({
+    await logAiUsage({
       userId: user.id,
       toolId,
       model,
@@ -252,8 +271,11 @@ export async function POST(req: Request) {
         .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
         .returning();
       if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
-      await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: textBytes, creditsCharged: cost });
-      return NextResponse.json({ ok: true, jobId: job.id, kind: "text", text: out.text, creditsCharged: cost });
+      const usage = resolveTokenUsage(out.usage, prompt, out.text);
+      const settled = await settleTokenCharge({ charge: charge!, user, jobId: job.id, usage });
+      await db.update(processingJobs).set({ creditsCharged: settled.finalPoints }).where(eq(processingJobs.id, job.id));
+      await logAiUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: textBytes, creditsCharged: settled.finalPoints, usage });
+      return NextResponse.json({ ok: true, jobId: job.id, kind: "text", text: out.text, creditsCharged: settled.finalPoints, estimatedPoints: charge!.estimatedPoints, balance: settled.balance });
     }
 
     if (toolId === "img-generate") {
@@ -265,7 +287,7 @@ export async function POST(req: Request) {
         .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
         .returning();
       if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
-      await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes: 0, outputBytes: outBytes, creditsCharged: cost });
+      await logAiUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes: 0, outputBytes: outBytes, creditsCharged: cost });
       await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "AI 任務完成", content: `「${toolName}（AI）」已生成完成。` });
       return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: out.mime === "image/jpeg" ? "ai_generated.jpg" : "ai_generated.png", creditsCharged: cost });
     }
@@ -314,7 +336,7 @@ export async function POST(req: Request) {
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
-    await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: outBytes, creditsCharged: cost });
+    await logAiUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: outBytes, creditsCharged: cost });
     await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "AI 任務完成", content: `「${toolName}（AI）」已處理完成。` });
     return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: `${outputBase}${out.mime === "image/jpeg" ? ".jpg" : ".png"}`, creditsCharged: cost });
   } catch (e) {

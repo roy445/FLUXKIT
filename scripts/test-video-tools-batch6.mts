@@ -184,7 +184,7 @@ check("設定：三個新 key 在 FEATURE_SETTING_KEYS / FEATURE_DEFAULTS，預�
     assert.ok((FEATURE_SETTING_KEYS as readonly string[]).includes(key), key);
     assert.ok(key in FEATURE_DEFAULTS, key);
   }
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
   assert.deepEqual(DEFAULT_VIDEO_CHROMAKEY, { enabled: true, pricePoints: 25 });
   assert.deepEqual(DEFAULT_VIDEO_STABILIZE, { enabled: true, pricePoints: 25 });
   assert.deepEqual(DEFAULT_VIDEO_FRAMES, { enabled: true, pricePoints: 15 });

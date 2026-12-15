@@ -2,6 +2,7 @@
 // 本檔案 import seed → db → pg，絕對不要被客戶端元件 import（會把 pg 打進瀏覽器 bundle，build 失敗）。
 // 客戶端只需要 key/預設值時 import "@/lib/feature-settings"。
 import { getSetting } from "@/lib/seed";
+import { sanitizeTokenPricing } from "@/lib/token-pricing";
 import {
   DEFAULT_ANNUAL_BILLING,
   DEFAULT_BRAND_KIT,
@@ -41,6 +42,7 @@ import {
   DEFAULT_PDF_SEARCHABLE,
   DEFAULT_SUBTITLE_FILE_TRANSLATE,
   DEFAULT_AUDIO_LOUDNORM,
+  DEFAULT_AI_TOKEN_PRICING,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -85,6 +87,7 @@ import {
   FEATURE_PDF_SEARCHABLE,
   FEATURE_SUBTITLE_FILE_TRANSLATE,
   FEATURE_AUDIO_LOUDNORM,
+  FEATURE_AI_TOKEN_PRICING,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -146,6 +149,11 @@ export const getPdfTableSettings = () => getFeatureSetting(FEATURE_PDF_TABLE, DE
 export const getPdfSearchableSettings = () => getFeatureSetting(FEATURE_PDF_SEARCHABLE, DEFAULT_PDF_SEARCHABLE);
 export const getSubtitleFileTranslateSettings = () => getFeatureSetting(FEATURE_SUBTITLE_FILE_TRANSLATE, DEFAULT_SUBTITLE_FILE_TRANSLATE);
 export const getAudioLoudnormSettings = () => getFeatureSetting(FEATURE_AUDIO_LOUDNORM, DEFAULT_AUDIO_LOUDNORM);
+/** 文字 AI 用量計價費率（後台 /admin/features 第 44 區；讀不到時用程式預設，整理成安全值）。 */
+export async function getAiTokenPricingSettings() {
+  const raw = await getFeatureSetting(FEATURE_AI_TOKEN_PRICING, DEFAULT_AI_TOKEN_PRICING);
+  return sanitizeTokenPricing(raw);
+}
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

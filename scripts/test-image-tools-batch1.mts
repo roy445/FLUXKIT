@@ -279,7 +279,7 @@ check("設定：四個新 key 與預設價格（15/5/5/8）", () => {
     assert.ok((FEATURE_SETTING_KEYS as readonly string[]).includes(k), `${k} 須登錄`);
     assert.ok(k in FEATURE_DEFAULTS, `${k} 須有預設值`);
   }
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
 });
 
 check("計價：管理員覆寫價取代登錄價（非相加）", () => {

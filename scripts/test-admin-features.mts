@@ -215,7 +215,7 @@ try {
   }
 
   console.log("== (A) 43 個 key 都在 FEATURE_DEFAULTS ==");
-  check("FEATURE_SETTING_KEYS 共 43 個", FEATURE_SETTING_KEYS.length === 43, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
+  check("FEATURE_SETTING_KEYS 共 44 個", FEATURE_SETTING_KEYS.length === 44, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
   check("43 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 43);
   check(
     "每個 key 在 FEATURE_DEFAULTS 都有預設值",
@@ -310,9 +310,9 @@ try {
   check("社群尺寸預設：4 個預設都啟用", presets.every((p) => p.active));
   check("社群尺寸預設：id 不重複", new Set(presets.map((p) => p.id)).size === presets.length);
   check(
-    "字幕翻譯：每次 10 點、model 為已驗證的 nvidia/nemotron-3.5-bolt-e4b",
-    (FEATURE_DEFAULTS[FEATURE_SUBTITLE_TRANSLATION] as { pricePoints: number; model: string }).pricePoints === 10 &&
-      (FEATURE_DEFAULTS[FEATURE_SUBTITLE_TRANSLATION] as { pricePoints: number; model: string }).model === "nvidia/nemotron-3.5-bolt-e4b",
+    "字幕翻譯：依實際用量計價（無固定價）、model 為已驗證的 nvidia/nemotron-3.5-bolt-e4b",
+    !("pricePoints" in (FEATURE_DEFAULTS[FEATURE_SUBTITLE_TRANSLATION] as Record<string, unknown>)) &&
+      (FEATURE_DEFAULTS[FEATURE_SUBTITLE_TRANSLATION] as { model: string }).model === "nvidia/nemotron-3.5-bolt-e4b",
   );
   const quests = (FEATURE_DEFAULTS[FEATURE_QUESTS] as { quests: { id: string; title: string; description: string; condition: { type: string; count: number }; rewardPoints: number; active: boolean }[] }).quests;
   check("每週任務：3 個", quests.length === 3, `實際 ${quests.length} 個`);

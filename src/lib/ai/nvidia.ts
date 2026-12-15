@@ -53,6 +53,7 @@ export class AiError extends Error {
 
 import { aiMaxRetriesForPlan, AI_PRIORITY_SLOT_RESERVE } from "../membership";
 import { parseTranslationResponse } from "../translation";
+import { parseTokenUsage, type TokenUsage } from "../token-pricing";
 
 function aiBaseUrl(): string {
   return (process.env.NVIDIA_API_BASE_URL ?? "https://ai.api.nvidia.com").replace(/\/$/, "");
@@ -354,6 +355,8 @@ export async function testNvidiaConnection(): Promise<AiConnectionTestResult> {
 export interface AiTranslationResult {
   texts: string[];
   latencyMs: number;
+  /** 上游回報的用量；null = 回應沒有 usage，呼叫端以字元估算備援計價 */
+  usage: TokenUsage | null;
 }
 
 /**
@@ -389,7 +392,7 @@ export async function translateTextsWithAi(opts: {
   const raw = typeof content?.content === "string" ? content.content : "";
   if (!raw.trim()) throw new AiError("UPSTREAM", "翻譯未收到回應，請稍後再試", 502);
   try {
-    return { texts: parseTranslationResponse(raw, opts.expectedCount), latencyMs: Date.now() - start };
+    return { texts: parseTranslationResponse(raw, opts.expectedCount), latencyMs: Date.now() - start, usage: parseTokenUsage(data) };
   } catch (e) {
     if (e instanceof AiError) throw e;
     throw new AiError("UPSTREAM", e instanceof Error ? e.message : "翻譯回應格式異常，請再試一次", 502);
@@ -399,6 +402,8 @@ export async function translateTextsWithAi(opts: {
 export interface AiTextResult {
   text: string;
   latencyMs: number;
+  /** 上游回報的用量；null = 回應沒有 usage，呼叫端以字元估算備援計價 */
+  usage: TokenUsage | null;
 }
 
 /**
@@ -432,12 +437,14 @@ export async function generateTextWithAi(opts: {
   const content = choices?.[0]?.message as Record<string, unknown> | undefined;
   const raw = typeof content?.content === "string" ? content.content : "";
   if (!raw.trim()) throw new AiError("UPSTREAM", "AI 文案未收到回應，請稍後再試（沒有扣點）", 502);
-  return { text: raw, latencyMs: Date.now() - start };
+  return { text: raw, latencyMs: Date.now() - start, usage: parseTokenUsage(data) };
 }
 
 export interface AiOcrResult {
   text: string;
   latencyMs: number;
+  /** 上游回報的用量；null = 回應沒有 usage，呼叫端以字元估算備援計價 */
+  usage: TokenUsage | null;
 }
 
 /**
@@ -482,5 +489,5 @@ export async function ocrImageWithAi(opts: {
   const content = choices?.[0]?.message as Record<string, unknown> | undefined;
   const text = typeof content?.content === "string" ? (content.content as string) : "";
   if (!text) throw new AiError("UPSTREAM", "AI 辨識未回傳文字", 502);
-  return { text, latencyMs: Date.now() - start };
+  return { text, latencyMs: Date.now() - start, usage: parseTokenUsage(data) };
 }

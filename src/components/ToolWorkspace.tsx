@@ -17,6 +17,7 @@ import { socialPresetRatio, socialPresetResizeParams, type SocialPresetLike } fr
 import { calculateDynamicToolCost, calculateAiToolCost, type ActiveCampaignState } from "@/lib/pricing";
 import { applyMemberPricing } from "@/lib/membership";
 import { useJobRunner } from "./JobRunner";
+import { useTokenEstimate, useAiTokenMinPoints, TokenEstimateLine, ActualPointsLine } from "./token-pricing-ui";
 
 interface Me { id: string; name: string; balance: number; canProMode: boolean; maxFileSizeMb: number; maxBatch: number; planName: string; planSlug: string; isMemberDay?: boolean; isBirthdayToday?: boolean; birthdayUsesLeft?: number; }
 interface Preset { id: string; name: string; toolId: string; params: Record<string, unknown>; isDefault: boolean; }
@@ -249,8 +250,15 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
     });
   }, [me, aiPricing]);
   const aiCost = aiMemberPricing?.finalCost ?? 0;
+  // AI OCR 依實際用量計價：預估點數由伺服器端估算，介面只顯示點數。
+  const isTokenAi = Boolean(tool.ai?.tokenPricing);
+  const tokenMinPoints = useAiTokenMinPoints();
+  const ocrEstimate = useTokenEstimate(
+    isTokenAi && aiMode && files[0] ? { kind: "ocr", imageBytes: files[0].size } : null,
+  );
+  const [aiActualPoints, setAiActualPoints] = useState<number | null>(null);
   const displayCost = aiMode ? aiCost : cost;
-  const memberNote = aiMode ? (aiMemberPricing?.note ?? "") : memberPricing.note;
+  const memberNote = aiMode && !isTokenAi ? (aiMemberPricing?.note ?? "") : memberPricing.note;
 
   function addFiles(list: FileList | File[]) {
     const arr = Array.from(list);
@@ -282,10 +290,16 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
       setError("請先選擇檔案");
       return;
     }
-    if (me.balance < aiCost) {
+    if (isTokenAi) {
+      if (ocrEstimate && me.balance < ocrEstimate.estimatedPoints) {
+        setError(`點數不足：預估約 ${ocrEstimate.estimatedPoints} 點，目前餘額 ${me.balance} 點`);
+        return;
+      }
+    } else if (me.balance < aiCost) {
       setError(`點數不足：AI 模式需要 ${aiCost} 點，目前餘額 ${me.balance} 點`);
       return;
     }
+    setAiActualPoints(null);
     if (runnerJob?.status === "running") { setError("已有任務進行中，請等它完成再開始新的工作"); return; }
     setError("");
     // 實際扣點數：伺服器回傳為準（失敗退回時以它為準）。
@@ -330,6 +344,9 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
           throw new Error("AI 未回傳結果");
         }
         charged = data.creditsCharged ?? aiCost;
+        if (isTokenAi && typeof data.creditsCharged === "number") {
+          setAiActualPoints(data.creditsCharged);
+        }
         report(100, "AI 處理完成");
         return { outs };
       },
@@ -808,17 +825,34 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
                 ))}
               </div>
             )}
-            {aiMode && aiPricing && (
+            {aiMode && isTokenAi ? (
+              <div className="rounded-xl bg-[#F5F3FF] p-2.5 border border-[#EDE9FE]">
+                <TokenEstimateLine estimate={ocrEstimate} minPoints={tokenMinPoints} />
+                {aiActualPoints !== null && (
+                  <div className="mt-1">
+                    <ActualPointsLine points={aiActualPoints} />
+                  </div>
+                )}
+              </div>
+            ) : aiMode && aiPricing ? (
               <div className="rounded-xl bg-[#F5F3FF] p-2.5 text-xs font-semibold text-[#7C3AED] space-y-0.5 border border-[#EDE9FE]">
                 {aiPricing.notes.map((note, idx) => (
                   <p key={idx}>• {note}</p>
                 ))}
               </div>
-            )}
+            ) : null}
             <div className="flex justify-between font-semibold text-[#334155]">
               <span>預估消耗點數</span>
               <span className={`font-black text-base ${!me || displayCost === 0 ? "text-emerald-600" : "text-[#0284C7]"}`}>
-                {!me ? "需登入" : displayCost === 0 ? "免費 (0 點)" : `${displayCost} 點`}
+                {!me
+                  ? "需登入"
+                  : aiMode && isTokenAi
+                    ? ocrEstimate
+                      ? `預估約 ${ocrEstimate.estimatedPoints} 點`
+                      : `${tokenMinPoints} 點起`
+                    : displayCost === 0
+                      ? "免費 (0 點)"
+                      : `${displayCost} 點`}
               </span>
             </div>
             {memberNote && (
@@ -838,7 +872,17 @@ export function ToolWorkspace({ toolId }: { toolId: string }) {
             className="btn-shine mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#0284C7] py-3.5 text-sm font-black text-white disabled:opacity-40 hover:bg-[#0369A1] transition shadow-md shadow-[#0284C7]/20"
           >
             {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}
-            {tool.comingSoon ? "尚未開放，敬請期待" : !me ? "請先登入才能使用" : aiMode ? `開始 AI 處理（消耗 ${displayCost} 點）` : displayCost === 0 ? "開始處理（免費）" : `開始處理（消耗 ${displayCost} 點）`}
+            {tool.comingSoon
+              ? "尚未開放，敬請期待"
+              : !me
+                ? "請先登入才能使用"
+                : aiMode && isTokenAi
+                  ? `開始 AI 處理（${ocrEstimate ? `預估約 ${ocrEstimate.estimatedPoints} 點` : `${tokenMinPoints} 點起`}）`
+                  : aiMode
+                    ? `開始 AI 處理（消耗 ${displayCost} 點）`
+                    : displayCost === 0
+                      ? "開始處理（免費）"
+                      : `開始處理（消耗 ${displayCost} 點）`}
           </button>
           {!me && (
             <p className="mt-2 text-center text-xs font-semibold text-[#475569]">

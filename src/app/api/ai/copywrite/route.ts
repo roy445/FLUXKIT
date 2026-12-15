@@ -1,59 +1,38 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { processingJobs, aiUsage, notifications } from "@/db/schema";
+import { processingJobs, notifications } from "@/db/schema";
 import { eq, and, gte } from "drizzle-orm";
-import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting, getActiveCampaignState } from "@/lib/seed";
 import { validateCsrfOrigin } from "@/lib/security";
-import { calculateAiToolCost } from "@/lib/pricing";
-import { applyMemberPricing } from "@/lib/membership";
-import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
-import { taipeiDateString } from "@/lib/gift";
 import { taipeiMidnightUtc } from "@/lib/taipei";
-import { getAiCopywriteSettings } from "@/lib/feature-settings-server";
+import { getAiCopywriteSettings, getAiTokenPricingSettings } from "@/lib/feature-settings-server";
+import {
+  prepareTokenCharge,
+  spendTokenHold,
+  settleTokenCharge,
+  failTokenCharge,
+  releaseTokenChargeReservation,
+  logAiUsage,
+} from "@/lib/token-billing-server";
+import { estimateRunTokens, resolveTokenUsage } from "@/lib/token-pricing";
 import { generateTextWithAi, isNvidiaConfigured, AiError } from "@/lib/ai/nvidia";
 import {
   validateCopywriteInput,
   buildCopywritePrompt,
   cleanCopywriteOutput,
   copywriteGuard,
+  COPYWRITE_LENGTHS,
 } from "@/lib/document-tools";
 
 // AI 文案產生（文件工具批次 4，2026-12-15）：主題 + 類型 + 語氣 + 長度 → 文案。
 // 與字幕翻譯同一條伺服器端 AI 文字路徑（模型由管理員在 /admin/features 第 33 區設定，
 // 預設為已驗證的文字模型；模型留空時功能停用，絕不放行未驗證模型）。
-// 計費：生成成功才扣點。任何失敗（未設定、點數不足、模型錯誤、回應為空）
-// 都不扣點；已預扣的點數立即退回。絕不回傳範本文案充數，錯誤一律白話。
+// 計費：依實際用量計算（費率後台第 44 區調整）。執行前預扣最高可能
+// 結算價，成功後退回差額；任何失敗（未設定、點數不足、模型錯誤、
+// 回應為空）都不扣點、預扣全額退回。絕不回傳範本文案充數，錯誤一律白話。
 export const maxDuration = 120;
-
-async function logUsage(row: {
-  userId: string | null;
-  toolId: string;
-  model: string;
-  status: string;
-  latencyMs: number;
-  inputBytes: number;
-  outputBytes: number;
-  creditsCharged: number;
-  error?: string | null;
-}) {
-  try {
-    await db.insert(aiUsage).values({
-      userId: row.userId,
-      toolId: row.toolId,
-      model: row.model,
-      status: row.status,
-      latencyMs: row.latencyMs,
-      inputBytes: row.inputBytes,
-      outputBytes: row.outputBytes,
-      creditsCharged: row.creditsCharged,
-      error: row.error ?? null,
-    });
-  } catch {
-    // 用量紀錄失敗不應拖垮主流程
-  }
-}
 
 export async function POST(req: Request) {
   if (!validateCsrfOrigin(req)) {
@@ -98,53 +77,35 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `已達每日 ${user.dailyLimit} 次上限` }, { status: 429 });
   }
 
-  // 點數（伺服器端重新計算，不信任前端傳來的數字）：
-  // 管理員單價 → 全站活動（免費試用／折扣）→ 會員定價（會員日／生日）。
+  // 點數（伺服器端重新計算，不信任前端傳來的數字）：依實際用量計價，
+  // 執行前預扣最高可能結算價（活動/會員日/生日折扣照常套用），
+  // 成功後依真實用量結算退差額。預估以主題+自訂需求與所選長度推算。
+  const { system, user: userPrompt } = buildCopywritePrompt(input);
+  const outputChars =
+    input.type === "title"
+      ? 120
+      : (COPYWRITE_LENGTHS.find((l) => l.value === input.length)?.chars ?? 150);
   const campaignState = await getActiveCampaignState();
-  const aiPricing = calculateAiToolCost(
-    tool,
-    Math.max(0, Math.floor(Number(settings.pricePoints) || 0)),
-    user.canProMode,
-    {
+  const prepared = await prepareTokenCharge({
+    user,
+    label: "AI 文案產生",
+    settings: await getAiTokenPricingSettings(),
+    campaignState: {
       isFreeTrial: Boolean(campaignState.isFreeTrial),
       discountPercent: campaignState.discountPercent || 0,
     },
-  );
-  const todayStr = taipeiDateString();
-  let memberPricing = applyMemberPricing({
-    planSlug: user.planSlug,
-    baseCost: aiPricing.totalCost,
-    birthdayToday: user.isBirthdayToday,
-    birthdayUsesLeft: user.birthdayUsesLeft,
+    estimatedTokens: estimateRunTokens(`${input.topic}\n${input.customInstruction}`, outputChars),
   });
-  let birthdayUseReserved = false;
-  if (memberPricing.consumesBirthdayUse) {
-    birthdayUseReserved = await reserveBirthdayDayUse(user.id, todayStr);
-    if (!birthdayUseReserved) {
-      memberPricing = applyMemberPricing({
-        planSlug: user.planSlug,
-        baseCost: aiPricing.totalCost,
-        birthdayToday: false,
-        birthdayUsesLeft: 0,
-      });
-    }
+  if (!prepared.ok) {
+    return NextResponse.json({ error: prepared.error }, { status: 402 });
   }
-  const cost = memberPricing.finalCost;
-  const wallet = await ensureWallet(user.id);
-  if (wallet.balance < cost) {
-    if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
-    return NextResponse.json(
-      { error: `點數不足：AI 文案產生需要 ${cost} 點，目前餘額 ${wallet.balance} 點` },
-      { status: 402 },
-    );
-  }
+  const charge = prepared.charge;
 
-  const { system, user: userPrompt } = buildCopywritePrompt(input);
   const inputBytes = Buffer.byteLength(userPrompt, "utf8");
 
   if (!isNvidiaConfigured()) {
-    if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
-    await logUsage({
+    await releaseTokenChargeReservation(charge, user.id);
+    await logAiUsage({
       userId: user.id,
       toolId: "doc-ai-copy",
       model,
@@ -172,15 +133,14 @@ export async function POST(req: Request) {
       status: "processing",
       inputNames: [`文案主題：${input.topic.slice(0, 60)}`],
       inputSize: inputBytes,
-      creditsCharged: cost,
+      creditsCharged: charge.holdPoints,
       engine: "AI 文案生成",
-      params: { type: input.type, tone: input.tone, length: input.length, model },
+      params: { type: input.type, tone: input.tone, length: input.length, model, estimatedPoints: charge.estimatedPoints },
     })
     .returning();
 
-  const spent = await spendCredits(user.id, cost, job.id, "使用 AI 文案產生");
+  const spent = await spendTokenHold(charge, user.id, job.id);
   if (!spent.ok) {
-    if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
     await db
       .update(processingJobs)
       .set({ status: "failed", errorMessage: "點數不足", completedAt: new Date() })
@@ -199,10 +159,9 @@ export async function POST(req: Request) {
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (updated.length) {
-      await refundCredits(user.id, cost, job.id, "AI 文案產生失敗退款");
-      if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
+      await failTokenCharge({ charge, userId: user.id, jobId: job.id });
     }
-    await logUsage({
+    await logAiUsage({
       userId: user.id,
       toolId: "doc-ai-copy",
       model,
@@ -223,13 +182,16 @@ export async function POST(req: Request) {
       return failJob("AI 文案未收到回應，請稍後再試（沒有扣點）", "failed", 502);
     }
     const outputBytes = Buffer.byteLength(text, "utf8");
+    const usage = resolveTokenUsage(out.usage, `${system}\n${userPrompt}`, text);
     const updated = await db
       .update(processingJobs)
       .set({ status: "completed", progress: 100, outputNames: ["ai_copy.txt"], outputSize: outputBytes, completedAt: new Date() })
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常，請稍後再試（沒有扣點）", 500);
-    await logUsage({
+    const settled = await settleTokenCharge({ charge, user, jobId: job.id, usage });
+    await db.update(processingJobs).set({ creditsCharged: settled.finalPoints }).where(eq(processingJobs.id, job.id));
+    await logAiUsage({
       userId: user.id,
       toolId: "doc-ai-copy",
       model,
@@ -237,7 +199,8 @@ export async function POST(req: Request) {
       latencyMs: out.latencyMs,
       inputBytes,
       outputBytes,
-      creditsCharged: cost,
+      creditsCharged: settled.finalPoints,
+      usage,
     });
     await db.insert(notifications).values({
       userId: user.id,
@@ -249,8 +212,9 @@ export async function POST(req: Request) {
       ok: true,
       jobId: job.id,
       text,
-      creditsCharged: cost,
-      balance: spent.balance,
+      creditsCharged: settled.finalPoints,
+      estimatedPoints: charge.estimatedPoints,
+      balance: settled.balance,
     });
   } catch (e) {
     if (e instanceof AiError) {

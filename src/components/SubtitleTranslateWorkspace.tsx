@@ -22,12 +22,17 @@ import {
   UploadBox,
   ErrorBox,
   DisabledBox,
-  PriceLine,
   RunButton,
   ChipGroup,
   inputCls,
   labelCls,
 } from "./image-tool-shared";
+import {
+  useTokenEstimate,
+  useAiTokenMinPoints,
+  TokenEstimateLine,
+  ActualPointsLine,
+} from "./token-pricing-ui";
 
 const TOOL = getTool("vid-subtitle-translate")!;
 const PREVIEW_COUNT = 5;
@@ -40,6 +45,7 @@ interface LoadedFile {
 
 export function SubtitleTranslateWorkspace() {
   const pricing = useToolPricing("subtitleFileTranslate", 15);
+  const minPoints = useAiTokenMinPoints();
 
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [sourceLanguage, setSourceLanguage] = useState("en");
@@ -48,6 +54,11 @@ export function SubtitleTranslateWorkspace() {
   const [translated, setTranslated] = useState<SubtitleCue[] | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
+  const [actualPoints, setActualPoints] = useState<number | null>(null);
+  const estimate = useTokenEstimate(
+    loaded ? { kind: "subtitle-file", text: loaded.cues.map((c) => c.text).join("\n") } : null,
+  );
+  const estimateLabel = estimate ? `預估約 ${estimate.estimatedPoints} 點` : `${minPoints} 點起`;
 
   async function onFile(f: File) {
     setError("");
@@ -72,12 +83,13 @@ export function SubtitleTranslateWorkspace() {
       setError("目標語言與原語言相同，請選擇其他語言（沒有扣點）");
       return;
     }
-    if (pricing.me.balance < pricing.cost) {
-      setError(`點數不足：需要 ${pricing.cost} 點，目前餘額 ${pricing.me.balance} 點`);
+    if (estimate && pricing.me.balance < estimate.estimatedPoints) {
+      setError(`點數不足：預估約 ${estimate.estimatedPoints} 點，目前餘額 ${pricing.me.balance} 點`);
       return;
     }
     setError("");
     setTranslated(null);
+    setActualPoints(null);
     setRunning(true);
     try {
       const res = await fetch("/api/subtitles/translate-file", {
@@ -103,6 +115,7 @@ export function SubtitleTranslateWorkspace() {
         throw new Error("翻譯回應條數不符，請再試一次（沒有扣點）");
       }
       setTranslated(data.cues);
+      setActualPoints(typeof data.creditsCharged === "number" ? data.creditsCharged : null);
       if (typeof data.balance === "number") {
         pricing.setMe((m) => (m ? { ...m, balance: data.balance as number } : m));
       } else if (typeof data.creditsCharged === "number") {
@@ -236,11 +249,11 @@ export function SubtitleTranslateWorkspace() {
             </div>
           </div>
 
-          <PriceLine pricing={pricing} unit="份字幕檔" />
+          <TokenEstimateLine estimate={estimate} minPoints={minPoints} balance={pricing.me?.balance ?? null} />
           <RunButton running={running} onClick={onRun}>
             {running
               ? `AI 翻譯中（共 ${loaded.cues.length} 條，長字幕檔需要較久）…`
-              : `開始翻譯（${pricing.cost} 點）`}
+              : `開始翻譯（${estimateLabel}）`}
           </RunButton>
         </>
       )}
@@ -254,6 +267,11 @@ export function SubtitleTranslateWorkspace() {
           <p className="mt-1 text-xs font-medium text-[#475569]">
             前 {Math.min(PREVIEW_COUNT, translated.length)} 條對照預覽，確認譯文沒問題再下載。
           </p>
+          {actualPoints !== null && (
+            <div className="mt-1.5">
+              <ActualPointsLine points={actualPoints} />
+            </div>
+          )}
           <ul className="mt-3 space-y-2" data-testid="subtitle-result-preview">
             {translated.slice(0, PREVIEW_COUNT).map((cue, i) => (
               <li key={i} className="text-sm">

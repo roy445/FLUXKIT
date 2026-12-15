@@ -238,7 +238,7 @@ check("設定：四個新 key 在 FEATURE_SETTING_KEYS / FEATURE_DEFAULTS，預�
     assert.ok((FEATURE_SETTING_KEYS as readonly string[]).includes(key), key);
     assert.ok(key in FEATURE_DEFAULTS, key);
   }
-  assert.equal(FEATURE_SETTING_KEYS.length, 43);
+  assert.equal(FEATURE_SETTING_KEYS.length, 44);
   assert.deepEqual(DEFAULT_AUDIO_TRANSCRIPT, { enabled: true, pricePoints: 30 });
   assert.deepEqual(DEFAULT_AUDIO_DENOISE, { enabled: true, pricePoints: 15 });
   assert.deepEqual(DEFAULT_VOICE_CHANGE, { enabled: true, pricePoints: 10 });

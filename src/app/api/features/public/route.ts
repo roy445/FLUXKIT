@@ -32,6 +32,7 @@ import {
   getPdfSearchableSettings,
   getSubtitleFileTranslateSettings,
   getAudioLoudnormSettings,
+  getAiTokenPricingSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 import { getAiConfig } from "@/lib/ai/config";
@@ -40,7 +41,7 @@ import { getAiConfig } from "@/lib/ai/config";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, videoChromakey, videoStabilize, videoFrames, faceBlur, similarPhotos, exifStrip, pdfTable, pdfSearchable, subtitleFileTranslate, audioLoudnorm, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, videoChromakey, videoStabilize, videoFrames, faceBlur, similarPhotos, exifStrip, pdfTable, pdfSearchable, subtitleFileTranslate, audioLoudnorm, aiTokenPricing, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
@@ -72,13 +73,14 @@ export async function GET() {
     getPdfSearchableSettings(),
     getSubtitleFileTranslateSettings(),
     getAudioLoudnormSettings(),
+    getAiTokenPricingSettings(),
     getAiConfig("img-outpaint"),
     getAiConfig("img-object-remove"),
     getAiConfig("img-colorize"),
     getAiConfig("img-style"),
   ]);
   return NextResponse.json({
-    subtitleTranslation: { enabled: sub.enabled, pricePoints: sub.pricePoints },
+    subtitleTranslation: { enabled: sub.enabled },
     annualBilling: { enabled: annual.enabled, monthsCharged: annual.monthsCharged },
     creditPacks: {
       enabled: packs.enabled,
@@ -121,10 +123,10 @@ export async function GET() {
     voiceChange: { enabled: voiceChange.enabled, pricePoints: voiceChange.pricePoints },
     audioWaveform: { enabled: audioWaveform.enabled, pricePoints: audioWaveform.pricePoints },
     // 文件工具批次 4（2026-12-15）：工作區顯示價格用，伺服器端強制計價。
-    // AI 文案的模型 ID 不公開（僅管理員後台可見），這裡只給開關與價格。
+    // AI 文案的模型 ID 不公開（僅管理員後台可見），這裡只給開關；點數依實際用量計算。
     pdfPageNum: { enabled: pdfPageNum.enabled, pricePoints: pdfPageNum.pricePoints },
     markdown: { enabled: markdown.enabled, pricePoints: markdown.pricePoints },
-    aiCopywrite: { enabled: aiCopywrite.enabled, pricePoints: aiCopywrite.pricePoints },
+    aiCopywrite: { enabled: aiCopywrite.enabled },
     // 影片工具批次 6（2026-12-15）：工作區顯示價格用，伺服器端 /api/jobs 強制計價。
     videoChromakey: { enabled: videoChromakey.enabled, pricePoints: videoChromakey.pricePoints },
     videoStabilize: { enabled: videoStabilize.enabled, pricePoints: videoStabilize.pricePoints },
@@ -138,7 +140,7 @@ export async function GET() {
     pdfSearchable: { enabled: pdfSearchable.enabled, pricePoints: pdfSearchable.pricePoints },
     // 批次 9（2026-12-15）：工作區顯示價格用；字幕檔翻譯由專屬路由強制計價，
     // 響度正規化由 /api/jobs 強制計價。模型 ID 不公開。
-    subtitleFileTranslate: { enabled: subtitleFileTranslate.enabled, pricePoints: subtitleFileTranslate.pricePoints },
+    subtitleFileTranslate: { enabled: subtitleFileTranslate.enabled },
     audioLoudnorm: { enabled: audioLoudnorm.enabled, pricePoints: audioLoudnorm.pricePoints },
     // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
     // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
@@ -147,5 +149,8 @@ export async function GET() {
     aiObjectRemove: { enabled: aiObjectRemove.enabled, pricePoints: aiObjectRemove.creditCost },
     aiColorize: { enabled: aiColorize.enabled, pricePoints: aiColorize.creditCost },
     aiStyle: { enabled: aiStyle.enabled, pricePoints: aiStyle.creditCost },
+    // 文字 AI 依實際用量計價：公開資訊只有最低點數（列表顯示「X 點起」），
+    // 費率只在後台設定；執行前預估點數由 /api/ai/estimate 伺服器端計算。
+    aiTokenPricing: { minPoints: aiTokenPricing.minPoints },
   });
 }

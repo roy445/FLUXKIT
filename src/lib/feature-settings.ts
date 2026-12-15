@@ -1,4 +1,4 @@
-// 43 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 44 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -45,6 +45,7 @@ export const FEATURE_PDF_TABLE = "feature_pdf_table";
 export const FEATURE_PDF_SEARCHABLE = "feature_pdf_searchable";
 export const FEATURE_SUBTITLE_FILE_TRANSLATE = "feature_subtitle_file_translate";
 export const FEATURE_AUDIO_LOUDNORM = "feature_audio_loudnorm";
+export const FEATURE_AI_TOKEN_PRICING = "feature_ai_token_pricing";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -90,6 +91,7 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_PDF_SEARCHABLE,
   FEATURE_SUBTITLE_FILE_TRANSLATE,
   FEATURE_AUDIO_LOUDNORM,
+  FEATURE_AI_TOKEN_PRICING,
 ] as const;
 
 export interface SocialPreset {
@@ -148,7 +150,6 @@ export const DEFAULT_SUBTITLE_TRANSLATION = {
   // docs, and in-repo precedent (nvidia.ts already uses it as connection-test model).
   // nemotron-ocr-v1 and meta/llama-3.1-8b-instruct are ABSENT from the live list — never use them.
   enabled: true,
-  pricePoints: 10,
   model: "nvidia/nemotron-3.5-bolt-e4b",
 };
 export const DEFAULT_QUESTS: { enabled: boolean; quests: QuestDefinition[] } = {
@@ -332,13 +333,13 @@ export const DEFAULT_MARKDOWN: { enabled: boolean; pricePoints: number } = {
 };
 
 /**
- * AI 文案產生（2026-12-15）：每次生成點數，伺服器端 AI 文字生成。
+ * AI 文案產生（2026-12-15）：伺服器端 AI 文字生成，點數依實際用量計算
+ * （費率見 DEFAULT_AI_TOKEN_PRICING，後台第 44 區調整）。
  * 模型與字幕翻譯共用已驗證的文字模型（2026-12-06 查 live /v1/models 確認在列）；
  * 模型留空時功能自動停用，絕不放行未驗證的模型。
  */
-export const DEFAULT_AI_COPYWRITE: { enabled: boolean; pricePoints: number; model: string } = {
+export const DEFAULT_AI_COPYWRITE: { enabled: boolean; model: string } = {
   enabled: true,
-  pricePoints: 10,
   model: "nvidia/nemotron-3.5-bolt-e4b",
 };
 
@@ -391,13 +392,13 @@ export const DEFAULT_PDF_SEARCHABLE: { enabled: boolean; pricePoints: number } =
 };
 
 /**
- * 字幕檔翻譯（2026-12-15）：每份字幕檔點數，伺服器端 AI 翻譯（一次最多
- * 1000 條）。模型與字幕翻譯／AI 文案共用已驗證的文字模型（2026-12-06
+ * 字幕檔翻譯（2026-12-15）：伺服器端 AI 翻譯（一次最多 1000 條），點數依
+ * 實際用量計算（費率見 DEFAULT_AI_TOKEN_PRICING，後台第 44 區調整）。
+ * 模型與字幕翻譯／AI 文案共用已驗證的文字模型（2026-12-06
  * 查 live /v1/models 確認在列）；模型留空時功能自動停用。
  */
-export const DEFAULT_SUBTITLE_FILE_TRANSLATE: { enabled: boolean; pricePoints: number; model: string } = {
+export const DEFAULT_SUBTITLE_FILE_TRANSLATE: { enabled: boolean; model: string } = {
   enabled: true,
-  pricePoints: 15,
   model: "nvidia/nemotron-3.5-bolt-e4b",
 };
 
@@ -405,6 +406,23 @@ export const DEFAULT_SUBTITLE_FILE_TRANSLATE: { enabled: boolean; pricePoints: n
 export const DEFAULT_AUDIO_LOUDNORM: { enabled: boolean; pricePoints: number } = {
   enabled: true,
   pricePoints: 10,
+};
+
+/**
+ * 文字 AI 用量計價（2026-12-15 Wei 指示「依照消耗的 token 越多越貴」）：
+ * AI 文案產生、字幕翻譯、字幕檔翻譯、AI OCR 依實際用量收費——
+ * 點數 = clamp(ceil(總 token / 1000 * ratePer1000Tokens), minPoints, capPoints)。
+ * 費率只在後台調整，使用者介面只顯示點數（預估／實際），不顯示費率。
+ * 公式與估算備援見 src/lib/token-pricing.ts。
+ */
+export const DEFAULT_AI_TOKEN_PRICING: {
+  ratePer1000Tokens: number;
+  minPoints: number;
+  capPoints: number;
+} = {
+  ratePer1000Tokens: 10,
+  minPoints: 10,
+  capPoints: 150,
 };
 
 /**
@@ -475,4 +493,5 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_PDF_SEARCHABLE]: DEFAULT_PDF_SEARCHABLE,
   [FEATURE_SUBTITLE_FILE_TRANSLATE]: DEFAULT_SUBTITLE_FILE_TRANSLATE,
   [FEATURE_AUDIO_LOUDNORM]: DEFAULT_AUDIO_LOUDNORM,
+  [FEATURE_AI_TOKEN_PRICING]: DEFAULT_AI_TOKEN_PRICING,
 };

@@ -10,11 +10,13 @@ import { Search, X } from "lucide-react";
 import { TOOLS, CATEGORY_LABEL } from "@/lib/tools";
 import { searchTools } from "@/lib/quick-search";
 import { useDiscoverySettings } from "./useDiscoverySettings";
+import { useAiTokenMinPoints } from "./token-pricing-ui";
 
 const MAX_RESULTS = 8;
 
 export function CommandPalette() {
   const { settings, loaded } = useDiscoverySettings();
+  const tokenMinPoints = useAiTokenMinPoints();
   const enabled = loaded && settings.quickSearchEnabled;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -174,7 +176,11 @@ export function CommandPalette() {
                     </span>
                   </span>
                   <span className="shrink-0 text-xs font-black text-[#0369A1]">
-                    {tool.creditCost === 0 ? "免費" : `${tool.creditCost} 點`}
+                    {tool.tokenPricing
+                      ? `${tokenMinPoints} 點起`
+                      : tool.creditCost === 0
+                        ? "免費"
+                        : `${tool.creditCost} 點`}
                   </span>
                 </button>
               </li>

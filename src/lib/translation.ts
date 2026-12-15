@@ -8,7 +8,6 @@ export const MAX_TRANSLATE_CHARS = 12000;
 
 export interface TranslationSettings {
   enabled: boolean;
-  pricePoints: number;
   model: string;
 }
 

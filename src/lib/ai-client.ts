@@ -12,6 +12,8 @@ export interface AiRunResponse {
   text?: string;
   name?: string;
   creditsCharged?: number;
+  estimatedPoints?: number;
+  balance?: number;
   error?: string;
 }
 

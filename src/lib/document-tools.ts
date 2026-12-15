@@ -347,7 +347,6 @@ export function cleanCopywriteOutput(raw: string): string {
 /** 文案路由守衛（純函式）：功能未開或模型未設定時回傳 503 訊息，否則 null。 */
 export function copywriteGuard(settings: {
   enabled: boolean;
-  pricePoints: number;
   model: string;
 }): { status: number; error: string } | null {
   if (!settings.enabled) return { status: 503, error: "AI 文案產生功能目前暫停開放，請稍後再試" };

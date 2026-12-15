@@ -37,9 +37,9 @@ function check(name: string, fn: () => void) {
 
 // ---------- 功能預設值（與任務規格一致） ----------
 // 字幕翻譯模型已驗證（2026-12-06 查 NVIDIA live /v1/models 有 nvidia/nemotron-3.5-bolt-e4b），預設開啟。
-check("字幕翻譯預設為開啟、10 點、模型為已驗證的 nemotron-3.5-bolt-e4b", () => {
+check("字幕翻譯預設為開啟、依實際用量計價（無固定價）、模型為已驗證的 nemotron-3.5-bolt-e4b", () => {
   assert.equal(DEFAULT_SUBTITLE_TRANSLATION.enabled, true);
-  assert.equal(DEFAULT_SUBTITLE_TRANSLATION.pricePoints, 10);
+  assert.ok(!("pricePoints" in DEFAULT_SUBTITLE_TRANSLATION));
   assert.equal(DEFAULT_SUBTITLE_TRANSLATION.model, "nvidia/nemotron-3.5-bolt-e4b");
 });
 check("年繳預設定為開啟、計費 10 個月、Price ID 為空", () => {
@@ -152,19 +152,19 @@ check("validateCheckoutInput：非法輸入一律拒絕", () => {
 
 // ---------- 翻譯路由守衛 ----------
 check("translationGuard：功能關閉 → 503；模型為空 → 503；兩者齊全 → 放行", () => {
-  assert.deepEqual(translationGuard({ enabled: false, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" }), {
+  assert.deepEqual(translationGuard({ enabled: false, model: "nvidia/nemotron-3.5-bolt-e4b" }), {
     status: 503,
     error: "字幕翻譯功能目前尚未開放",
   });
-  assert.deepEqual(translationGuard({ enabled: true, pricePoints: 10, model: "" }), {
+  assert.deepEqual(translationGuard({ enabled: true, model: "" }), {
     status: 503,
     error: "翻譯模型尚未設定，請管理員設定",
   });
-  assert.deepEqual(translationGuard({ enabled: true, pricePoints: 10, model: "   " }), {
+  assert.deepEqual(translationGuard({ enabled: true, model: "   " }), {
     status: 503,
     error: "翻譯模型尚未設定，請管理員設定",
   });
-  assert.equal(translationGuard({ enabled: true, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" }), null);
+  assert.equal(translationGuard({ enabled: true, model: "nvidia/nemotron-3.5-bolt-e4b" }), null);
   // 預設值是已驗證的模型＋開啟（2026-12-06 對 NVIDIA live /v1/models 驗證過）：守衛放行。
   assert.equal(translationGuard(DEFAULT_SUBTITLE_TRANSLATION), null);
 });
@@ -272,8 +272,8 @@ check("守衛在扣點之前：功能關閉或模型為空時根本不到扣點�
   let spendCalls = 0;
   const spend = () => spendCalls++;
   for (const settings of [
-    { enabled: false, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" },
-    { enabled: true, pricePoints: 10, model: "" },
+    { enabled: false, model: "nvidia/nemotron-3.5-bolt-e4b" },
+    { enabled: true, model: "" },
   ]) {
     if (translationGuard(settings)) continue;
     spend();

@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { processingJobs, aiUsage } from "@/db/schema";
+import { processingJobs } from "@/db/schema";
 import { eq, and, gte } from "drizzle-orm";
-import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
-import { ensureSeed } from "@/lib/seed";
+import { requireUser } from "@/lib/auth";
+import { ensureSeed, getActiveCampaignState } from "@/lib/seed";
 import { validateCsrfOrigin } from "@/lib/security";
-import { getSubtitleTranslationSettings } from "@/lib/feature-settings-server";
+import { getSubtitleTranslationSettings, getAiTokenPricingSettings } from "@/lib/feature-settings-server";
+import {
+  prepareTokenCharge,
+  spendTokenHold,
+  settleTokenCharge,
+  failTokenCharge,
+  releaseTokenChargeReservation,
+  logAiUsage,
+} from "@/lib/token-billing-server";
+import { estimateRunTokens, resolveTokenUsage } from "@/lib/token-pricing";
 import {
   translateTextsWithAi,
   isNvidiaConfigured,
@@ -19,37 +28,10 @@ import {
 import { taipeiMidnightUtc } from "@/lib/taipei";
 
 // 字幕翻譯（AI 翻譯）：逐句翻譯，時間軸不變。
-// 計費規則：成功才扣點。任何失敗（模型未設定、點數不足、模型錯誤、回應格式異常）
-// 都不扣點；已預扣的點數立即退回。絕不回傳原文充當翻譯。
+// 計費規則：依實際用量計算（費率後台第 44 區調整），執行前預扣最高
+// 可能結算價，成功後結算退差額；任何失敗（模型未設定、點數不足、
+// 模型錯誤、回應格式異常）都不扣點、預扣全額退回。絕不回傳原文充當翻譯。
 export const maxDuration = 120;
-
-async function logUsage(row: {
-  userId: string | null;
-  toolId: string;
-  model: string;
-  status: string;
-  latencyMs: number;
-  inputBytes: number;
-  outputBytes: number;
-  creditsCharged: number;
-  error?: string | null;
-}) {
-  try {
-    await db.insert(aiUsage).values({
-      userId: row.userId,
-      toolId: row.toolId,
-      model: row.model,
-      status: row.status,
-      latencyMs: row.latencyMs,
-      inputBytes: row.inputBytes,
-      outputBytes: row.outputBytes,
-      creditsCharged: row.creditsCharged,
-      error: row.error ?? null,
-    });
-  } catch {
-    // 用量紀錄失敗不應拖垮主流程
-  }
-}
 
 export async function POST(req: Request) {
   if (!validateCsrfOrigin(req)) {
@@ -90,18 +72,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `已達每日 ${user.dailyLimit} 次上限` }, { status: 429 });
   }
 
-  // 點數（伺服器端為準，不信任前端傳來的數字）
-  const cost = Math.max(0, Math.floor(Number(settings.pricePoints) || 0));
-  const wallet = await ensureWallet(user.id);
-  if (wallet.balance < cost) {
-    return NextResponse.json(
-      { error: `點數不足：字幕翻譯需要 ${cost} 點，目前餘額 ${wallet.balance} 點` },
-      { status: 402 }
-    );
+  // 點數（伺服器端為準，不信任前端傳來的數字）：依實際用量計價，
+  // 執行前預扣最高可能結算價（活動/會員日/生日折扣照常套用），
+  // 成功後依真實用量結算退差額。預估以字幕總字數推算（輸出約等長）。
+  const campaignState = await getActiveCampaignState();
+  const prepared = await prepareTokenCharge({
+    user,
+    label: "字幕翻譯",
+    settings: await getAiTokenPricingSettings(),
+    campaignState: {
+      isFreeTrial: Boolean(campaignState.isFreeTrial),
+      discountPercent: campaignState.discountPercent || 0,
+    },
+    estimatedTokens: estimateRunTokens(segments.map((seg) => seg.text).join("\n")),
+  });
+  if (!prepared.ok) {
+    return NextResponse.json({ error: prepared.error }, { status: 402 });
   }
+  const charge = prepared.charge;
 
   if (!isNvidiaConfigured()) {
-    await logUsage({
+    await releaseTokenChargeReservation(charge, user.id);
+    await logAiUsage({
       userId: user.id,
       toolId: "vid-subtitles",
       model,
@@ -129,30 +121,35 @@ export async function POST(req: Request) {
       status: "processing",
       inputNames: [`字幕翻譯 ${segments.length} 句`],
       inputSize: Buffer.byteLength(segments.map((s) => s.text).join("\n"), "utf8"),
-      creditsCharged: cost,
+      creditsCharged: charge.holdPoints,
       engine: "AI 翻譯",
-      params: { targetLanguage, sourceLanguage, model },
+      params: { targetLanguage, sourceLanguage, model, estimatedPoints: charge.estimatedPoints },
     })
     .returning();
 
-  const spent = await spendCredits(user.id, cost, job.id, "字幕翻譯（AI 翻譯）");
+  const spent = await spendTokenHold(charge, user.id, job.id);
   if (!spent.ok) {
-    return NextResponse.json({ error: "點數不足" }, { status: 402 });
+    await db
+      .update(processingJobs)
+      .set({ status: "failed", errorMessage: "點數不足", completedAt: new Date() })
+      .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")));
+    return NextResponse.json({ error: "點數不足（沒有扣點）" }, { status: 402 });
   }
 
   const startedAt = Date.now();
   const inputBytes = Buffer.byteLength(segments.map((s) => s.text).join("\n"), "utf8");
 
-  async function failJob(message: string, status: string, httpStatus: number) {
+  async function failJob(rawMessage: string, status: string, httpStatus: number) {
+    const message = rawMessage.includes("沒有扣點") ? rawMessage : `${rawMessage}（沒有扣點）`;
     const updated = await db
       .update(processingJobs)
       .set({ status: "failed", errorMessage: message, completedAt: new Date() })
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (updated.length) {
-      await refundCredits(user.id, cost, job.id, "字幕翻譯失敗退款");
+      await failTokenCharge({ charge, userId: user.id, jobId: job.id });
     }
-    await logUsage({
+    await logAiUsage({
       userId: user.id,
       toolId: "vid-subtitles",
       model,
@@ -183,7 +180,10 @@ export async function POST(req: Request) {
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
-    await logUsage({
+    const usage = resolveTokenUsage(out.usage, `${system}\n${userPrompt}`, out.texts.join("\n"));
+    const settled = await settleTokenCharge({ charge, user, jobId: job.id, usage });
+    await db.update(processingJobs).set({ creditsCharged: settled.finalPoints }).where(eq(processingJobs.id, job.id));
+    await logAiUsage({
       userId: user.id,
       toolId: "vid-subtitles",
       model,
@@ -191,14 +191,16 @@ export async function POST(req: Request) {
       latencyMs: out.latencyMs,
       inputBytes,
       outputBytes,
-      creditsCharged: cost,
+      creditsCharged: settled.finalPoints,
+      usage,
     });
     return NextResponse.json({
       ok: true,
       jobId: job.id,
       segments: translated,
-      creditsCharged: cost,
-      balance: spent.balance,
+      creditsCharged: settled.finalPoints,
+      estimatedPoints: charge.estimatedPoints,
+      balance: settled.balance,
     });
   } catch (e) {
     if (e instanceof AiError) {

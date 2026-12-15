@@ -11,6 +11,8 @@
 // - POST /__mock__/fail500 { path, count }：讓該路徑先回 500 count 次再成功（文案失敗不扣點驗證用）
 // - POST /__mock__/failStatus { path, count, status }：讓該路徑先回指定狀態碼 count 次（410/404 訊息驗證用）
 // - POST /__mock__/filtered { path, count }：genai 路徑回 finishReason=CONTENT_FILTERED count 次
+// - POST /__mock__/usage { usage }：chat/completions 回應改用指定 usage
+//   （usage 為 null 時不回 usage 欄位，驗證字元估算備援；reset 後恢復預設）
 // - POST /__mock__/reset：清空計數與失敗設定
 // - GET /__mock__/counts：回傳各路徑呼叫次數
 // - GET /__mock__/last?path=...：回傳該路徑最後一次請求 body
@@ -33,6 +35,7 @@ export function createMockServer() {
   const failStatus = new Map();
   const filtered = new Map();
   const lastBody = new Map();
+  let usageOverride; // undefined = 預設 usage；null = 不回 usage；物件 = 指定 usage
 
   function bump(path) {
     counts.set(path, (counts.get(path) ?? 0) + 1);
@@ -76,6 +79,10 @@ export function createMockServer() {
         filtered.set(body.path, Number(body.count ?? 1));
         return send(200, { ok: true });
       }
+      if (path === "/__mock__/usage" && req.method === "POST") {
+        usageOverride = body.usage === undefined ? undefined : body.usage;
+        return send(200, { ok: true });
+      }
       if (path === "/__mock__/reset" && req.method === "POST") {
         counts.clear();
         fail429.clear();
@@ -83,6 +90,7 @@ export function createMockServer() {
         failStatus.clear();
         filtered.clear();
         lastBody.clear();
+        usageOverride = undefined;
         return send(200, { ok: true });
       }
       if (path === "/__mock__/counts" && req.method === "GET") {
@@ -192,7 +200,9 @@ export function createMockServer() {
               finish_reason: "stop",
             },
           ],
-          usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+          ...(usageOverride === null
+            ? {}
+            : { usage: usageOverride ?? { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 } }),
         });
       }
 
@@ -216,7 +226,9 @@ export function createMockServer() {
             finish_reason: "stop",
           },
         ],
-        usage: { prompt_tokens: 10, completion_tokens: 8, total_tokens: 18 },
+        ...(usageOverride === null
+          ? {}
+          : { usage: usageOverride ?? { prompt_tokens: 10, completion_tokens: 8, total_tokens: 18 } }),
       });
     });
   });

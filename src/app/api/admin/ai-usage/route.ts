@@ -63,17 +63,47 @@ export async function GET() {
     .groupBy(sql`to_char(${aiUsage.createdAt}, 'YYYY-MM-DD')`)
     .orderBy(sql`to_char(${aiUsage.createdAt}, 'YYYY-MM-DD')`);
 
-  const recent = await db
-    .select()
-    .from(aiUsage)
-    .orderBy(desc(aiUsage.createdAt))
-    .limit(50);
+  // 最近呼叫（含 token 數，後台查看）。舊資料庫尚未補 token 欄位時
+  // 明確欄位查詢會失敗，退回不含 token 的欄位清單，頁面照常顯示。
+  const baseColumns = {
+    id: aiUsage.id,
+    toolId: aiUsage.toolId,
+    model: aiUsage.model,
+    status: aiUsage.status,
+    latencyMs: aiUsage.latencyMs,
+    inputBytes: aiUsage.inputBytes,
+    outputBytes: aiUsage.outputBytes,
+    creditsCharged: aiUsage.creditsCharged,
+    error: aiUsage.error,
+    createdAt: aiUsage.createdAt,
+  };
+  let recent: Array<Record<string, unknown>>;
+  let totalTokens = 0;
+  try {
+    recent = await db
+      .select({
+        ...baseColumns,
+        promptTokens: aiUsage.promptTokens,
+        completionTokens: aiUsage.completionTokens,
+        totalTokens: aiUsage.totalTokens,
+        usageEstimated: aiUsage.usageEstimated,
+      })
+      .from(aiUsage)
+      .orderBy(desc(aiUsage.createdAt))
+      .limit(50);
+    const tokenSum = await db
+      .select({ total: sql<number>`coalesce(sum(${aiUsage.totalTokens}), 0)::int` })
+      .from(aiUsage);
+    totalTokens = tokenSum[0]?.total ?? 0;
+  } catch {
+    recent = await db.select(baseColumns).from(aiUsage).orderBy(desc(aiUsage.createdAt)).limit(50);
+  }
 
   const configs = await listAiConfigs();
 
   return NextResponse.json({
     keyConfigured: isNvidiaConfigured(),
-    totals: totals[0] ?? { calls: 0, success: 0, failed: 0, rateLimited: 0, errors: 0, avgLatency: 0, totalCredits: 0 },
+    totals: { ...(totals[0] ?? { calls: 0, success: 0, failed: 0, rateLimited: 0, errors: 0, avgLatency: 0, totalCredits: 0 }), totalTokens },
     perModel,
     perTool,
     daily,

@@ -15,6 +15,8 @@ export interface PricingBreakdown {
 }
 
 import type { FestivalThemeConfig, FestivalThemeKey } from "./festival";
+import { applyMemberPricing, type MemberPricingResult } from "./membership";
+import { tokenPricePoints, type TokenPricingSettings } from "./token-pricing";
 
 export interface ActiveCampaignState {
   isFreeTrial: boolean;
@@ -40,7 +42,21 @@ export function calculateAiToolCost(
   const multiplier = tool.requiresPro && !isPro ? 5 : 1;
   const unitCost = aiBaseCost * multiplier;
   if (tool.requiresPro && !isPro) notes.push(`PRO 旗艦體驗：${unitCost} 點（升級 PRO 會員僅需 ${aiBaseCost} 點）`);
-  let totalCost = unitCost;
+  const campaign = applyCampaignDiscount(unitCost, campaignState);
+  notes.push(...campaign.notes);
+  return { totalCost: campaign.totalCost, unitCost, multiplier, notes };
+}
+
+/**
+ * 全站活動折扣（免費試用 0 點／限時折扣四捨五入、最低 1 點）：
+ * 固定價與用量計價共用同一份計算，避免兩邊折扣規則漂移。
+ */
+export function applyCampaignDiscount(
+  baseCost: number,
+  campaignState: ActiveCampaignState = { isFreeTrial: false, discountPercent: 0 },
+): { totalCost: number; notes: string[] } {
+  const notes: string[] = [];
+  let totalCost = Math.max(0, Math.floor(baseCost));
   if (campaignState.isFreeTrial) {
     totalCost = 0;
     notes.push("全站功能免費試用活動進行中（0 點優惠）");
@@ -48,7 +64,71 @@ export function calculateAiToolCost(
     totalCost = Math.max(1, Math.round(totalCost * (1 - campaignState.discountPercent / 100)));
     notes.push(`限時全站 ${100 - campaignState.discountPercent} 折活動`);
   }
-  return { totalCost, unitCost, multiplier, notes };
+  return { totalCost, notes };
+}
+
+export interface TokenFinalPrice {
+  /** 用量換算的原價（活動/會員折扣前） */
+  basePoints: number;
+  /** 全站活動折扣後 */
+  discountedPoints: number;
+  /** 會員日／生日特惠後實際結算點數 */
+  finalPoints: number;
+  member: MemberPricingResult;
+}
+
+/**
+ * 文字 AI 用量計價的最終價：用量 → 原價 → 全站活動 → 會員定價
+ * （會員日折扣／生日上限取較低、不疊加，與固定價工具完全相同）。
+ */
+export function calculateTokenFinalPrice(input: {
+  totalTokens: number;
+  settings: TokenPricingSettings;
+  campaignState?: ActiveCampaignState;
+  planSlug: string;
+  birthdayToday: boolean;
+  birthdayUsesLeft: number;
+  date?: Date;
+}): TokenFinalPrice {
+  const basePoints = tokenPricePoints(input.totalTokens, input.settings);
+  const discountedPoints = applyCampaignDiscount(basePoints, input.campaignState).totalCost;
+  const member = applyMemberPricing({
+    planSlug: input.planSlug,
+    baseCost: discountedPoints,
+    birthdayToday: input.birthdayToday,
+    birthdayUsesLeft: input.birthdayUsesLeft,
+    date: input.date,
+  });
+  return { basePoints, discountedPoints, finalPoints: member.finalCost, member };
+}
+
+/**
+ * 用量計價的預扣上限：以單次上限點數走同一條折扣鏈算出的最高可能結算價。
+ * 執行前先預扣這個金額（餘額不足就不執行），成功後退回與實際價的差額；
+ * 因為折扣鏈單調遞增，實際價永遠不會超過預扣額，餘額不會被扣成負數。
+ */
+export function calculateTokenHoldPoints(input: {
+  settings: TokenPricingSettings;
+  campaignState?: ActiveCampaignState;
+  planSlug: string;
+  birthdayToday: boolean;
+  birthdayUsesLeft: number;
+  date?: Date;
+}): TokenFinalPrice {
+  const discountedPoints = applyCampaignDiscount(input.settings.capPoints, input.campaignState).totalCost;
+  const member = applyMemberPricing({
+    planSlug: input.planSlug,
+    baseCost: discountedPoints,
+    birthdayToday: input.birthdayToday,
+    birthdayUsesLeft: input.birthdayUsesLeft,
+    date: input.date,
+  });
+  return {
+    basePoints: input.settings.capPoints,
+    discountedPoints,
+    finalPoints: member.finalCost,
+    member,
+  };
 }
 
 export function calculateDynamicToolCost(

@@ -147,7 +147,7 @@ async function seedDatabase() {
         { id: "yt_shorts", name: "YouTube Shorts", width: 1080, height: 1920, active: true },
       ] } },
       // 字幕翻譯：模型已驗證（2026-12-06 查 NVIDIA live /v1/models 有 nvidia/nemotron-3.5-bolt-e4b；nemotron-ocr-v1、meta/llama-3.1-8b-instruct 不在清單上，絕對不要用）。
-      { key: "feature_subtitle_translation", value: { enabled: true, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" } },
+      { key: "feature_subtitle_translation", value: { enabled: true, model: "nvidia/nemotron-3.5-bolt-e4b" } },
       { key: "feature_quests", value: { enabled: true, quests: [
         { id: "quest_tools_3", title: "多才多藝", description: "本週使用 3 種不同工具", condition: { type: "distinct_tools", count: 3 }, rewardPoints: 20, active: true },
         { id: "quest_checkin_3", title: "天天報到", description: "本週簽到 3 天", condition: { type: "checkin_days", count: 3 }, rewardPoints: 20, active: true },
@@ -191,7 +191,7 @@ async function seedDatabase() {
       { key: "feature_pdf_page_num", value: { enabled: true, pricePoints: 8 } },
       { key: "feature_markdown", value: { enabled: true, pricePoints: 8 } },
       // AI 文案產生：模型與字幕翻譯共用已驗證的文字模型（同上，絕不填未驗證模型）。
-      { key: "feature_ai_copywrite", value: { enabled: true, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" } },
+      { key: "feature_ai_copywrite", value: { enabled: true, model: "nvidia/nemotron-3.5-bolt-e4b" } },
       // 影片工具批次 6（2026-12-15；與 src/lib/feature-settings.ts 同步）。
       { key: "feature_video_chromakey", value: { enabled: true, pricePoints: 25 } },
       { key: "feature_video_stabilize", value: { enabled: true, pricePoints: 25 } },
@@ -204,8 +204,10 @@ async function seedDatabase() {
       { key: "feature_pdf_table", value: { enabled: true, pricePoints: 15 } },
       { key: "feature_pdf_searchable", value: { enabled: true, pricePoints: 20 } },
       // 批次 9（2026-12-15；與 src/lib/feature-settings.ts 同步）。
-      { key: "feature_subtitle_file_translate", value: { enabled: true, pricePoints: 15, model: "nvidia/nemotron-3.5-bolt-e4b" } },
+      { key: "feature_subtitle_file_translate", value: { enabled: true, model: "nvidia/nemotron-3.5-bolt-e4b" } },
       { key: "feature_audio_loudnorm", value: { enabled: true, pricePoints: 10 } },
+      // 文字 AI 用量計價（2026-12-15；與 src/lib/feature-settings.ts 同步，讀不到 key 時程式也會用同樣預設）。
+      { key: "feature_ai_token_pricing", value: { ratePer1000Tokens: 10, minPoints: 10, capPoints: 150 } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }
