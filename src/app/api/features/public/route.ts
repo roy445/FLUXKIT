@@ -11,6 +11,10 @@ import {
   getQrCodeSettings,
   getPaletteSettings,
   getImageTextSettings,
+  getVideoCropSettings,
+  getVideoReverseSettings,
+  getSubtitleBurnSettings,
+  getVideoThumbnailSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 import { getAiConfig } from "@/lib/ai/config";
@@ -19,7 +23,7 @@ import { getAiConfig } from "@/lib/ai/config";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, aiOutpaint] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, aiOutpaint] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
@@ -30,6 +34,10 @@ export async function GET() {
     getQrCodeSettings(),
     getPaletteSettings(),
     getImageTextSettings(),
+    getVideoCropSettings(),
+    getVideoReverseSettings(),
+    getSubtitleBurnSettings(),
+    getVideoThumbnailSettings(),
     getAiConfig("img-outpaint"),
   ]);
   return NextResponse.json({
@@ -65,6 +73,11 @@ export async function GET() {
     qrCode: { enabled: qrCode.enabled, pricePoints: qrCode.pricePoints },
     palette: { enabled: palette.enabled, pricePoints: palette.pricePoints },
     imageText: { enabled: imageText.enabled, pricePoints: imageText.pricePoints },
+    // 影片工具批次 2（2026-12-15）：工作區顯示價格用，伺服器端 /api/jobs 強制計價。
+    videoCrop: { enabled: videoCrop.enabled, pricePoints: videoCrop.pricePoints },
+    videoReverse: { enabled: videoReverse.enabled, pricePoints: videoReverse.pricePoints },
+    subtitleBurn: { enabled: subtitleBurn.enabled, pricePoints: subtitleBurn.pricePoints },
+    videoThumbnail: { enabled: videoThumbnail.enabled, pricePoints: videoThumbnail.pricePoints },
     // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
     // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
     aiOutpaint: { enabled: aiOutpaint.enabled, pricePoints: aiOutpaint.creditCost },

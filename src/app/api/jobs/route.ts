@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -178,6 +178,33 @@ export async function POST(req: Request) {
     imageTextPrice = s.pricePoints;
   }
 
+  // 影片工具批次 2（2026-12-15）：管理員開關與單價（/admin/features 第 23–26 區，
+  // 伺服器端強制，前端只是顯示）。單價取代登錄價（非相加）。
+  let videoCropPrice: number | undefined;
+  if (tool.id === "vid-crop") {
+    const s = await getVideoCropSettings();
+    if (!s.enabled) return NextResponse.json({ error: "影片畫面裁切功能目前暫停開放" }, { status: 503 });
+    videoCropPrice = s.pricePoints;
+  }
+  let videoReversePrice: number | undefined;
+  if (tool.id === "vid-reverse") {
+    const s = await getVideoReverseSettings();
+    if (!s.enabled) return NextResponse.json({ error: "影片倒放功能目前暫停開放" }, { status: 503 });
+    videoReversePrice = s.pricePoints;
+  }
+  let subtitleBurnPrice: number | undefined;
+  if (tool.id === "vid-subtitle-burn") {
+    const s = await getSubtitleBurnSettings();
+    if (!s.enabled) return NextResponse.json({ error: "字幕燒錄功能目前暫停開放" }, { status: 503 });
+    subtitleBurnPrice = s.pricePoints;
+  }
+  let videoThumbnailPrice: number | undefined;
+  if (tool.id === "vid-thumbnail") {
+    const s = await getVideoThumbnailSettings();
+    if (!s.enabled) return NextResponse.json({ error: "影片封面製作功能目前暫停開放" }, { status: 503 });
+    videoThumbnailPrice = s.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -199,7 +226,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice,
+    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

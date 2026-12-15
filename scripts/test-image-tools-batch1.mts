@@ -1,6 +1,6 @@
 // 圖片工具批次 1 測試（2026-12-15）：AI 擴圖、證件照、QR Code、圖片取色、圖片加字。
 // 執行：npm run test:image-tools-batch1
-// 涵蓋：登錄（76 工具、價格、addedAt、AI 標示、無比對滑桿）、取色 median-cut、
+// 涵蓋：登錄（80 工具、價格、addedAt、AI 標示、無比對滑桿）、取色 median-cut、
 // QR Wi-Fi 字串跳脫、證件照尺寸與 4×6 排版、擴圖幾何、後台設定預設、
 // /api/jobs 伺服器端計價接線、公開設定 API 暴露、AI 設定與預設提示詞、
 // 工作區接線（客製化元件、render-before-charge、誠實文案、無模型名）。
@@ -49,8 +49,8 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-check("總數：TOOLS 共 76 個工具（71 + 圖片批次 1 五個）", () => {
-  assert.equal(TOOLS.length, 76);
+check("總數：TOOLS 共 80 個工具（76 + 影片批次 2 四個）", () => {
+  assert.equal(TOOLS.length, 80);
   const ids = TOOLS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, "工具 id 不可重複");
 });
@@ -279,7 +279,7 @@ check("設定：四個新 key 與預設價格（15/5/5/8）", () => {
     assert.ok((FEATURE_SETTING_KEYS as readonly string[]).includes(k), `${k} 須登錄`);
     assert.ok(k in FEATURE_DEFAULTS, `${k} 須有預設值`);
   }
-  assert.equal(FEATURE_SETTING_KEYS.length, 22);
+  assert.equal(FEATURE_SETTING_KEYS.length, 26);
 });
 
 check("計價：管理員覆寫價取代登錄價（非相加）", () => {

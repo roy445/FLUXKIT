@@ -1,4 +1,4 @@
-// 22 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 26 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -24,6 +24,10 @@ export const FEATURE_ID_PHOTO = "feature_id_photo";
 export const FEATURE_QR_CODE = "feature_qr_code";
 export const FEATURE_PALETTE = "feature_palette";
 export const FEATURE_IMAGE_TEXT = "feature_image_text";
+export const FEATURE_VIDEO_CROP = "feature_video_crop";
+export const FEATURE_VIDEO_REVERSE = "feature_video_reverse";
+export const FEATURE_SUBTITLE_BURN = "feature_subtitle_burn";
+export const FEATURE_VIDEO_THUMBNAIL = "feature_video_thumbnail";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -48,6 +52,10 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_QR_CODE,
   FEATURE_PALETTE,
   FEATURE_IMAGE_TEXT,
+  FEATURE_VIDEO_CROP,
+  FEATURE_VIDEO_REVERSE,
+  FEATURE_SUBTITLE_BURN,
+  FEATURE_VIDEO_THUMBNAIL,
 ] as const;
 
 export interface SocialPreset {
@@ -229,6 +237,30 @@ export const DEFAULT_IMAGE_TEXT: { enabled: boolean; pricePoints: number } = {
   pricePoints: 8,
 };
 
+/** 影片畫面裁切（2026-12-15）：每支影片點數，FFmpeg 重編碼，與影片壓縮同級略低。 */
+export const DEFAULT_VIDEO_CROP: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 20,
+};
+
+/** 影片倒放（2026-12-15）：每支影片點數，分段倒放重編碼。 */
+export const DEFAULT_VIDEO_REVERSE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 20,
+};
+
+/** 字幕燒錄（2026-12-15）：每支影片點數，ASS 燒錄重編碼，與自動字幕（30）同級略低（不含辨識）。 */
+export const DEFAULT_SUBTITLE_BURN: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 25,
+};
+
+/** 影片封面製作（2026-12-15）：每次匯出點數，瀏覽器擷取影格 + Canvas 合成。 */
+export const DEFAULT_VIDEO_THUMBNAIL: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 10,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -276,4 +308,8 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_QR_CODE]: DEFAULT_QR_CODE,
   [FEATURE_PALETTE]: DEFAULT_PALETTE,
   [FEATURE_IMAGE_TEXT]: DEFAULT_IMAGE_TEXT,
+  [FEATURE_VIDEO_CROP]: DEFAULT_VIDEO_CROP,
+  [FEATURE_VIDEO_REVERSE]: DEFAULT_VIDEO_REVERSE,
+  [FEATURE_SUBTITLE_BURN]: DEFAULT_SUBTITLE_BURN,
+  [FEATURE_VIDEO_THUMBNAIL]: DEFAULT_VIDEO_THUMBNAIL,
 };

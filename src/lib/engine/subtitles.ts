@@ -70,6 +70,8 @@ export function loadTraditionalConverter(): Promise<(text: string) => string> {
 export interface BurnOptions {
   subtitleSize: SubtitleSizeKey;
   subtitlePosition: SubtitlePosition;
+  /** 字幕文字顏色（#RRGGBB）；未設定 = 白色 */
+  subtitleColour?: string;
   /** true：燒錄進畫面；false：mov_text 軟字幕軌（播放器可開關） */
   burnIn: boolean;
   /** 字幕軌語言代碼（僅軟字幕 metadata 用） */
@@ -224,6 +226,7 @@ export async function burnSubtitles(
       fontSize: SUBTITLE_SIZE_PX[opts.subtitleSize],
       position: opts.subtitlePosition,
       fontName: "Noto Sans TC",
+      primaryColour: opts.subtitleColour,
     });
     await ff.writeFile("subs.ass", new TextEncoder().encode(assText));
     written.push("subs.ass");

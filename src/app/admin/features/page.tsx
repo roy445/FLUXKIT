@@ -24,6 +24,10 @@ import {
   FEATURE_QR_CODE,
   FEATURE_PALETTE,
   FEATURE_IMAGE_TEXT,
+  FEATURE_VIDEO_CROP,
+  FEATURE_VIDEO_REVERSE,
+  FEATURE_SUBTITLE_BURN,
+  FEATURE_VIDEO_THUMBNAIL,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -31,7 +35,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 22 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 26 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -60,6 +64,10 @@ interface AllSettings {
   qrCode: { enabled: boolean; pricePoints: number };
   palette: { enabled: boolean; pricePoints: number };
   imageText: { enabled: boolean; pricePoints: number };
+  videoCrop: { enabled: boolean; pricePoints: number };
+  videoReverse: { enabled: boolean; pricePoints: number };
+  subtitleBurn: { enabled: boolean; pricePoints: number };
+  videoThumbnail: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -86,6 +94,10 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_QR_CODE, "qrCode"],
   [FEATURE_PALETTE, "palette"],
   [FEATURE_IMAGE_TEXT, "imageText"],
+  [FEATURE_VIDEO_CROP, "videoCrop"],
+  [FEATURE_VIDEO_REVERSE, "videoReverse"],
+  [FEATURE_SUBTITLE_BURN, "subtitleBurn"],
+  [FEATURE_VIDEO_THUMBNAIL, "videoThumbnail"],
 ];
 
 function clone<T>(v: T): T {
@@ -117,6 +129,10 @@ function defaultForm(): AllSettings {
     qrCode: clone(d[FEATURE_QR_CODE] as AllSettings["qrCode"]),
     palette: clone(d[FEATURE_PALETTE] as AllSettings["palette"]),
     imageText: clone(d[FEATURE_IMAGE_TEXT] as AllSettings["imageText"]),
+    videoCrop: clone(d[FEATURE_VIDEO_CROP] as AllSettings["videoCrop"]),
+    videoReverse: clone(d[FEATURE_VIDEO_REVERSE] as AllSettings["videoReverse"]),
+    subtitleBurn: clone(d[FEATURE_SUBTITLE_BURN] as AllSettings["subtitleBurn"]),
+    videoThumbnail: clone(d[FEATURE_VIDEO_THUMBNAIL] as AllSettings["videoThumbnail"]),
   };
 }
 
@@ -1288,6 +1304,111 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("imageText", { ...form.imageText, pricePoints: v }, FEATURE_IMAGE_TEXT)
+            }
+          />
+        </Section>
+
+        <Section
+          title="23. 影片畫面裁切"
+          where="影片工具「影片畫面裁切」的開關與每支影片點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VIDEO_CROP]}
+          saved={!!saved[FEATURE_VIDEO_CROP]}
+          saveFailed={!!saveFailed[FEATURE_VIDEO_CROP]}
+          saving={!!saving[FEATURE_VIDEO_CROP]}
+          onSave={() => saveSection(FEATURE_VIDEO_CROP, form.videoCrop)}
+        >
+          <Toggle
+            label="啟用影片畫面裁切"
+            checked={form.videoCrop.enabled}
+            onChange={(v) =>
+              patch("videoCrop", { ...form.videoCrop, enabled: v }, FEATURE_VIDEO_CROP)
+            }
+          />
+          <NumField
+            label="每支影片點數"
+            hint="預設 20 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.videoCrop.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("videoCrop", { ...form.videoCrop, pricePoints: v }, FEATURE_VIDEO_CROP)
+            }
+          />
+        </Section>
+        <Section
+          title="24. 影片倒放"
+          where="影片工具「影片倒放」的開關與每支影片點數（支援 3 分鐘以內）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VIDEO_REVERSE]}
+          saved={!!saved[FEATURE_VIDEO_REVERSE]}
+          saveFailed={!!saveFailed[FEATURE_VIDEO_REVERSE]}
+          saving={!!saving[FEATURE_VIDEO_REVERSE]}
+          onSave={() => saveSection(FEATURE_VIDEO_REVERSE, form.videoReverse)}
+        >
+          <Toggle
+            label="啟用影片倒放"
+            checked={form.videoReverse.enabled}
+            onChange={(v) =>
+              patch("videoReverse", { ...form.videoReverse, enabled: v }, FEATURE_VIDEO_REVERSE)
+            }
+          />
+          <NumField
+            label="每支影片點數"
+            hint="預設 20 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.videoReverse.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("videoReverse", { ...form.videoReverse, pricePoints: v }, FEATURE_VIDEO_REVERSE)
+            }
+          />
+        </Section>
+        <Section
+          title="25. 字幕燒錄"
+          where="影片工具「字幕燒錄」的開關與每支影片點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_SUBTITLE_BURN]}
+          saved={!!saved[FEATURE_SUBTITLE_BURN]}
+          saveFailed={!!saveFailed[FEATURE_SUBTITLE_BURN]}
+          saving={!!saving[FEATURE_SUBTITLE_BURN]}
+          onSave={() => saveSection(FEATURE_SUBTITLE_BURN, form.subtitleBurn)}
+        >
+          <Toggle
+            label="啟用字幕燒錄"
+            checked={form.subtitleBurn.enabled}
+            onChange={(v) =>
+              patch("subtitleBurn", { ...form.subtitleBurn, enabled: v }, FEATURE_SUBTITLE_BURN)
+            }
+          />
+          <NumField
+            label="每支影片點數"
+            hint="預設 25 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.subtitleBurn.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("subtitleBurn", { ...form.subtitleBurn, pricePoints: v }, FEATURE_SUBTITLE_BURN)
+            }
+          />
+        </Section>
+        <Section
+          title="26. 影片封面製作"
+          where="影片工具「影片封面製作」的開關與每次匯出點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VIDEO_THUMBNAIL]}
+          saved={!!saved[FEATURE_VIDEO_THUMBNAIL]}
+          saveFailed={!!saveFailed[FEATURE_VIDEO_THUMBNAIL]}
+          saving={!!saving[FEATURE_VIDEO_THUMBNAIL]}
+          onSave={() => saveSection(FEATURE_VIDEO_THUMBNAIL, form.videoThumbnail)}
+        >
+          <Toggle
+            label="啟用影片封面製作"
+            checked={form.videoThumbnail.enabled}
+            onChange={(v) =>
+              patch("videoThumbnail", { ...form.videoThumbnail, enabled: v }, FEATURE_VIDEO_THUMBNAIL)
+            }
+          />
+          <NumField
+            label="每次匯出點數"
+            hint="預設 10 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.videoThumbnail.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("videoThumbnail", { ...form.videoThumbnail, pricePoints: v }, FEATURE_VIDEO_THUMBNAIL)
             }
           />
         </Section>

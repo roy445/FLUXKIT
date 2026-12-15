@@ -23,6 +23,16 @@ export interface SubtitleStyleOptions {
   fontSize: number;
   position: SubtitlePosition;
   fontName?: string;
+  /** 字幕文字顏色（#RRGGBB）；未設定 = 白色 */
+  primaryColour?: string;
+}
+
+/** #RRGGBB → ASS 的 &HAABBGGRR（alpha 00 = 不透明）。格式不對回白色。 */
+export function hexToAssColour(hex: string | undefined): string {
+  const m = /^#([0-9a-fA-F]{6})$/.exec((hex ?? "").trim());
+  if (!m) return "&H00FFFFFF";
+  const v = m[1].toUpperCase();
+  return `&H00${v.slice(4, 6)}${v.slice(2, 4)}${v.slice(0, 2)}`;
 }
 
 /** Whisper 模型（Transformers.js / Hugging Face Hub，ONNX） */
@@ -211,7 +221,7 @@ export function toASS(segments: SubtitleSegment[], style: SubtitleStyleOptions):
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Default,${fontName},${style.fontSize},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,${alignment},20,20,36,1`,
+    `Style: Default,${fontName},${style.fontSize},${hexToAssColour(style.primaryColour)},&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,${alignment},20,20,36,1`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

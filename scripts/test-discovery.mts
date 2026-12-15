@@ -25,9 +25,9 @@ const src = (p: string) => readFileSync(p, "utf-8");
 const ids = (tools: { id: string }[]) => tools.map((t) => t.id);
 
 console.log("== 快速搜尋：工具總數 ==");
-check("TOOLS 共 76 個工具", () => {
-  assert.equal(TOOLS.length, 76);
-  assert.equal(searchTools("").length, 76);
+check("TOOLS 共 80 個工具", () => {
+  assert.equal(TOOLS.length, 80);
+  assert.equal(searchTools("").length, 80);
 });
 
 console.log("== 快速搜尋：精確／前綴／子字串 ==");
@@ -52,8 +52,8 @@ check("子字串比對：「壓縮」找到七種壓縮工具（含檔案壓縮�
   );
   assert.equal(searchTools("壓縮")[0].id, "img-compress");
 });
-check("中文子字串：「字幕」第一名是影片自動字幕", () => {
-  assert.equal(searchTools("字幕")[0].id, "vid-subtitles");
+check("中文子字串：「字幕」前兩名是字幕燒錄與影片自動字幕", () => {
+  assert.deepEqual(searchTools("字幕").slice(0, 2).map((t) => t.id), ["vid-subtitle-burn", "vid-subtitles"]);
 });
 check("分類比對：「PDF」前 14 名是 PDF 工具，其餘是 id 含 pdf 的工具", () => {
   const r = searchTools("PDF");

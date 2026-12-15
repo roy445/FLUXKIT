@@ -20,6 +20,10 @@ import {
   DEFAULT_QR_CODE,
   DEFAULT_PALETTE,
   DEFAULT_IMAGE_TEXT,
+  DEFAULT_VIDEO_CROP,
+  DEFAULT_VIDEO_REVERSE,
+  DEFAULT_SUBTITLE_BURN,
+  DEFAULT_VIDEO_THUMBNAIL,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -43,6 +47,10 @@ import {
   FEATURE_QR_CODE,
   FEATURE_PALETTE,
   FEATURE_IMAGE_TEXT,
+  FEATURE_VIDEO_CROP,
+  FEATURE_VIDEO_REVERSE,
+  FEATURE_SUBTITLE_BURN,
+  FEATURE_VIDEO_THUMBNAIL,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -83,6 +91,10 @@ export const getIdPhotoSettings = () => getFeatureSetting(FEATURE_ID_PHOTO, DEFA
 export const getQrCodeSettings = () => getFeatureSetting(FEATURE_QR_CODE, DEFAULT_QR_CODE);
 export const getPaletteSettings = () => getFeatureSetting(FEATURE_PALETTE, DEFAULT_PALETTE);
 export const getImageTextSettings = () => getFeatureSetting(FEATURE_IMAGE_TEXT, DEFAULT_IMAGE_TEXT);
+export const getVideoCropSettings = () => getFeatureSetting(FEATURE_VIDEO_CROP, DEFAULT_VIDEO_CROP);
+export const getVideoReverseSettings = () => getFeatureSetting(FEATURE_VIDEO_REVERSE, DEFAULT_VIDEO_REVERSE);
+export const getSubtitleBurnSettings = () => getFeatureSetting(FEATURE_SUBTITLE_BURN, DEFAULT_SUBTITLE_BURN);
+export const getVideoThumbnailSettings = () => getFeatureSetting(FEATURE_VIDEO_THUMBNAIL, DEFAULT_VIDEO_THUMBNAIL);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，
