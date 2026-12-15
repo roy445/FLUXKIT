@@ -23,72 +23,72 @@ export interface AiToolConfig {
 export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
   "img-upscale": {
     toolId: "img-upscale",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 60,
     note: "AI 增強：由 AI 生成式模型重繪細節後再插值放大。細節是 AI 生成的估算，不是無損還原，也不是真正的超解析度。",
   },
   "img-repair": {
     toolId: "img-repair",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 50,
     note: "AI 修復：由 AI 生成式模型依提示重繪遮罩區域。適合小範圍修復；大範圍或複雜場景可能出現不自然的生成內容。",
   },
   "img-bgremove": {
     toolId: "img-bgremove",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 40,
     note: "AI 輔助去背：由 AI 將主體重繪於純白背景，再以本地色度鍵轉為透明。不是 AI 影像分割去背；複雜背景或毛髮邊緣效果有限。",
   },
   "img-ocr": {
     toolId: "img-ocr",
-    defaultModel: "nvidia/nemotron-ocr-v1",
-    allowedModels: ["nvidia/nemotron-ocr-v1"],
+    defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    allowedModels: ["nvidia/nemotron-3.5-super-vl-120b-a12b"],
     enabled: true,
     creditCost: 30,
     note: "AI OCR：由 AI 雲端模型辨識圖片文字，繁中與英文皆可。手寫字或模糊圖片辨識率會下降。",
   },
   "img-outpaint": {
     toolId: "img-outpaint",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 50,
     note: "AI 擴圖：延伸區域由 AI 生成，原圖部分保持原樣；生成內容可能與原場景不完全銜接。照片會傳送至 AI 服務處理。",
   },
   "img-object-remove": {
     toolId: "img-object-remove",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 50,
     note: "AI 物件移除：圈選區域由 AI 生成填補背景，未圈選區域保持原圖。填補內容是 AI 生成的估算，可能與周圍不完全銜接。照片會傳送至 AI 服務處理。",
   },
   "img-colorize": {
     toolId: "img-colorize",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 50,
     note: "AI 上色：色彩由 AI 依場景估算，不是照片原本的顏色；細節可能與原照略有差異。照片會傳送至 AI 服務處理。",
   },
   "img-style": {
     toolId: "img-style",
-    defaultModel: "black-forest-labs/flux.1-kontext-dev",
-    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 50,
     note: "AI 風格轉換：整張照片由 AI 依所選風格重繪，細節與人臉可能與原照不同。照片會傳送至 AI 服務處理。",
   },
   "img-generate": {
     toolId: "img-generate",
-    defaultModel: "black-forest-labs/flux.1-schnell",
-    allowedModels: ["black-forest-labs/flux.1-schnell"],
+    defaultModel: "black-forest-labs/flux.2-klein-4b",
+    allowedModels: ["black-forest-labs/flux.2-klein-4b"],
     enabled: true,
     creditCost: 40,
     note: "AI 文生圖：由 AI 依文字描述生成圖片。生成內容由 AI 即時產生，請勿用於冒充真實照片或侵權用途。",
@@ -110,7 +110,12 @@ export interface ResolvedAiConfig {
   allowedModels: NvidiaModelId[];
 }
 
-/** 讀取工具的 AI 設定：資料表覆寫優先，否則用程式內預設。 */
+/**
+ * 讀取工具的 AI 設定：資料表覆寫優先，否則用程式內預設。
+ * 資料表裡的 model 若不在 allowedModels 內（例如已下架的舊模型），
+ * 一律退回程式預設——舊設定列不會讓工具繼續呼叫死掉的端點。
+ * （2026-12-15 舊圖片模型下架事件即靠此守門，部署後不需先跑 SQL。）
+ */
 export async function getAiConfig(toolId: AiToolId): Promise<ResolvedAiConfig> {
   const def = AI_TOOL_DEFAULTS[toolId];
   try {

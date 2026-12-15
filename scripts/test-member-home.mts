@@ -139,7 +139,7 @@ check("會員首頁：四個推薦區 + 歡迎列 + 全部工具，標籤與資�
 });
 
 // ---------- 公開文案不提模型／廠商名 ----------
-const BANNED = ["FLUX.1", "NVIDIA", "Whisper", "Tesseract", "Qwen", "Nemotron", "Schnell", "Kontext", "Stirling"];
+const BANNED = ["FLUX.1", "FLUX.2", "Klein", "Super VL", "Super-VL", "NVIDIA", "Whisper", "Tesseract", "Qwen", "Nemotron", "Schnell", "Kontext", "Stirling"];
 check("會員首頁公開文案不提模型／廠商名", () => {
   const m = src("src/components/MemberHome.tsx");
   for (const w of BANNED) {

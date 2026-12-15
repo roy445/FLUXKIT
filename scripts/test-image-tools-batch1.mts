@@ -91,7 +91,7 @@ check("登錄：五個新工具都不開前後比對滑桿", () => {
 });
 
 check("登錄：公開文案沒有模型／供應商名稱", () => {
-  const forbidden = ["NVIDIA", "FLUX.1", "Schnell", "Kontext", "Qwen", "Nemotron"];
+  const forbidden = ["NVIDIA", "FLUX.1", "FLUX.2", "Klein", "Super VL", "Super-VL", "Schnell", "Kontext", "Qwen", "Nemotron"];
   for (const { id } of NEW_TOOLS) {
     const tool = getTool(id)!;
     for (const w of forbidden) {
@@ -341,13 +341,13 @@ check("接線：/admin/features 有 19–22 區；seed 與 SQL 都有四個設�
 });
 
 // ---------- 7. AI 擴圖接線 ----------
-check("AI：img-outpaint 在 AI 設定（50 點、兩個允許模型）與 /api/ai/run 預設提示", () => {
+check("AI：img-outpaint 在 AI 設定（50 點、現行允許模型）與 /api/ai/run 預設提示", () => {
   const config = src("src/lib/ai/config.ts");
   assert.ok(config.includes('"img-outpaint"'), "AiToolId 須含 img-outpaint");
   assert.ok(config.includes("延伸區域由 AI 生成，原圖部分保持原樣"), "誠實說明須在 AI 設定");
   const route = src("src/app/api/ai/run/route.ts");
   assert.ok(route.includes('toolId === "img-outpaint"'), "ai/run 須有擴圖分支");
-  assert.ok(route.includes("ai_outpaint.png"), "輸出檔名 ai_outpaint.png");
+  assert.ok(route.includes("ai_outpaint"), "輸出檔名基底 ai_outpaint（副檔名依實際 mime：jpg/png）");
   assert.ok(route.includes("center must stay completely unchanged"), "預設提示須要求中央原圖不變");
   // 擴圖不另設 feature-settings 價格（單一真相來源 = AI 設定）。
   assert.ok(!src("src/lib/feature-settings.ts").includes("outpaint"), "feature-settings 不該有擴圖價格");

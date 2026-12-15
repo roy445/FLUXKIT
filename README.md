@@ -36,13 +36,13 @@ Everything You Need. One Powerful Workspace.
 
 | 工具 | 模型 | 用途 |
 |---|---|---|
-| AI 增強（img-upscale） | FLUX.1 Kontext-dev | 生成式重繪細節後再插值放大；細節為 AI 生成，非無損、非真正超解析度 |
-| AI 修復（img-repair） | FLUX.1 Kontext-dev | 依提示重繪遮罩區域 |
-| AI 輔助去背（img-bgremove） | FLUX.1 Kontext-dev | 主體重繪於純白背景，再以本地色度鍵轉透明；不是 RMBG |
-| AI OCR（img-ocr） | NVIDIA Nemotron OCR | 圖片文字辨識（繁中／英文） |
-| AI 文生圖（img-generate） | FLUX.1 Schnell | 文字描述生成圖片 |
+| AI 增強（img-upscale） | FLUX.2 Klein 4B | 生成式重繪細節後再插值放大；細節為 AI 生成，非無損、非真正超解析度 |
+| AI 修復（img-repair） | FLUX.2 Klein 4B | 依提示重繪遮罩區域 |
+| AI 輔助去背（img-bgremove） | FLUX.2 Klein 4B | 主體重繪於純白背景，再以本地色度鍵轉透明；不是 RMBG |
+| AI OCR（img-ocr） | NVIDIA Nemotron 3.5 Super VL | 圖片文字辨識（繁中／英文） |
+| AI 文生圖（img-generate） | FLUX.2 Klein 4B | 文字描述生成圖片 |
 
-備用編輯模型：Qwen Image Edit（中文文字渲染較強），管理員可於後台切換。本地模式永遠保留為免費備援；AI 模式僅限登入使用者，失敗自動退回點數。
+圖片生成與編輯共用同一模型（FLUX.2 Klein 4B，mode 區分）；舊 FLUX.1 系列已於 2026-12-06 下架（410），2026-12-15 緊急更換，勿再選用。資料庫舊模型設定列會被程式自動退回新預設；可另外執行 `scripts/sql/ai-model-migration-2026-12-15.sql` 清理紀錄（非必要）。本地模式永遠保留為免費備援；AI 模式僅限登入使用者，失敗自動退回點數。
 
 **取得金鑰（免費，僅供原型驗證）：**
 1. 到 https://build.nvidia.com 註冊並點「Generate API Key」產生一組金鑰。
@@ -56,7 +56,7 @@ Everything You Need. One Powerful Workspace.
 ## 限制
 - DOCX/PPTX 轉 PDF 為文字版（不保留完整版式）；完整版式需 LibreOffice 伺服器端
 - PDF 加密需 Stirling-PDF 服務；瀏覽器端 pdf-lib 不支援加密
-- AI Inpainting：已整合 NVIDIA FLUX.1 Kontext 生成式修復（AI 模式）；本地模式仍為傳統擴散修復，不保證完美
+- AI Inpainting：已整合 NVIDIA FLUX.2 Klein 生成式修復（AI 模式）；本地模式仍為傳統擴散修復，不保證完美
 - 影片合併需相同編碼參數（失敗時自動重編碼重試）；AVIF 編碼視瀏覽器支援
 
 ## Supabase + Render 部署

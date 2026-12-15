@@ -236,7 +236,7 @@ check("notifications API：登入必填、單則標已讀限本人、400／401 �
 
 console.log("== 公開文案：新元件沒有模型／供應商名稱、沒有假資料 ==");
 check("新公開文案不提模型或供應商名稱", () => {
-  const forbidden = ["NVIDIA", "FLUX.1", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract"];
+  const forbidden = ["NVIDIA", "FLUX.1", "FLUX.2", "Klein", "Super VL", "Super-VL", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract"];
   for (const f of [
     "src/components/CommandPalette.tsx",
     "src/components/NotificationBell.tsx",

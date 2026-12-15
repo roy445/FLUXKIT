@@ -261,13 +261,13 @@ export async function POST(req: Request) {
       const outBytes = base64Bytes(out.base64);
       const updated = await db
         .update(processingJobs)
-        .set({ status: "completed", progress: 100, outputNames: ["ai_generated.png"], outputSize: outBytes, completedAt: new Date() })
+        .set({ status: "completed", progress: 100, outputNames: [out.mime === "image/jpeg" ? "ai_generated.jpg" : "ai_generated.png"], outputSize: outBytes, completedAt: new Date() })
         .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
         .returning();
       if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
       await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes: 0, outputBytes: outBytes, creditsCharged: cost });
       await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "AI 任務完成", content: `「${toolName}（AI）」已生成完成。` });
-      return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: "ai_generated.png", creditsCharged: cost });
+      return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: out.mime === "image/jpeg" ? "ai_generated.jpg" : "ai_generated.png", creditsCharged: cost });
     }
 
     // img-upscale / img-repair / img-bgremove / img-outpaint /
@@ -296,27 +296,27 @@ export async function POST(req: Request) {
                   : toolId === "img-bgremove"
                     ? "Regenerate this image with the main subject preserved exactly and placed on a pure solid white background, nothing else in the background."
                     : "Enhance this image: restore fine details, sharpen edges, reduce noise, keep the composition and colors unchanged. Do not add new objects.");
-    const outputName =
+    const outputBase =
       toolId === "img-outpaint"
-        ? "ai_outpaint.png"
+        ? "ai_outpaint"
         : toolId === "img-object-remove"
-          ? "ai_object_remove.png"
+          ? "ai_object_remove"
           : toolId === "img-colorize"
-            ? "ai_colorize.png"
+            ? "ai_colorize"
             : toolId === "img-style"
-              ? "ai_style.png"
-              : "ai_result.png";
-    const out = await editImageWithAi({ model: model as "black-forest-labs/flux.1-kontext-dev" | "qwen/qwen-image-edit", imageBase64: stripDataUrl(imageBase64), imageMime, prompt: editPrompt, planSlug: user.planSlug });
+              ? "ai_style"
+              : "ai_result";
+    const out = await editImageWithAi({ model: model as "black-forest-labs/flux.2-klein-4b", imageBase64: stripDataUrl(imageBase64), imageMime, prompt: editPrompt, planSlug: user.planSlug });
     const outBytes = base64Bytes(out.base64);
     const updated = await db
       .update(processingJobs)
-      .set({ status: "completed", progress: 100, outputNames: [outputName], outputSize: outBytes, completedAt: new Date() })
+      .set({ status: "completed", progress: 100, outputNames: [`${outputBase}${out.mime === "image/jpeg" ? ".jpg" : ".png"}`], outputSize: outBytes, completedAt: new Date() })
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
     await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: outBytes, creditsCharged: cost });
     await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "AI 任務完成", content: `「${toolName}（AI）」已處理完成。` });
-    return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: outputName, creditsCharged: cost });
+    return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: `${outputBase}${out.mime === "image/jpeg" ? ".jpg" : ".png"}`, creditsCharged: cost });
   } catch (e) {
     if (e instanceof AiError) {
       const status = e.code === "RATE_LIMITED" ? "rate_limited" : e.code === "TIMEOUT" || e.code === "UPSTREAM" ? "failed" : "error";

@@ -72,7 +72,7 @@ check("AI 標籤：所有列出工具的地方，AI 工具都要有 AI 標籤", 
 });
 
 check("公開文案：工具描述／AI 說明不可提模型或供應商名稱", () => {
-  const forbidden = ["NVIDIA", "FLUX.1", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract", "Real-ESRGAN", "RMBG", "Stirling"];
+  const forbidden = ["NVIDIA", "FLUX.1", "FLUX.2", "Klein", "Super VL", "Super-VL", "Schnell", "Kontext", "Qwen", "Nemotron", "Tesseract", "Real-ESRGAN", "RMBG", "Stirling"];
   for (const f of ["src/lib/tools.ts", "src/components/ToolWorkspace.tsx", "src/components/RepairWorkspace.tsx", "src/lib/pricing.ts", "src/lib/ai/config.ts"]) {
     const lines = src(f).split("\n").filter((l) => !l.trim().startsWith("//") && !/aiModel|defaultModel|allowedModels/.test(l));
     for (const w of forbidden) {

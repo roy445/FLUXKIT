@@ -1,12 +1,16 @@
 // Mock NVIDIA 託管 API（僅供本機測試，不部署、不連真實 NVIDIA）。
-// 模擬真實端點的請求／回應形狀：
-// - POST /v1/genai/black-forest-labs/flux.1-kontext-dev
-// - POST /v1/genai/black-forest-labs/flux.1-schnell
-// - POST /v1/genai/qwen/qwen-image-edit
-// - POST /v1/chat/completions（Nemotron OCR / 連線測試的輕量聊天模型）
+// 模擬真實端點的請求／回應形狀（2026-12-15 依官方文件更新）：
+// - POST /v1/genai/black-forest-labs/flux.2-klein-4b（生成＋編輯，mode 區分；
+//   回傳 artifacts[].base64 為 JPEG）
+// - POST /v1/chat/completions（Nemotron 3.5 Super VL 視覺 OCR / 連線測試的
+//   輕量聊天模型 / 字幕翻譯 / AI 文案）
+// 舊 FLUX.1 / Qwen / Nemotron OCR 端點已下架，mock 一律回 404，
+// 任何程式再呼叫它們都會在測試中立刻失敗。
 // 控制端點（測試用）：
 // - POST /__mock__/fail429 { path, count }：讓該路徑先回 429 count 次再成功
 // - POST /__mock__/fail500 { path, count }：讓該路徑先回 500 count 次再成功（文案失敗不扣點驗證用）
+// - POST /__mock__/failStatus { path, count, status }：讓該路徑先回指定狀態碼 count 次（410/404 訊息驗證用）
+// - POST /__mock__/filtered { path, count }：genai 路徑回 finishReason=CONTENT_FILTERED count 次
 // - POST /__mock__/reset：清空計數與失敗設定
 // - GET /__mock__/counts：回傳各路徑呼叫次數
 // - GET /__mock__/last?path=...：回傳該路徑最後一次請求 body
@@ -14,20 +18,20 @@
 
 import http from "node:http";
 
-// 1x1 紅色 PNG（有效的最小圖片，回傳給呼叫端驗證 base64 解析）
-const TINY_PNG_B64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+// 1x1 JPEG（FLUX.2 Klein 官方文件記載回傳 JPEG base64，/9j/ 開頭）
+const TINY_JPEG_B64 =
+  "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwcJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==";
 
 const GENAI_PATHS = new Set([
-  "/v1/genai/black-forest-labs/flux.1-kontext-dev",
-  "/v1/genai/black-forest-labs/flux.1-schnell",
-  "/v1/genai/qwen/qwen-image-edit",
+  "/v1/genai/black-forest-labs/flux.2-klein-4b",
 ]);
 
 export function createMockServer() {
   const counts = new Map();
   const fail429 = new Map();
   const fail500 = new Map();
+  const failStatus = new Map();
+  const filtered = new Map();
   const lastBody = new Map();
 
   function bump(path) {
@@ -64,10 +68,20 @@ export function createMockServer() {
         fail500.set(body.path, Number(body.count ?? 1));
         return send(200, { ok: true });
       }
+      if (path === "/__mock__/failStatus" && req.method === "POST") {
+        failStatus.set(body.path, { count: Number(body.count ?? 1), status: Number(body.status ?? 410) });
+        return send(200, { ok: true });
+      }
+      if (path === "/__mock__/filtered" && req.method === "POST") {
+        filtered.set(body.path, Number(body.count ?? 1));
+        return send(200, { ok: true });
+      }
       if (path === "/__mock__/reset" && req.method === "POST") {
         counts.clear();
         fail429.clear();
         fail500.clear();
+        failStatus.clear();
+        filtered.clear();
         lastBody.clear();
         return send(200, { ok: true });
       }
@@ -94,6 +108,11 @@ export function createMockServer() {
         return send(401, { error: "invalid api key" });
       }
 
+      const fs = failStatus.get(path);
+      if (fs && fs.count > 0) {
+        fs.count -= 1;
+        return send(fs.status, { error: "mock forced status" });
+      }
       const remaining500 = fail500.get(path) ?? 0;
       if (remaining500 > 0) {
         fail500.set(path, remaining500 - 1);
@@ -110,12 +129,10 @@ export function createMockServer() {
         if (typeof body.prompt !== "string" || !body.prompt.trim()) {
           return send(400, { error: "prompt is required" });
         }
-        // 嚴格驗證（模擬真實端點的行為）：文生圖只接受 prompt，
-        // 圖片編輯只接受 prompt + image；多送欄位就回 422 extra_forbidden。
-        // 2026-12-03 真實端點就是這樣拒絕 aspect_ratio / seed 的。
-        const allowed = path.endsWith("flux.1-schnell")
-          ? ["prompt"]
-          : ["prompt", "image"];
+        // 嚴格驗證（依 build.nvidia.com flux.2-klein-4b API Reference）：
+        // 只接受文件記載的 8 個欄位；mode 僅 Image Generation / Image Editing；
+        // Image Editing 時 image 必填且為 data URI 陣列。
+        const allowed = ["mode", "prompt", "height", "width", "cfg_scale", "image", "samples", "steps"];
         const extra = Object.keys(body).filter((k) => !allowed.includes(k));
         if (extra.length) {
           return send(422, {
@@ -127,13 +144,25 @@ export function createMockServer() {
             })),
           });
         }
-        if (path.endsWith("kontext-dev") || path.endsWith("qwen-image-edit")) {
-          if (typeof body.image !== "string" || !body.image.length) {
-            return send(400, { error: "image is required" });
+        const mode = body.mode ?? "Image Generation";
+        if (mode !== "Image Generation" && mode !== "Image Editing") {
+          return send(422, { detail: [{ type: "enum", loc: ["body", "mode"], msg: "invalid mode" }] });
+        }
+        if (mode === "Image Editing") {
+          const imgs = body.image;
+          if (!Array.isArray(imgs) || imgs.length === 0 || imgs.some((x) => typeof x !== "string" || !x.startsWith("data:image/"))) {
+            return send(422, { detail: [{ type: "value_error", loc: ["body", "image"], msg: "image must be an array of data URIs" }] });
           }
         }
+        const filteredLeft = filtered.get(path) ?? 0;
+        if (filteredLeft > 0) {
+          filtered.set(path, filteredLeft - 1);
+          return send(200, {
+            artifacts: [{ base64: TINY_JPEG_B64, finishReason: "CONTENT_FILTERED" }],
+          });
+        }
         return send(200, {
-          artifacts: [{ base64: TINY_PNG_B64, seed: 42, finishReason: "SUCCESS" }],
+          artifacts: [{ base64: TINY_JPEG_B64, finishReason: "SUCCESS" }],
         });
       }
 
@@ -167,13 +196,15 @@ export function createMockServer() {
         });
       }
 
-      // OCR：OpenAI 相容 chat completions
-      if (body.model !== "nvidia/nemotron-ocr-v1") {
+      // AI OCR：視覺語言模型，OpenAI 相容 chat completions + image_url
+      if (body.model !== "nvidia/nemotron-3.5-super-vl-120b-a12b") {
         return send(400, { error: "unknown model" });
       }
       const messages = Array.isArray(body.messages) ? body.messages : [];
       const hasImage = messages.some((m) =>
-        Array.isArray(m.content) && m.content.some((c) => c.type === "image_url")
+        Array.isArray(m.content) && m.content.some(
+          (c) => c.type === "image_url" && typeof c.image_url?.url === "string" && c.image_url.url.startsWith("data:image/")
+        )
       );
       if (!hasImage) return send(400, { error: "image input required" });
       return send(200, {

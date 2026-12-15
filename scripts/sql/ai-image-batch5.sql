@@ -1,3 +1,5 @@
+-- 警告（2026-12-15）：本檔寫入的 flux.1-kontext-dev 已下架（410），
+-- 請勿再執行；模型遷移請用 ai-model-migration-2026-12-15.sql。
 -- AI 圖片工具批次 5 管理員設定 — FLUXKIT / Supabase Postgres（live 資料庫）
 -- 目標：ai_model_config 新增三筆（AI 物件移除、老照片上色、AI 風格轉換
 -- 的開關與單價，皆 50 點）。

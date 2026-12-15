@@ -203,7 +203,7 @@ AI 使用情況
 )}
 </h1>
 <p className="mt-1 text-sm font-medium text-[#475569]">
-真實 AI 運算（NVIDIA 託管 API：FLUX.1 Kontext / Schnell、Qwen Image Edit、Nemotron OCR）的呼叫統計與模型設定。
+真實 AI 運算（NVIDIA 託管 API：FLUX.2 Klein 4B 圖片生成／編輯、Nemotron 3.5 Super VL 圖片文字辨識）的呼叫統計與模型設定。FLUX.1 系列已於 2026-12-06 下架（410），勿再選用。
 </p>
 </div>
 

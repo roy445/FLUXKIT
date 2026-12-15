@@ -184,14 +184,15 @@ check("提示詞：四種風格預設互異且各自點名媒材，未知風格�
 });
 
 // ---------- AI 設定 / 伺服器接線 ----------
-check("AI 設定：三個工具在 AI_TOOL_DEFAULTS（50 點、啟用、兩個允許模型）", () => {
+check("AI 設定：三個工具在 AI_TOOL_DEFAULTS（50 點、啟用、FLUX.2 Klein 模型）", () => {
   const config = src("src/lib/ai/config.ts");
   for (const { id } of NEW_TOOLS) {
     assert.ok(config.includes(`"${id}"`), `AiToolId 須含 ${id}`);
     const block = config.slice(config.indexOf(`"${id}": {`), config.indexOf(`"${id}": {`) + 600);
     assert.ok(block.includes("creditCost: 50"), `${id} 預設 50 點`);
     assert.ok(block.includes("enabled: true"), `${id} 預設啟用`);
-    assert.ok(block.includes("qwen/qwen-image-edit"), `${id} 允許模型與擴圖一致`);
+    assert.ok(block.includes("black-forest-labs/flux.2-klein-4b"), `${id} 允許模型與擴圖一致`);
+    assert.ok(!block.includes("flux.1") && !block.includes("qwen"), `${id} 不可再允許已下架模型`);
   }
 });
 
@@ -202,7 +203,7 @@ check("伺服器：/api/ai/run 以白名單組裝三個工具提示詞，option 
   assert.ok(route.includes("colorizePrompt(option"));
   assert.ok(route.includes("stylePrompt(option"));
   assert.ok(route.includes("body.option"), "option 由請求讀取");
-  assert.ok(route.includes("ai_object_remove.png") && route.includes("ai_colorize.png") && route.includes("ai_style.png"));
+  assert.ok(route.includes("ai_object_remove") && route.includes("ai_colorize") && route.includes("ai_style"));
   // AI-only 工具的停用/未設定錯誤不可叫使用者改用不存在的本地模式
   assert.ok(route.includes("hasLocalMode"), "錯誤文案須區分有無本地模式");
 });

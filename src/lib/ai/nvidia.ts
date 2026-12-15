@@ -3,14 +3,19 @@
 // 僅供伺服器端使用（API route / server action），絕對不要在瀏覽器端 import。
 // API 金鑰只讀環境變數 NVIDIA_API_KEY，永遠不會傳給瀏覽器、不寫入 log、不進 git。
 //
-// 模型（2026-11-30 挑選，均為 NVIDIA 託管 API 上實際存在的模型）：
-// - black-forest-labs/flux.1-kontext-dev：圖片編輯／修復（img2img，輸入圖片 + 提示詞）
-// - black-forest-labs/flux.1-schnell：文生圖
-// - qwen/qwen-image-edit：圖片編輯（中文文字渲染較強），備用編輯模型
-// - nvidia/nemotron-ocr-v1：OCR（OpenAI 相容 chat completions，integrate.api.nvidia.com）
+// 模型（2026-12-15 緊急更換；舊模型已下架，實測回應如下）：
+// - black-forest-labs/flux.1-kontext-dev / flux.1-schnell / flux.1-dev：
+//   2026-12-06 end of life，託管端點回 410 Gone（2026-12-15 實測），禁用。
+// - qwen/qwen-image-edit：託管端點不存在（404），禁用。
+// - nvidia/nemotron-ocr-v1：不在 integrate /v1/models 清單，禁用。
+// 現用：
+// - black-forest-labs/flux.2-klein-4b：圖片生成＋圖片編輯（同一端點，
+//   mode 欄位區分；build.nvidia.com API Reference 記載的 schema）。
+// - nvidia/nemotron-3.5-super-vl-120b-a12b：視覺語言模型做 AI OCR
+//   （OpenAI 相容 chat completions + image_url data URI，官方範例形狀）。
 //
 // 注意：NVIDIA 託管 API 上沒有 Real-ESRGAN、LaMa、RMBG 這類模型，本專案
-// 不宣稱使用它們。FLUX.1 Kontext 是「生成式編輯」，不是真正的超解析度。
+// 不宣稱使用它們。FLUX.2 Klein 是「生成式編輯」，不是真正的超解析度。
 //
 // 字幕翻譯用的文字模型：nvidia/nemotron-3.5-bolt-e4b（chat completions）。
 // 2026-12-06 直接查 live /v1/models 清單確認它在列（同一份清單已無
@@ -18,29 +23,17 @@
 // 模型 ID 由管理員在功能設定填入，本檔案不寫死翻譯模型。
 
 export type NvidiaModelId =
-  | "black-forest-labs/flux.1-kontext-dev"
-  | "black-forest-labs/flux.1-schnell"
-  | "qwen/qwen-image-edit"
-  | "nvidia/nemotron-ocr-v1";
+  | "black-forest-labs/flux.2-klein-4b"
+  | "nvidia/nemotron-3.5-super-vl-120b-a12b";
 
 export const NVIDIA_MODELS: Record<NvidiaModelId, { label: string; kind: "image-edit" | "text-to-image" | "ocr"; endpoint: string }> = {
-  "black-forest-labs/flux.1-kontext-dev": {
-    label: "FLUX.1 Kontext-dev（圖片生成式編輯）",
+  "black-forest-labs/flux.2-klein-4b": {
+    label: "FLUX.2 Klein 4B（圖片生成＋生成式編輯）",
     kind: "image-edit",
-    endpoint: "/v1/genai/black-forest-labs/flux.1-kontext-dev",
+    endpoint: "/v1/genai/black-forest-labs/flux.2-klein-4b",
   },
-  "black-forest-labs/flux.1-schnell": {
-    label: "FLUX.1 Schnell（文生圖）",
-    kind: "text-to-image",
-    endpoint: "/v1/genai/black-forest-labs/flux.1-schnell",
-  },
-  "qwen/qwen-image-edit": {
-    label: "Qwen Image Edit（圖片編輯，中文渲染較強）",
-    kind: "image-edit",
-    endpoint: "/v1/genai/qwen/qwen-image-edit",
-  },
-  "nvidia/nemotron-ocr-v1": {
-    label: "Nemotron OCR（AI 文字辨識）",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+    label: "Nemotron 3.5 Super VL（AI 文字辨識）",
     kind: "ocr",
     endpoint: "/v1/chat/completions",
   },
@@ -132,7 +125,12 @@ function humanClientError(status: number): string {
     case 400:
       return "AI 服務拒絕請求：請檢查提示詞或圖片內容後再試";
     case 404:
-      return "AI 服務找不到對應功能，請稍後再試或聯繫管理員";
+      // 模型／端點不存在（多半是已下架或改名），不是使用者輸入的問題。
+      return "AI 服務找不到對應功能（可能已下架），請聯繫管理員";
+    case 410:
+      // Gone：上游已正式下架此模型（2026-12-06 FLUX.1 系列即如此）。
+      // 絕不能叫使用者檢查輸入——輸入沒有錯，是功能被拿掉了。
+      return "AI 服務已下架此功能，請聯繫管理員";
     case 422:
       return "AI 服務拒絕請求：輸入內容格式不符，請檢查提示詞或圖片後再試";
     default:
@@ -220,18 +218,38 @@ async function callNvidia(url: string, body: unknown, opts: NvidiaCallOptions = 
 }
 
 /** 從 NVIDIA 圖像生成回應中取出 base64 圖片（相容 artifacts / data 兩種形狀）。 */
-function extractImageBase64(data: unknown): string {
+function extractImageBase64(data: unknown): { base64: string; mime: string } {
   const d = data as Record<string, unknown>;
   const artifacts = d?.artifacts as Array<Record<string, unknown>> | undefined;
+  let base64: string | null = null;
   if (Array.isArray(artifacts) && typeof artifacts[0]?.base64 === "string") {
-    return artifacts[0].base64 as string;
+    // 官方 schema：artifacts[].finishReason 為 SUCCESS / ERROR / CONTENT_FILTERED。
+    // 被過濾或失敗時即使帶了 base64 也不是可用結果，必須拋錯讓呼叫端退款，
+    // 不能把過濾圖當成功結果扣點。
+    const finish = artifacts[0]?.finishReason;
+    if (typeof finish === "string" && finish !== "SUCCESS") {
+      throw new AiError(
+        "UPSTREAM",
+        finish === "CONTENT_FILTERED"
+          ? "AI 服務未生成圖片（內容可能被安全過濾），請調整描述或圖片後再試"
+          : "AI 服務未生成圖片，請稍後再試",
+        502
+      );
+    }
+    base64 = artifacts[0].base64 as string;
+  } else {
+    const arr = d?.data as Array<Record<string, unknown>> | undefined;
+    if (Array.isArray(arr) && typeof arr[0]?.b64_json === "string") {
+      base64 = arr[0].b64_json as string;
+    } else if (typeof d?.image === "string") {
+      base64 = d.image as string;
+    }
   }
-  const arr = d?.data as Array<Record<string, unknown>> | undefined;
-  if (Array.isArray(arr) && typeof arr[0]?.b64_json === "string") {
-    return arr[0].b64_json as string;
-  }
-  if (typeof d?.image === "string") return d.image as string;
-  throw new AiError("UPSTREAM", "AI 服務回應格式異常（未收到圖片）", 502);
+  if (!base64) throw new AiError("UPSTREAM", "AI 服務回應格式異常（未收到圖片）", 502);
+  // FLUX.2 Klein 官方文件記載回傳 JPEG（base64 以 /9j/ 開頭）；舊模型回 PNG。
+  // 以 magic bytes 判定實際格式，副檔名與 mime 都跟著真實內容走。
+  const mime = base64.startsWith("/9j/") ? "image/jpeg" : "image/png";
+  return { base64, mime };
 }
 
 export interface AiImageResult {
@@ -241,11 +259,18 @@ export interface AiImageResult {
 }
 
 /**
- * FLUX.1 Kontext / Qwen 圖片編輯：輸入圖片 base64 + 提示詞，回傳生成圖片。
- * 用途：AI 修復（遮罩區域重繪）、AI 增強（生成式細節強化）、AI 輔助去背。
+ * FLUX.2 Klein 圖片編輯：輸入圖片 base64 + 提示詞，回傳生成圖片。
+ * 用途：AI 修復（遮罩區域重繪）、AI 增強（生成式細節強化）、AI 輔助去背等。
+ * 請求形狀依 build.nvidia.com flux.2-klein-4b API Reference 與 NIM 文件：
+ * mode="Image Editing"（選此模式時 image 必填）、image 為 data URI 陣列
+ * （NIM 範例："image": ["data:image/jpeg;base64,..."]）。
+ * 不送 width/height/steps/cfg_scale：文件記載託管端點僅支援 1024 與
+ * steps<=4、cfg_scale=0，省略即用預設，避免嚴格驗證 422。
+ * 注意：官方文件對託管 Preview API 的 image 欄位另有 example_id 預置圖
+ * 說明，任意使用者圖片是否被託管端點接受需上線後實測（沙箱無金鑰）。
  */
 export async function editImageWithAi(opts: {
-  model: Extract<NvidiaModelId, "black-forest-labs/flux.1-kontext-dev" | "qwen/qwen-image-edit">;
+  model: Extract<NvidiaModelId, "black-forest-labs/flux.2-klein-4b">;
   imageBase64: string;
   imageMime?: string;
   prompt: string;
@@ -258,17 +283,19 @@ export async function editImageWithAi(opts: {
     ? opts.imageBase64
     : `data:${opts.imageMime ?? "image/png"};base64,${opts.imageBase64}`;
   const data = await callNvidia(`${aiBaseUrl()}${meta.endpoint}`, {
+    mode: "Image Editing",
     prompt: opts.prompt,
-    image: dataUrl,
+    image: [dataUrl],
   }, { maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug });
-  return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };
+  const img = extractImageBase64(data);
+  return { base64: img.base64, mime: img.mime, latencyMs: Date.now() - start };
 }
 
 /**
- * FLUX.1 Schnell 文生圖：提示詞 → 圖片。
- * 注意：此端點採嚴格驗證，只接受 prompt（2026-12-03 實測：
- * 多送 aspect_ratio / seed 會被 422 extra_forbidden 拒絕），
- * 所以請求只帶 prompt，不送任何額外欄位。
+ * FLUX.2 Klein 文生圖：提示詞 → 圖片（mode 預設 Image Generation）。
+ * 只送 prompt：託管端點採嚴格驗證（舊 Schnell 2026-12-03 實測多送欄位
+ * 會被 422 extra_forbidden 拒絕），width/height/steps/cfg_scale 省略
+ * 即用文件預設（1024x1024、steps 4、cfg_scale 0）。
  */
 export async function generateImageWithAi(opts: {
   prompt: string;
@@ -276,21 +303,22 @@ export async function generateImageWithAi(opts: {
   planSlug?: string;
 }): Promise<AiImageResult> {
   const start = Date.now();
-  const meta = NVIDIA_MODELS["black-forest-labs/flux.1-schnell"];
+  const meta = NVIDIA_MODELS["black-forest-labs/flux.2-klein-4b"];
   const data = await callNvidia(
     `${aiBaseUrl()}${meta.endpoint}`,
     { prompt: opts.prompt },
     { timeoutMs: 180_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
   );
-  return { base64: extractImageBase64(data), mime: "image/png", latencyMs: Date.now() - start };
+  const img = extractImageBase64(data);
+  return { base64: img.base64, mime: img.mime, latencyMs: Date.now() - start };
 }
 
 /**
  * 連線測試專用模型：輕量聊天模型。選它的原因——
  * - 免費端點現存（/v1/models 有列出），回傳只有幾個 token，是最便宜的真實呼叫；
  * - 會驗證金鑰（錯誤金鑰回 403），不像 GET /v1/models 沒有金鑰也回 200。
- * 注意：Nemotron OCR（nvidia/nemotron-ocr-v1）已不在免費端點的 /v1/models
- * 清單中，呼叫會 404，所以不拿 OCR 當測試。
+ * 注意：舊 Nemotron OCR（nvidia/nemotron-ocr-v1）已不在免費端點的
+ * /v1/models 清單中，呼叫會 404，所以不拿 OCR 當測試。
  */
 const CONNECTION_TEST_MODEL = "nvidia/nemotron-3.5-bolt-e4b";
 
@@ -306,7 +334,7 @@ export interface AiConnectionTestResult {
 export async function testNvidiaConnection(): Promise<AiConnectionTestResult> {
   const start = Date.now();
   const data = await callNvidia(
-    `${integrateBaseUrl()}${NVIDIA_MODELS["nvidia/nemotron-ocr-v1"].endpoint}`,
+    `${integrateBaseUrl()}/v1/chat/completions`,
     {
       model: CONNECTION_TEST_MODEL,
       messages: [{ role: "user", content: "Say OK" }],
@@ -413,7 +441,12 @@ export interface AiOcrResult {
 }
 
 /**
- * Nemotron OCR：圖片 → 文字（OpenAI 相容 chat completions）。
+ * AI OCR：圖片 → 文字。視覺語言模型（Nemotron 3.5 Super VL）走
+ * OpenAI 相容 chat completions，圖片以 image_url data URI 傳入——
+ * 與 build.nvidia.com 該模型官方範例（content 陣列：text + image_url）
+ * 及 NIM 文件「Pass local media inline as a base64 data URL」一致。
+ * max_tokens 拉高到 8192：此模型預設會思考，額度太小可能在輸出
+ * 辨識文字前就被思考內容吃完。
  */
 export async function ocrImageWithAi(opts: {
   imageBase64: string;
@@ -427,9 +460,9 @@ export async function ocrImageWithAi(opts: {
     ? opts.imageBase64
     : `data:${opts.imageMime ?? "image/png"};base64,${opts.imageBase64}`;
   const data = await callNvidia(
-    `${integrateBaseUrl()}${NVIDIA_MODELS["nvidia/nemotron-ocr-v1"].endpoint}`,
+    `${integrateBaseUrl()}${NVIDIA_MODELS["nvidia/nemotron-3.5-super-vl-120b-a12b"].endpoint}`,
     {
-      model: "nvidia/nemotron-ocr-v1",
+      model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
       messages: [
         {
           role: "user",
@@ -439,10 +472,10 @@ export async function ocrImageWithAi(opts: {
           ],
         },
       ],
-      max_tokens: 4096,
+      max_tokens: 8192,
       temperature: 0,
     },
-    { timeoutMs: 60_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
+    { timeoutMs: 120_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
   );
   const d = data as Record<string, unknown>;
   const choices = d?.choices as Array<Record<string, unknown>> | undefined;
