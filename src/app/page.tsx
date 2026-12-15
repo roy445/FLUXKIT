@@ -154,7 +154,7 @@ function GuestHome() {
                 custom={2}
                 className="mt-5 max-w-xl text-lg leading-relaxed text-[#334155] font-medium"
               >
-                圖片、影片、文件與音訊，一個平台完成所有處理。內建 <b>{TOOLS.length} 個真實處理工具</b>，包含圖片插值升頻與 4K 影片處理。本地工具全在瀏覽器端安全運算；AI 工具會將檔案傳送至 AI 服務處理。
+                圖片、影片、文件與音訊，一個平台完成所有處理。內建 <b>{TOOLS.length} 個真實處理工具</b>，包含圖片插值升頻與 4K 影片處理。本地工具全在瀏覽器端安全運算；AI 雲端工具會將檔案傳送至 AI 服務處理；人臉自動馬賽克的 AI 偵測在瀏覽器端執行，照片不上傳。
               </motion.p>
 
               <motion.div
@@ -407,7 +407,7 @@ function GuestHome() {
               </div>
               <h3 className="mt-5 text-xl font-black text-[#0F172A]">本地工具 100% 瀏覽器端隔離處理</h3>
               <p className="mt-2 text-sm leading-relaxed text-[#334155] font-medium">
-                本地工具的處理引擎（Canvas、FFmpeg.wasm、pdf-lib、SheetJS、JSZip）直接在您的瀏覽器沙盒中運作，檔案不離開裝置。AI 工具會將檔案傳送至 AI 服務處理。
+                本地工具的處理引擎（Canvas、FFmpeg.wasm、pdf-lib、SheetJS、JSZip）直接在您的瀏覽器沙盒中運作，檔案不離開裝置。AI 雲端工具會將檔案傳送至 AI 服務處理；人臉自動馬賽克的 AI 偵測在瀏覽器端執行，照片不上傳。
               </p>
             </div>
           </StaggerItem>

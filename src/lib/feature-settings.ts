@@ -1,4 +1,4 @@
-// 36 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 39 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -38,6 +38,9 @@ export const FEATURE_AI_COPYWRITE = "feature_ai_copywrite";
 export const FEATURE_VIDEO_CHROMAKEY = "feature_video_chromakey";
 export const FEATURE_VIDEO_STABILIZE = "feature_video_stabilize";
 export const FEATURE_VIDEO_FRAMES = "feature_video_frames";
+export const FEATURE_FACE_BLUR = "feature_face_blur";
+export const FEATURE_SIMILAR_PHOTOS = "feature_similar_photos";
+export const FEATURE_EXIF_STRIP = "feature_exif_strip";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -76,6 +79,9 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_VIDEO_CHROMAKEY,
   FEATURE_VIDEO_STABILIZE,
   FEATURE_VIDEO_FRAMES,
+  FEATURE_FACE_BLUR,
+  FEATURE_SIMILAR_PHOTOS,
+  FEATURE_EXIF_STRIP,
 ] as const;
 
 export interface SocialPreset {
@@ -346,6 +352,24 @@ export const DEFAULT_VIDEO_FRAMES: { enabled: boolean; pricePoints: number } = {
   pricePoints: 15,
 };
 
+/** 人臉自動馬賽克（2026-12-15）：每張照片點數。AI 偵測在瀏覽器端執行，照片不上傳。 */
+export const DEFAULT_FACE_BLUR: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 15,
+};
+
+/** 相似照片查找（2026-12-15）：每次比對點數（一次最多 100 張，視覺雜湊分群，非 AI）。 */
+export const DEFAULT_SIMILAR_PHOTOS: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 10,
+};
+
+/** 照片去 EXIF（2026-12-15）：每次去除點數（一次最多 50 張，驗證零中繼資料才扣點）。 */
+export const DEFAULT_EXIF_STRIP: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 5,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -407,4 +431,7 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_VIDEO_CHROMAKEY]: DEFAULT_VIDEO_CHROMAKEY,
   [FEATURE_VIDEO_STABILIZE]: DEFAULT_VIDEO_STABILIZE,
   [FEATURE_VIDEO_FRAMES]: DEFAULT_VIDEO_FRAMES,
+  [FEATURE_FACE_BLUR]: DEFAULT_FACE_BLUR,
+  [FEATURE_SIMILAR_PHOTOS]: DEFAULT_SIMILAR_PHOTOS,
+  [FEATURE_EXIF_STRIP]: DEFAULT_EXIF_STRIP,
 };

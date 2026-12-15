@@ -96,11 +96,14 @@ const EXPECTED_ADDED_AT: Record<string, string> = {
   "vid-chromakey": "2026-12-15",
   "vid-stabilize": "2026-12-15",
   "vid-frames": "2026-12-15",
+  "img-face-blur": "2026-12-15",
+  "img-similar": "2026-12-15",
+  "img-exif-strip": "2026-12-15",
 };
 
-check("登錄檔：只有 32 個工具有上線日期，日期與真實上線日一致", () => {
+check("登錄檔：只有 35 個工具有上線日期，日期與真實上線日一致", () => {
   const withDate = TOOLS.filter((t) => t.addedAt);
-  assert.equal(withDate.length, 32, "exactly 32 tools carry addedAt");
+  assert.equal(withDate.length, 35, "exactly 35 tools carry addedAt");
   for (const [id, date] of Object.entries(EXPECTED_ADDED_AT)) {
     assert.equal(getTool(id)?.addedAt, date, `${id} addedAt must be ${date}`);
     assert.ok(!getTool(id)?.comingSoon, `${id} must be usable, not comingSoon`);
@@ -119,7 +122,7 @@ check("登錄檔：靜態 isNew 旗標已完全移除（單一真相來源）", 
 });
 
 // ---------- 會員首頁「新功能」區：只顯示期限內的工具 ----------
-check("新功能區（2026-12-15）：32 個都在期限內，全部顯示", () => {
+check("新功能區（2026-12-15）：35 個都在期限內，全部顯示", () => {
   const list = TOOLS.filter((t) => isNewTool(t, 14, "2026-12-15") && !t.comingSoon);
   assert.deepEqual(
     list.map((t) => t.id).sort(),
@@ -130,17 +133,17 @@ check("新功能區（2026-12-15）：32 個都在期限內，全部顯示", () 
 check("新功能區隨時間自動縮小：過期工具自己消失", () => {
   const idsOn = (today: string) =>
     TOOLS.filter((t) => isNewTool(t, 14, today) && !t.comingSoon).map((t) => t.id);
-  // 12/16：12/1 上線的字幕與畫質提升到期（15 天），剩 30 個。
+  // 12/16：12/1 上線的字幕與畫質提升到期（15 天），剩 33 個。
   const dec16 = idsOn("2026-12-16");
-  assert.equal(dec16.length, 30);
+  assert.equal(dec16.length, 33);
   assert.ok(!dec16.includes("vid-subtitles") && !dec16.includes("vid-enhance"));
-  // 12/18：12/3 上線的浮水印三件套到期，剩 27 個。
+  // 12/18：12/3 上線的浮水印三件套到期，剩 30 個。
   const dec18 = idsOn("2026-12-18");
-  assert.equal(dec18.length, 27);
+  assert.equal(dec18.length, 30);
   assert.ok(!dec18.includes("img-watermark-remove"));
-  // 12/29：12/14 上線的壓縮三件套到期，只剩 12/15 上線的批次 1–6 二十二個（第 14 天）。
-  assert.equal(idsOn("2026-12-29").length, 22);
-  // 12/30：12/15 上線的二十二個也到期，整區清空（區會自動隱藏）。
+  // 12/29：12/14 上線的壓縮三件套到期，只剩 12/15 上線的批次 1–7 二十五個（第 14 天）。
+  assert.equal(idsOn("2026-12-29").length, 25);
+  // 12/30：12/15 上線的二十五個也到期，整區清空（區會自動隱藏）。
   assert.equal(idsOn("2026-12-30").length, 0);
 });
 

@@ -1,0 +1,22 @@
+-- 隱私工具批次 7 管理員設定 — FLUXKIT / Supabase Postgres（live 資料庫）
+-- 目標：systemSettings 新增三筆（人臉自動馬賽克、相似照片查找、照片去 EXIF 的開關與單價）。
+-- 執行位置：Supabase Dashboard → SQL Editor → 選 live 專案 → 貼上執行。
+-- 冪等：ON CONFLICT (key) DO NOTHING，已存在時不會覆寫管理員改過的值；可重複執行。
+-- 注意：程式讀不到此 key 時也會用 src/lib/feature-settings.ts 的同樣預設值；
+-- 此檔只是讓設定進資料庫、讓 /admin/features 顯示「已儲存」而非「預設值」。
+-- 工具本身由登錄檔 src/lib/tools.ts 播種（ensureSeed 時寫入 processing_tools），不需此檔。
+-- 計費：人臉自動馬賽克每張 15 點、相似照片查找每次 10 點、照片去 EXIF 每次 5 點；
+-- 伺服器端 /api/jobs 以此價計費（會員日／生日特惠與全站活動折扣照常套用）。
+
+insert into public.system_settings (key, value)
+values
+  ('feature_face_blur', '{"enabled": true, "pricePoints": 15}'::jsonb),
+  ('feature_similar_photos', '{"enabled": true, "pricePoints": 10}'::jsonb),
+  ('feature_exif_strip', '{"enabled": true, "pricePoints": 5}'::jsonb)
+on conflict (key) do nothing;
+
+-- 自我檢查：應回傳 3 列，enabled 皆為 true、pricePoints 依 key 排序為 5、15、10。
+select key, value ->> 'enabled' as enabled, value ->> 'pricePoints' as price_points
+from public.system_settings
+where key in ('feature_face_blur', 'feature_similar_photos', 'feature_exif_strip')
+order by key;

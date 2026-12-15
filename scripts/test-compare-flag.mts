@@ -20,7 +20,7 @@ function src(path: string) {
   return readFileSync(path, "utf-8");
 }
 
-// 恰好 11 個工具開旗標：輸出是同一張輸入圖的視覺修改版，比對能判斷效果。
+// 恰好 12 個工具開旗標：輸出是同一張輸入圖的視覺修改版，比對能判斷效果。
 const KEEP = [
   "img-upscale",
   "img-repair",
@@ -34,6 +34,8 @@ const KEEP = [
   "img-object-remove",
   "img-colorize",
   "img-style",
+  // 隱私批次 7（2026-12-15）：人臉遮罩輸出是同一張圖的視覺修改版，開比對。
+  "img-face-blur",
 ];
 
 // 明確不開的圖片工具：像素相同只換格式／尺寸／構圖不同／多張合併或拆分／
@@ -60,15 +62,18 @@ const NO_COMPARE_IMAGE = [
   "img-qr",
   "img-palette",
   "img-text",
+  // 隱私批次 7（2026-12-15）：相似查找多張分組、去 EXIF 像素相同，皆不開比對。
+  "img-similar",
+  "img-exif-strip",
 ];
 
-check("registry: 恰好 11 個工具開啟 compareBeforeAfter", () => {
+check("registry: 恰好 12 個工具開啟 compareBeforeAfter", () => {
   for (const id of KEEP) assert.equal(getTool(id)?.compareBeforeAfter, true, id);
   const flagged = TOOLS.filter((t) => t.compareBeforeAfter === true).map((t) => t.id);
-  assert.deepEqual(flagged.sort(), [...KEEP].sort(), "只能有這 11 個工具開旗標");
+  assert.deepEqual(flagged.sort(), [...KEEP].sort(), "只能有這 12 個工具開旗標");
 });
 
-check("registry: 明確不比對的 19 個圖片工具旗標皆為 falsy", () => {
+check("registry: 明確不比對的 21 個圖片工具旗標皆為 falsy", () => {
   for (const id of NO_COMPARE_IMAGE) {
     assert.ok(getTool(id), `${id} 應存在於工具註冊`);
     assert.ok(!getTool(id)?.compareBeforeAfter, `${id} 不應開啟比對`);

@@ -25,9 +25,9 @@ const src = (p: string) => readFileSync(p, "utf-8");
 const ids = (tools: { id: string }[]) => tools.map((t) => t.id);
 
 console.log("== 快速搜尋：工具總數 ==");
-check("TOOLS 共 93 個工具", () => {
-  assert.equal(TOOLS.length, 93);
-  assert.equal(searchTools("").length, 93);
+check("TOOLS 共 96 個工具", () => {
+  assert.equal(TOOLS.length, 96);
+  assert.equal(searchTools("").length, 96);
 });
 
 console.log("== 快速搜尋：精確／前綴／子字串 ==");

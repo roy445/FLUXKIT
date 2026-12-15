@@ -99,7 +99,7 @@ check("registry: 恰好六個工具支援區域（升頻/去背/特效/色調/�
   const expected = ["img-upscale", "img-bgremove", "img-effects", "img-tint", "img-threshold", "img-ocr"];
   for (const id of expected) assert.equal(getTool(id)?.supportsRegion, true, id);
   const imageTools = TOOLS.filter((t) => t.category === "image");
-  assert.equal(imageTools.length, 30); // 22（至 img-gif-compress）+ 圖片批次 1 五個 + AI 圖片批次 5 三個（皆不支援區域）
+  assert.equal(imageTools.length, 33); // 22（至 img-gif-compress）+ 圖片批次 1 五個 + AI 圖片批次 5 三個 + 隱私批次 7 三個（皆不支援區域）
   for (const t of imageTools) {
     if (!expected.includes(t.id)) assert.equal(t.supportsRegion ?? false, false, `${t.id} 不應支援區域`);
   }

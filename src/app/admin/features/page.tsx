@@ -38,6 +38,9 @@ import {
   FEATURE_VIDEO_CHROMAKEY,
   FEATURE_VIDEO_STABILIZE,
   FEATURE_VIDEO_FRAMES,
+  FEATURE_FACE_BLUR,
+  FEATURE_SIMILAR_PHOTOS,
+  FEATURE_EXIF_STRIP,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -45,7 +48,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 36 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 39 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -88,6 +91,9 @@ interface AllSettings {
   videoChromakey: { enabled: boolean; pricePoints: number };
   videoStabilize: { enabled: boolean; pricePoints: number };
   videoFrames: { enabled: boolean; pricePoints: number };
+  faceBlur: { enabled: boolean; pricePoints: number };
+  similarPhotos: { enabled: boolean; pricePoints: number };
+  exifStrip: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -128,6 +134,9 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_VIDEO_CHROMAKEY, "videoChromakey"],
   [FEATURE_VIDEO_STABILIZE, "videoStabilize"],
   [FEATURE_VIDEO_FRAMES, "videoFrames"],
+  [FEATURE_FACE_BLUR, "faceBlur"],
+  [FEATURE_SIMILAR_PHOTOS, "similarPhotos"],
+  [FEATURE_EXIF_STRIP, "exifStrip"],
 ];
 
 function clone<T>(v: T): T {
@@ -173,6 +182,9 @@ function defaultForm(): AllSettings {
     videoChromakey: clone(d[FEATURE_VIDEO_CHROMAKEY] as AllSettings["videoChromakey"]),
     videoStabilize: clone(d[FEATURE_VIDEO_STABILIZE] as AllSettings["videoStabilize"]),
     videoFrames: clone(d[FEATURE_VIDEO_FRAMES] as AllSettings["videoFrames"]),
+    faceBlur: clone(d[FEATURE_FACE_BLUR] as AllSettings["faceBlur"]),
+    similarPhotos: clone(d[FEATURE_SIMILAR_PHOTOS] as AllSettings["similarPhotos"]),
+    exifStrip: clone(d[FEATURE_EXIF_STRIP] as AllSettings["exifStrip"]),
   };
 }
 
@@ -1718,6 +1730,84 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("videoFrames", { ...form.videoFrames, pricePoints: v }, FEATURE_VIDEO_FRAMES)
+            }
+          />
+        </Section>
+        <Section
+          title="37. 人臉自動馬賽克"
+          where="圖片工具「人臉自動馬賽克」的開關與每張照片點數（AI 偵測在瀏覽器端執行，照片不上傳）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_FACE_BLUR]}
+          saved={!!saved[FEATURE_FACE_BLUR]}
+          saveFailed={!!saveFailed[FEATURE_FACE_BLUR]}
+          saving={!!saving[FEATURE_FACE_BLUR]}
+          onSave={() => saveSection(FEATURE_FACE_BLUR, form.faceBlur)}
+        >
+          <Toggle
+            label="啟用人臉自動馬賽克"
+            checked={form.faceBlur.enabled}
+            onChange={(v) =>
+              patch("faceBlur", { ...form.faceBlur, enabled: v }, FEATURE_FACE_BLUR)
+            }
+          />
+          <NumField
+            label="每張照片點數"
+            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.faceBlur.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("faceBlur", { ...form.faceBlur, pricePoints: v }, FEATURE_FACE_BLUR)
+            }
+          />
+        </Section>
+        <Section
+          title="38. 相似照片查找"
+          where="圖片工具「相似照片查找」的開關與每次比對點數（一次最多 100 張，視覺雜湊分群，非 AI；瀏覽器端處理）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_SIMILAR_PHOTOS]}
+          saved={!!saved[FEATURE_SIMILAR_PHOTOS]}
+          saveFailed={!!saveFailed[FEATURE_SIMILAR_PHOTOS]}
+          saving={!!saving[FEATURE_SIMILAR_PHOTOS]}
+          onSave={() => saveSection(FEATURE_SIMILAR_PHOTOS, form.similarPhotos)}
+        >
+          <Toggle
+            label="啟用相似照片查找"
+            checked={form.similarPhotos.enabled}
+            onChange={(v) =>
+              patch("similarPhotos", { ...form.similarPhotos, enabled: v }, FEATURE_SIMILAR_PHOTOS)
+            }
+          />
+          <NumField
+            label="每次比對點數"
+            hint="預設 10 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.similarPhotos.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("similarPhotos", { ...form.similarPhotos, pricePoints: v }, FEATURE_SIMILAR_PHOTOS)
+            }
+          />
+        </Section>
+        <Section
+          title="39. 照片去 EXIF"
+          where="圖片工具「照片去 EXIF」的開關與每次去除點數（一次最多 50 張，驗證零中繼資料才扣點，非 AI；瀏覽器端處理）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_EXIF_STRIP]}
+          saved={!!saved[FEATURE_EXIF_STRIP]}
+          saveFailed={!!saveFailed[FEATURE_EXIF_STRIP]}
+          saving={!!saving[FEATURE_EXIF_STRIP]}
+          onSave={() => saveSection(FEATURE_EXIF_STRIP, form.exifStrip)}
+        >
+          <Toggle
+            label="啟用照片去 EXIF"
+            checked={form.exifStrip.enabled}
+            onChange={(v) =>
+              patch("exifStrip", { ...form.exifStrip, enabled: v }, FEATURE_EXIF_STRIP)
+            }
+          />
+          <NumField
+            label="每次去除點數"
+            hint="預設 5 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.exifStrip.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("exifStrip", { ...form.exifStrip, pricePoints: v }, FEATURE_EXIF_STRIP)
             }
           />
         </Section>

@@ -34,6 +34,9 @@ import {
   DEFAULT_VIDEO_CHROMAKEY,
   DEFAULT_VIDEO_STABILIZE,
   DEFAULT_VIDEO_FRAMES,
+  DEFAULT_FACE_BLUR,
+  DEFAULT_SIMILAR_PHOTOS,
+  DEFAULT_EXIF_STRIP,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -71,6 +74,9 @@ import {
   FEATURE_VIDEO_CHROMAKEY,
   FEATURE_VIDEO_STABILIZE,
   FEATURE_VIDEO_FRAMES,
+  FEATURE_FACE_BLUR,
+  FEATURE_SIMILAR_PHOTOS,
+  FEATURE_EXIF_STRIP,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -125,6 +131,9 @@ export const getAiCopywriteSettings = () => getFeatureSetting(FEATURE_AI_COPYWRI
 export const getVideoChromakeySettings = () => getFeatureSetting(FEATURE_VIDEO_CHROMAKEY, DEFAULT_VIDEO_CHROMAKEY);
 export const getVideoStabilizeSettings = () => getFeatureSetting(FEATURE_VIDEO_STABILIZE, DEFAULT_VIDEO_STABILIZE);
 export const getVideoFramesSettings = () => getFeatureSetting(FEATURE_VIDEO_FRAMES, DEFAULT_VIDEO_FRAMES);
+export const getFaceBlurSettings = () => getFeatureSetting(FEATURE_FACE_BLUR, DEFAULT_FACE_BLUR);
+export const getSimilarPhotosSettings = () => getFeatureSetting(FEATURE_SIMILAR_PHOTOS, DEFAULT_SIMILAR_PHOTOS);
+export const getExifStripSettings = () => getFeatureSetting(FEATURE_EXIF_STRIP, DEFAULT_EXIF_STRIP);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

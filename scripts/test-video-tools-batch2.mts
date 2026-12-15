@@ -1,6 +1,6 @@
 // 影片工具批次 2 測試（2026-12-15）：影片畫面裁切、影片倒放、字幕燒錄、影片封面製作。
 // 執行：npm run test:video-tools-batch2
-// 涵蓋：登錄（93 工具、價格、addedAt、無 AI 標示、無比對滑桿）、裁切幾何、
+// 涵蓋：登錄（96 工具、價格、addedAt、無 AI 標示、無比對滑桿）、裁切幾何、
 // 倒放分段計畫與上限、SRT/VTT 解析（含格式錯誤不扣點的白話錯誤）、
 // ASS 字幕顏色、後台設定預設、/api/jobs 伺服器端計價接線、公開設定 API、
 // 工作區接線（客製化元件、render-before-charge、誠實文案、無模型名）。
@@ -53,8 +53,8 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-check("總數：TOOLS 共 93 個工具（90 + 影片批次 6 三個）", () => {
-  assert.equal(TOOLS.length, 93);
+check("總數：TOOLS 共 96 個工具（93 + 隱私批次 7 三個）", () => {
+  assert.equal(TOOLS.length, 96);
   const ids = TOOLS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, "工具 id 不可重複");
 });
@@ -285,8 +285,8 @@ check("接線：四個工作區皆 render-before-charge、無模型名、倒放�
   assert.ok(src("src/lib/engine/video-tools.ts").includes("assertReverseAllowed"));
 });
 
-check("文案：全站工具數處處都是 93", () => {
-  assert.ok(src("src/lib/festival.ts").includes("93 個真實檔案處理工具"));
+check("文案：全站工具數處處都是 96", () => {
+  assert.ok(src("src/lib/festival.ts").includes("96 個真實檔案處理工具"));
   assert.ok(!src("src/lib/festival.ts").includes("90 個"));
 });
 

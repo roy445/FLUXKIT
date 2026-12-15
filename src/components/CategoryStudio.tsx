@@ -30,6 +30,9 @@ import { StyleWorkspace } from "./StyleWorkspace";
 import { ChromaKeyWorkspace } from "./ChromaKeyWorkspace";
 import { StabilizeWorkspace } from "./StabilizeWorkspace";
 import { FramesWorkspace } from "./FramesWorkspace";
+import { FaceBlurWorkspace } from "./FaceBlurWorkspace";
+import { SimilarPhotosWorkspace } from "./SimilarPhotosWorkspace";
+import { ExifStripWorkspace } from "./ExifStripWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -109,8 +112,9 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
                 四個工具（裁切／倒放／字幕燒錄／封面）、音訊批次 3 四個工具
                 （逐字稿／降噪／變聲／波形圖）與文件批次 4 三個工具
                 （PDF 加頁碼／Markdown 轉換／AI 文案）與 AI 圖片批次 5
-                三個工具（物件移除／老照片上色／風格轉換）與影片批次 6
-                三個工具（綠幕去背／畫面穩定／抽幀打包）沒有通用引擎實作，
+                三個工具（物件移除／老照片上色／風格轉換）、影片批次 6
+                三個工具（綠幕去背／畫面穩定／抽幀打包）與隱私批次 7
+                三個工具（人臉馬賽克／相似照片／去 EXIF）沒有通用引擎實作，
                 必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
@@ -168,6 +172,12 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <StabilizeWorkspace key={tool.id} />
             ) : tool.id === "vid-frames" ? (
               <FramesWorkspace key={tool.id} />
+            ) : tool.id === "img-face-blur" ? (
+              <FaceBlurWorkspace key={tool.id} />
+            ) : tool.id === "img-similar" ? (
+              <SimilarPhotosWorkspace key={tool.id} />
+            ) : tool.id === "img-exif-strip" ? (
+              <ExifStripWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}
