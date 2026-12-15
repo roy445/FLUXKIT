@@ -1,19 +1,21 @@
 // 文字 AI 用量計價的伺服器端結算（AI 文案、字幕翻譯、字幕檔翻譯、AI OCR 共用）。
 //
-// 扣點流程（與固定價工具同一套「先扣、失敗退款」原子模式）：
-// 1. 執行前以「單次上限走完折扣鏈」的最高可能結算價預扣（hold），
-//    餘額不足就不執行——實際價因此永遠不會超過預扣額，不會扣成負數，
-//    也不會出現「做完了才發現點數不夠」的情況。並行請求各自預扣，
-//    免費 API 額度不會被平行請求繞過餘額檢查吃掉。
-// 2. 成功後以真實用量（或字元估算備援）算實際價，退回預扣差額；
-//    差額為 0 時寫一筆 0 點帳本備註，讓帳本看得到實際扣點。
-// 3. 失敗全額退回預扣額，生日特惠次數一併歸還（與固定價相同）。
-// 生日特惠：預扣時先原子預約一次；結算時若實際價沒有用到生日特惠
-// （原價未超過生日上限、或會員日價更低），把次數歸還，不白白消耗。
-// 使用者帳本只寫點數；token 數只進 ai_usage（後台查看）。
+// 扣點流程（2026-12-15 修正：不再預扣上限價，低餘額使用者也能用）：
+// 1. 執行前預扣「預估點數」E——與 /api/ai/estimate 顯示給使用者的預估
+//    同一份估算、同一條折扣鏈（全站活動／會員日／生日特惠），
+//    餘額 ≥ E 即可執行（餘額剛好等於預估也能跑），不足回 402 不扣點。
+// 2. 成功後以真實用量（或字元估算備援）算實際價 A 結算：
+//    A ≤ E 退回差額 E−A；A > E 補扣 min(A−E, 剩餘餘額)，
+//    補不滿的差額免除、餘額永不扣成負數，免除金額只記錄在
+//    ai_usage（後台查看），使用者帳本只寫實際扣點、不寫免除。
+// 3. 失敗全額退回預扣額 E，生日特惠次數一併歸還（與固定價相同）。
+// 生日特惠：預約判斷仍看「最高可能結算價」是否會消耗次數
+// （實際價可能高於預估、結算時才用到生日上限，必須先預約到次數）；
+// 結算時若實際價沒有用到生日特惠，把次數歸還，不白白消耗。
+// 使用者帳本只寫點數；token 數與免除差額只進 ai_usage（後台查看）。
 import { db } from "@/db";
 import { aiUsage } from "@/db/schema";
-import { ensureWallet, spendCredits, refundCredits, recordCreditNote } from "@/lib/auth";
+import { ensureWallet, spendCredits, spendCreditsUpTo, refundCredits, recordCreditNote } from "@/lib/auth";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
 import {
@@ -34,9 +36,9 @@ export interface PreparedTokenCharge {
   label: string;
   settings: TokenPricingSettings;
   campaignState: ActiveCampaignState;
-  /** 預扣點數（最高可能結算價） */
+  /** 預扣點數 = 預估點數 E（與使用者看到的預估相同） */
   holdPoints: number;
-  /** 執行前預估點數（折扣後，僅供顯示與帳本說明） */
+  /** 執行前預估點數（折扣後）＝預扣額 */
   estimatedPoints: number;
   birthdayUseReserved: boolean;
   /** 生日預約失敗（並行搶光）：結算時不得再假設生日特惠可用 */
@@ -45,7 +47,7 @@ export interface PreparedTokenCharge {
 }
 
 /**
- * 準備用量計價：算預扣額、預約生日次數、檢查餘額。
+ * 準備用量計價：算預估點數 E、視需要預約生日次數、檢查餘額 ≥ E。
  * 餘額不足回 ok:false（呼叫端回 402），生日次數已歸還。
  */
 export async function prepareTokenCharge(input: {
@@ -60,7 +62,19 @@ export async function prepareTokenCharge(input: {
 > {
   const { user, settings, campaignState } = input;
   const todayStr = taipeiDateString();
-  let hold = calculateTokenHoldPoints({
+  const priceEstimate = (birthdayToday: boolean, birthdayUsesLeft: number) =>
+    calculateTokenFinalPrice({
+      totalTokens: input.estimatedTokens,
+      settings,
+      campaignState,
+      planSlug: user.planSlug,
+      birthdayToday,
+      birthdayUsesLeft,
+    });
+  let estimated = priceEstimate(user.isBirthdayToday, user.birthdayUsesLeft);
+  // 生日次數預約看最高可能結算價：實際價高於預估時結算可能才用到
+  // 生日上限，先預約到次數才不會結算時無次數可用（或白白消耗）。
+  const capChain = calculateTokenHoldPoints({
     settings,
     campaignState,
     planSlug: user.planSlug,
@@ -69,33 +83,20 @@ export async function prepareTokenCharge(input: {
   });
   let birthdayUseReserved = false;
   let birthdayUnavailable = false;
-  if (hold.member.consumesBirthdayUse) {
+  if (capChain.member.consumesBirthdayUse || estimated.member.consumesBirthdayUse) {
     birthdayUseReserved = await reserveBirthdayDayUse(user.id, todayStr);
     if (!birthdayUseReserved) {
       birthdayUnavailable = true;
-      hold = calculateTokenHoldPoints({
-        settings,
-        campaignState,
-        planSlug: user.planSlug,
-        birthdayToday: false,
-        birthdayUsesLeft: 0,
-      });
+      estimated = priceEstimate(false, 0);
     }
   }
-  const estimated = calculateTokenFinalPrice({
-    totalTokens: input.estimatedTokens,
-    settings,
-    campaignState,
-    planSlug: user.planSlug,
-    birthdayToday: birthdayUseReserved ? true : user.isBirthdayToday,
-    birthdayUsesLeft: birthdayUnavailable ? 0 : birthdayUseReserved ? Math.max(1, user.birthdayUsesLeft) : user.birthdayUsesLeft,
-  });
+  const estimatedPoints = estimated.finalPoints;
   const wallet = await ensureWallet(user.id);
-  if (wallet.balance < hold.finalPoints) {
+  if (wallet.balance < estimatedPoints) {
     if (birthdayUseReserved) await releaseBirthdayDayUse(user.id, todayStr).catch(() => {});
     return {
       ok: false,
-      error: `點數不足：${input.label}依實際用量計算，目前餘額 ${wallet.balance} 點，請先補充點數再試（沒有扣點）`,
+      error: `點數不足：${input.label}預估約 ${estimatedPoints} 點，目前餘額 ${wallet.balance} 點，請先補充點數再試（沒有扣點）`,
       balance: wallet.balance,
     };
   }
@@ -105,8 +106,8 @@ export async function prepareTokenCharge(input: {
       label: input.label,
       settings,
       campaignState,
-      holdPoints: hold.finalPoints,
-      estimatedPoints: estimated.finalPoints,
+      holdPoints: estimatedPoints,
+      estimatedPoints,
       birthdayUseReserved,
       birthdayUnavailable,
       todayStr,
@@ -114,7 +115,7 @@ export async function prepareTokenCharge(input: {
   };
 }
 
-/** 預扣最高可能結算價；失敗（並行搶點數）時歸還生日次數。 */
+/** 預扣預估點數 E；失敗（並行搶點數）時歸還生日次數。 */
 export async function spendTokenHold(
   charge: PreparedTokenCharge,
   userId: string,
@@ -134,15 +135,21 @@ export async function spendTokenHold(
 }
 
 export interface SettledTokenCharge {
+  /** 使用者實際被扣的總點數（預扣 ± 結算差額；免除後可能低於應收價） */
   finalPoints: number;
+  /** 依實際用量算出的應收價 A（折扣鏈後、免除前） */
+  duePoints: number;
+  /** 應收但因餘額不足免除的點數（0 = 全額收齊；只進後台紀錄） */
+  shortfallPoints: number;
   balance: number;
   memberNote: string;
 }
 
 /**
- * 成功結算：實際價 = 用量原價 → 活動 → 會員定價，退回預扣差額。
- * 實際價以預扣額為天花板夾限（折扣鏈單調，理論上不會觸發；
- * 純粹防設定在執行途中被改動時超扣）。
+ * 成功結算：實際價 A = 用量原價 → 活動 → 會員定價，與預扣額 E 多退少補。
+ * A ≤ E 退回差額；A > E 原子補扣最多剩餘餘額，補不滿的差額免除
+ * （shortfallPoints 回傳給呼叫端寫入 ai_usage 後台紀錄），
+ * 餘額永不扣成負數。使用者帳本只寫實際扣點。
  */
 export async function settleTokenCharge(input: {
   charge: PreparedTokenCharge;
@@ -151,41 +158,64 @@ export async function settleTokenCharge(input: {
   usage: TokenUsage;
 }): Promise<SettledTokenCharge> {
   const { charge, user } = input;
-  const priced = calculateTokenFinalPrice({
-    totalTokens: input.usage.totalTokens,
-    settings: charge.settings,
-    campaignState: charge.campaignState,
-    planSlug: user.planSlug,
-    birthdayToday: charge.birthdayUseReserved ? true : user.isBirthdayToday,
-    birthdayUsesLeft: charge.birthdayUnavailable
+  const priceActual = (birthdayToday: boolean, birthdayUsesLeft: number) =>
+    calculateTokenFinalPrice({
+      totalTokens: input.usage.totalTokens,
+      settings: charge.settings,
+      campaignState: charge.campaignState,
+      planSlug: user.planSlug,
+      birthdayToday,
+      birthdayUsesLeft,
+    });
+  let priced = priceActual(
+    charge.birthdayUseReserved ? true : user.isBirthdayToday,
+    charge.birthdayUnavailable
       ? 0
       : charge.birthdayUseReserved
         ? Math.max(1, user.birthdayUsesLeft)
         : user.birthdayUsesLeft,
-  });
-  const finalPoints = Math.min(priced.finalPoints, charge.holdPoints);
-  const diff = charge.holdPoints - finalPoints;
+  );
+  if (priced.member.consumesBirthdayUse && !charge.birthdayUseReserved) {
+    // 防禦：沒有預約到生日次數就不得在結算時消耗（正常流程預約判斷
+    // 已涵蓋最高可能結算價，此分支理論上不會觸發）。
+    priced = priceActual(false, 0);
+  }
+  const duePoints = priced.finalPoints;
+  const estimatedPoints = charge.holdPoints;
+  let finalPoints: number;
+  let shortfallPoints = 0;
   let balance: number;
-  if (diff > 0) {
+  if (duePoints < estimatedPoints) {
+    const refund = estimatedPoints - duePoints;
+    finalPoints = duePoints;
     balance =
       (await refundCredits(
         user.id,
-        diff,
+        refund,
         input.jobId,
-        `${charge.label}結算：實際 ${finalPoints} 點，退回差額 ${diff} 點`,
+        `${charge.label}結算：實際 ${finalPoints} 點，退回差額 ${refund} 點`,
       )) ?? (await ensureWallet(user.id)).balance;
-  } else {
+  } else if (duePoints === estimatedPoints) {
+    finalPoints = duePoints;
     balance = await recordCreditNote(
       user.id,
       input.jobId,
       `${charge.label}結算：實際 ${finalPoints} 點`,
     );
+  } else {
+    const extraDue = duePoints - estimatedPoints;
+    const extra = await spendCreditsUpTo(user.id, extraDue, input.jobId, (charged) =>
+      `${charge.label}結算：實際 ${estimatedPoints + charged} 點，補扣差額 ${charged} 點`,
+    );
+    finalPoints = estimatedPoints + extra.charged;
+    shortfallPoints = duePoints - finalPoints;
+    balance = extra.balance;
   }
   if (charge.birthdayUseReserved && !priced.member.consumesBirthdayUse) {
     await releaseBirthdayDayUse(user.id, charge.todayStr).catch(() => {});
     charge.birthdayUseReserved = false;
   }
-  return { finalPoints, balance, memberNote: priced.member.note };
+  return { finalPoints, duePoints, shortfallPoints, balance, memberNote: priced.member.note };
 }
 
 /** 失敗全額退款並歸還生日次數（呼叫端負責任務狀態原子轉移，確保只退一次）。 */
@@ -223,14 +253,26 @@ export interface AiUsageRow {
   creditsCharged: number;
   error?: string | null;
   usage?: TokenUsage | null;
+  /** 結算免除差額（後台查看）：>0 時寫入 error 欄位備註，使用者看不到 */
+  shortfallPoints?: number;
+  /** 免除備註用：執行前預估點數 E */
+  estimatedPoints?: number;
+  /** 免除備註用：依實際用量應收點數 A */
+  duePoints?: number;
 }
 
 /**
  * 寫入 ai_usage（含 token 數，後台查看）。舊資料庫尚未補 token 欄位時
  * 第一次 insert 會失敗，自動退回不寫 token 欄位再試一次，
  * 讓部署順序不影響主流程；用量紀錄失敗永遠不拖垮主流程。
+ * 結算差額免除（餘額不足補不滿）記錄在 error 欄位備註，
+ * 後台 AI 用量頁看得到，使用者介面與帳本都不顯示免除。
  */
 export async function logAiUsage(row: AiUsageRow): Promise<void> {
+  const shortfallNote =
+    row.shortfallPoints && row.shortfallPoints > 0
+      ? `結算差額免除：預估 ${row.estimatedPoints ?? 0} 點、應收 ${row.duePoints ?? row.creditsCharged + row.shortfallPoints} 點，餘額不足僅收 ${row.creditsCharged} 點，免除 ${row.shortfallPoints} 點`
+      : null;
   const base = {
     userId: row.userId,
     toolId: row.toolId,
@@ -240,7 +282,7 @@ export async function logAiUsage(row: AiUsageRow): Promise<void> {
     inputBytes: row.inputBytes,
     outputBytes: row.outputBytes,
     creditsCharged: row.creditsCharged,
-    error: row.error ?? null,
+    error: row.error ?? shortfallNote,
   };
   try {
     await db.insert(aiUsage).values({

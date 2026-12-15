@@ -124,8 +124,9 @@ export async function POST(req: Request) {
   }
 
   // 點數（伺服器端重新計算，不信任前端傳來的數字）。
-  // AI OCR 依實際用量計價（費率後台第 44 區調整）：預扣最高可能結算價，
-  // 成功後結算退差額。圖片 AI 工具沒有用量回報，維持固定價。
+  // AI OCR 依實際用量計價（費率後台第 44 區調整）：預扣預估點數
+  // （餘額 ≥ 預估即可），成功後多退少補（補扣以剩餘餘額為上限、
+  // 差額免除）。圖片 AI 工具沒有用量回報，維持固定價。
   const campaignState = await getActiveCampaignState();
   const todayStr = taipeiDateString();
   let charge: PreparedTokenCharge | null = null;
@@ -274,7 +275,7 @@ export async function POST(req: Request) {
       const usage = resolveTokenUsage(out.usage, prompt, out.text);
       const settled = await settleTokenCharge({ charge: charge!, user, jobId: job.id, usage });
       await db.update(processingJobs).set({ creditsCharged: settled.finalPoints }).where(eq(processingJobs.id, job.id));
-      await logAiUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: textBytes, creditsCharged: settled.finalPoints, usage });
+      await logAiUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: textBytes, creditsCharged: settled.finalPoints, usage, shortfallPoints: settled.shortfallPoints, estimatedPoints: charge!.estimatedPoints, duePoints: settled.duePoints });
       return NextResponse.json({ ok: true, jobId: job.id, kind: "text", text: out.text, creditsCharged: settled.finalPoints, estimatedPoints: charge!.estimatedPoints, balance: settled.balance });
     }
 

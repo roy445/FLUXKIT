@@ -29,8 +29,9 @@ import {
 // AI 文案產生（文件工具批次 4，2026-12-15）：主題 + 類型 + 語氣 + 長度 → 文案。
 // 與字幕翻譯同一條伺服器端 AI 文字路徑（模型由管理員在 /admin/features 第 33 區設定，
 // 預設為已驗證的文字模型；模型留空時功能停用，絕不放行未驗證模型）。
-// 計費：依實際用量計算（費率後台第 44 區調整）。執行前預扣最高可能
-// 結算價，成功後退回差額；任何失敗（未設定、點數不足、模型錯誤、
+// 計費：依實際用量計算（費率後台第 44 區調整）。執行前預扣預估
+// 點數（餘額 ≥ 預估即可），成功後依實際用量多退少補（補扣以剩餘
+// 餘額為上限、差額免除）；任何失敗（未設定、點數不足、模型錯誤、
 // 回應為空）都不扣點、預扣全額退回。絕不回傳範本文案充數，錯誤一律白話。
 export const maxDuration = 120;
 
@@ -78,8 +79,9 @@ export async function POST(req: Request) {
   }
 
   // 點數（伺服器端重新計算，不信任前端傳來的數字）：依實際用量計價，
-  // 執行前預扣最高可能結算價（活動/會員日/生日折扣照常套用），
-  // 成功後依真實用量結算退差額。預估以主題+自訂需求與所選長度推算。
+  // 執行前預扣預估點數（與 /api/ai/estimate 顯示相同，活動/會員日/
+  // 生日折扣照常套用），成功後依真實用量多退少補。
+  // 預估以主題+自訂需求與所選長度推算。
   const { system, user: userPrompt } = buildCopywritePrompt(input);
   const outputChars =
     input.type === "title"
@@ -201,6 +203,9 @@ export async function POST(req: Request) {
       outputBytes,
       creditsCharged: settled.finalPoints,
       usage,
+      shortfallPoints: settled.shortfallPoints,
+      estimatedPoints: charge.estimatedPoints,
+      duePoints: settled.duePoints,
     });
     await db.insert(notifications).values({
       userId: user.id,

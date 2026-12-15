@@ -9,6 +9,9 @@
 //   3. 本腳本：DATABASE_URL=... node scripts/cdp-ai-token-pricing.mjs [baseUrl]
 // 驗證：執行前預估點數、完成後實際點數 = 公式、500k 用量 → 上限 150 點、
 // AI 失敗不扣點、公開頁面無 token 字眼、1440/390 無水平溢出、零頁面錯誤。
+// 低餘額情境（2026-12-15 預扣修正）：餘額剛好等於預估（10 點）可跑小工作、
+// 巨大用量+低餘額最多扣光餘額且差額免除記錄後台、餘額<預估才 402、
+// 失敗全額退款。
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -75,7 +78,7 @@ class CDP {
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("需要 DATABASE_URL（與 app server 相同）");
-  // 註冊測試使用者並把餘額補到 1000（預扣上限 150 需要足夠餘額）
+  // 註冊測試使用者並把餘額補到 1000（驗證足額補扣與上限 150）
   const email = `cdp-token-${Date.now()}@test.local`;
   const password = "cdp-test-password-1";
   const reg = await fetch(`${BASE}/api/auth/register`, {
@@ -163,8 +166,16 @@ async function main() {
         `errors=${st.errors} scrollW=${st.scrollW} innerW=${st.innerW}`);
       check(`${tag}：公開頁面無 token/模型字眼`, !/token|FLUX\.|Klein|Nemotron|NVIDIA|Qwen/i.test(st.text));
     }
-    async function login(sessionId) {
-      await evaljs(sessionId, `fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ${JSON.stringify(email)}, password: ${JSON.stringify(password)} }) }).then(r => r.status)`);
+    async function login(sessionId, em = email) {
+      await evaljs(sessionId, `fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ${JSON.stringify(em)}, password: ${JSON.stringify(password)} }) }).then(r => r.status)`);
+    }
+    async function fillTopic(sessionId) {
+      await evaljs(sessionId, `(() => {
+        const el = document.querySelector('[data-testid="copywrite-topic"]');
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(el, "新開的咖啡店");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
     }
 
     for (const width of [1440, 390]) {
@@ -258,6 +269,87 @@ async function main() {
         await closePage(p);
       }
     }
+
+    // ---- 低餘額使用者：預扣預估價（餘額 ≥ 預估即可執行）----
+    const lowEmail = `cdp-token-low-${Date.now()}@test.local`;
+    const lowReg = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: BASE },
+      body: JSON.stringify({ email: lowEmail, password, name: "CDP 低餘額" }),
+    });
+    if (!lowReg.ok) throw new Error(`低餘額使用者註冊失敗 ${lowReg.status}: ${await lowReg.text()}`);
+    const setLowBalance = (n) =>
+      pool.query(
+        "update credit_wallets set balance = $2 where user_id = (select id from users where email = $1)",
+        [lowEmail, n],
+      );
+    for (const width of [1440, 390]) {
+      await mockPost("/__mock__/reset");
+      const p = await openPage("/tools/document/doc-ai-copy", width);
+      await login(p.sessionId, lowEmail);
+      async function reloadCopywrite() {
+        await cdp.send("Page.navigate", { url: `${BASE}/tools/document/doc-ai-copy` }, p.sessionId);
+        await waitFor(p.sessionId, "文案主題");
+        await fillTopic(p.sessionId);
+        return waitFor(p.sessionId, "預估約 10 點", 15000);
+      }
+      // (a) 餘額剛好等於預估 10 點：小工作（700 用量）可跑完、扣 10 點
+      await setLowBalance(10);
+      const estA = await reloadCopywrite();
+      await setUsage(700);
+      await clickButton(p.sessionId, "產生文案");
+      const doneA = await waitFor(p.sessionId, "實際扣除 10 點", 60000);
+      const balA = await balance(p.sessionId);
+      check(`低餘額 ${width}：餘額=預估 10 點可跑小工作`, estA && doneA && balA === 0,
+        `est=${estA} done=${doneA} balance=${balA}`);
+      // (b) 巨大用量（應收上限 150）+ 餘額 10：最多扣 10、餘額歸零不負數
+      await setLowBalance(10);
+      await reloadCopywrite();
+      await setUsage(500000);
+      await clickButton(p.sessionId, "產生文案");
+      const doneB = await waitFor(p.sessionId, "實際扣除 10 點", 60000);
+      const balB = await balance(p.sessionId);
+      check(`低餘額 ${width}：巨大用量最多扣光餘額、差額免除`, doneB && balB === 0,
+        `done=${doneB} balance=${balB}`);
+      // (d) 餘額 5 < 預估 10：402、不扣點（伺服器端直接驗證）
+      await setLowBalance(5);
+      await reloadCopywrite();
+      const { value: status402 } = await evaljs(p.sessionId,
+        `fetch("/api/ai/copywrite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ topic: "新開的咖啡店", type: "social", tone: "warm", length: "medium" }) }).then(r => r.status)`);
+      const balD = await balance(p.sessionId);
+      check(`低餘額 ${width}：餘額<預估才回 402 且不扣點`, status402 === 402 && balD === 5,
+        `status=${status402} balance=${balD}`);
+      // (e) AI 失敗：預扣全額退款
+      await setLowBalance(10);
+      await reloadCopywrite();
+      await mockPost("/__mock__/fail500", { path: "/v1/chat/completions", count: 20 });
+      await clickButton(p.sessionId, "產生文案");
+      const failedE = await waitFor(p.sessionId, "沒有扣點", 90000);
+      const balE = await balance(p.sessionId);
+      check(`低餘額 ${width}：AI 失敗預扣全額退款`, failedE && balE === 10,
+        `failed=${failedE} balance=${balE}`);
+      await mockPost("/__mock__/reset");
+      checkCommon(`低餘額 doc-ai-copy ${width}`, await pageState(p.sessionId));
+      await closePage(p);
+    }
+    // 免除差額只記錄後台（ai_usage），使用者帳本不出現免除字眼、餘額不曾為負
+    const lowUsage = await pool.query(
+      `select total_tokens, credits_charged, error from ai_usage
+       where user_id = (select id from users where email = $1) and status = 'success' order by created_at`,
+      [lowEmail],
+    );
+    check("ai_usage：差額免除有記錄（應收 150、僅收 10、免除 140）",
+      lowUsage.rows.some((r) => r.total_tokens === 500000 && r.credits_charged === 10 &&
+        (r.error ?? "").includes("結算差額免除") && (r.error ?? "").includes("免除 140 點")),
+      JSON.stringify(lowUsage.rows));
+    const lowTx = await pool.query(
+      `select note, amount, balance_after from credit_transactions
+       where user_id = (select id from users where email = $1) order by created_at`,
+      [lowEmail],
+    );
+    check("低餘額帳本：只寫實際點數、無免除/token 字眼、餘額永不為負",
+      lowTx.rows.every((r) => !/免除|token/i.test(r.note ?? "") && r.balance_after >= 0),
+      lowTx.rows.map((r) => `${r.note} (${r.amount} → ${r.balance_after})`).join(" | "));
 
     // ---- 帳本與用量紀錄（後台資料）：點數正確、token 數有記錄 ----
     const tx = await pool.query(

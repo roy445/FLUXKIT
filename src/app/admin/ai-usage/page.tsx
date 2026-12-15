@@ -438,7 +438,7 @@ className="rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover
 <th className="py-2 pr-3 font-black">輸入 / 輸出</th>
 <th className="py-2 pr-3 font-black">用量（token）</th>
 <th className="py-2 pr-3 font-black">點數</th>
-<th className="py-2 font-black">錯誤</th>
+<th className="py-2 font-black">錯誤／備註</th>
 </tr>
 </thead>
 <tbody>
@@ -454,7 +454,7 @@ className="rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-black text-white hover
 </td>
 <td className="py-2 pr-3">{(r.totalTokens ?? 0) > 0 ? `${(r.totalTokens ?? 0).toLocaleString()}${r.usageEstimated ? "（估算）" : ""}` : "—"}</td>
 <td className="py-2 pr-3">{r.creditsCharged} 點</td>
-<td className="max-w-56 truncate py-2 text-red-700" title={r.error?? ""}>
+<td className={`max-w-56 truncate py-2 ${r.error?.startsWith("結算差額免除") ? "font-bold text-amber-700" : "text-red-700"}`} title={r.error?? ""}>
 {r.error?? "—"}
 </td>
 </tr>

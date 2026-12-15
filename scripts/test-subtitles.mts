@@ -261,7 +261,7 @@ console.log(`\n純函式測試通過：${passed} 項\n`);
   try {
     globalThis.fetch = (async (url: string | URL | Request) => {
       fetched.push(String(url));
-      return { blob: async () => new Blob(["fake"]) } as unknown as Response;
+      return { ok: true, blob: async () => new Blob(["fake"]), text: async () => 'import "./const.js"; import "./errors.js";' } as unknown as Response;
     }) as typeof fetch;
     await loadCore(fakeFf as never);
     assert.ok(captured, "ff.load 應被呼叫");
@@ -277,7 +277,7 @@ console.log(`\n純函式測試通過：${passed} 項\n`);
     globalThis.fetch = (async (url: string | URL | Request) => {
       fetched.push(String(url));
       if (String(url).includes("unpkg.com")) throw new Error("unpkg down");
-      return { blob: async () => new Blob(["fake"]) } as unknown as Response;
+      return { ok: true, blob: async () => new Blob(["fake"]), text: async () => 'import "./const.js"; import "./errors.js";' } as unknown as Response;
     }) as typeof fetch;
     await loadCore(fakeFf as never);
     assert.ok(captured, "備援時 ff.load 應被呼叫");

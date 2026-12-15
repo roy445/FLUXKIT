@@ -14,7 +14,7 @@ import {
   releaseTokenChargeReservation,
   logAiUsage,
 } from "@/lib/token-billing-server";
-import { estimateRunTokens, resolveTokenUsage } from "@/lib/token-pricing";
+import { estimateSubtitleTokens, resolveTokenUsage } from "@/lib/token-pricing";
 import {
   translateTextsWithAi,
   isNvidiaConfigured,
@@ -28,8 +28,9 @@ import {
 import { taipeiMidnightUtc } from "@/lib/taipei";
 
 // 字幕翻譯（AI 翻譯）：逐句翻譯，時間軸不變。
-// 計費規則：依實際用量計算（費率後台第 44 區調整），執行前預扣最高
-// 可能結算價，成功後結算退差額；任何失敗（模型未設定、點數不足、
+// 計費規則：依實際用量計算（費率後台第 44 區調整），執行前預扣預估
+// 點數（餘額 ≥ 預估即可），成功後多退少補（補扣以剩餘餘額為上限、
+// 差額免除）；任何失敗（模型未設定、點數不足、
 // 模型錯誤、回應格式異常）都不扣點、預扣全額退回。絕不回傳原文充當翻譯。
 export const maxDuration = 120;
 
@@ -73,8 +74,9 @@ export async function POST(req: Request) {
   }
 
   // 點數（伺服器端為準，不信任前端傳來的數字）：依實際用量計價，
-  // 執行前預扣最高可能結算價（活動/會員日/生日折扣照常套用），
-  // 成功後依真實用量結算退差額。預估以字幕總字數推算（輸出約等長）。
+  // 執行前預扣預估點數（與 /api/ai/estimate 顯示相同，活動/會員日/
+  // 生日折扣照常套用），成功後依真實用量多退少補。
+  // 預估以字幕總字數與句數推算（輸出約等長、含逐句編號開銷）。
   const campaignState = await getActiveCampaignState();
   const prepared = await prepareTokenCharge({
     user,
@@ -84,7 +86,7 @@ export async function POST(req: Request) {
       isFreeTrial: Boolean(campaignState.isFreeTrial),
       discountPercent: campaignState.discountPercent || 0,
     },
-    estimatedTokens: estimateRunTokens(segments.map((seg) => seg.text).join("\n")),
+    estimatedTokens: estimateSubtitleTokens(segments.map((seg) => seg.text).join("\n"), false),
   });
   if (!prepared.ok) {
     return NextResponse.json({ error: prepared.error }, { status: 402 });
@@ -193,6 +195,9 @@ export async function POST(req: Request) {
       outputBytes,
       creditsCharged: settled.finalPoints,
       usage,
+      shortfallPoints: settled.shortfallPoints,
+      estimatedPoints: charge.estimatedPoints,
+      duePoints: settled.duePoints,
     });
     return NextResponse.json({
       ok: true,

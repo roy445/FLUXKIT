@@ -16,7 +16,7 @@ import {
   releaseTokenChargeReservation,
   logAiUsage,
 } from "@/lib/token-billing-server";
-import { estimateRunTokens, resolveTokenUsage, sumTokenUsage, type TokenUsage } from "@/lib/token-pricing";
+import { estimateSubtitleTokens, resolveTokenUsage, sumTokenUsage, type TokenUsage } from "@/lib/token-pricing";
 import { translateTextsWithAi, isNvidiaConfigured, AiError } from "@/lib/ai/nvidia";
 import { buildTranslationPrompt } from "@/lib/translation";
 import {
@@ -31,7 +31,8 @@ import {
 // 預設為已驗證的文字模型；模型留空時功能停用，絕不放行未驗證模型）。
 // 長字幕檔分段翻譯（每段 ≤100 條），每段譯文句數嚴格驗證；任一段
 // 失敗整份失敗。計費：依實際用量計算（各段用量加總，費率後台第 44 區
-// 調整），執行前預扣最高可能結算價，全部成功才結算退差額，
+// 調整），執行前預扣預估點數（餘額 ≥ 預估即可），全部成功才多退少補
+// （補扣以剩餘餘額為上限、差額免除），
 // 失敗原子退款、明講沒有扣點。
 // 絕不回傳原文充當譯文。
 export const maxDuration = 300;
@@ -84,8 +85,9 @@ export async function POST(req: Request) {
   }
 
   // 點數（伺服器端重新計算，不信任前端傳來的數字）：依實際用量計價，
-  // 執行前預扣最高可能結算價（活動/會員日/生日折扣照常套用），
-  // 成功後依各段用量加總結算退差額。預估以字幕總字數推算（輸出約等長）。
+  // 執行前預扣預估點數（與 /api/ai/estimate 顯示相同，活動/會員日/
+  // 生日折扣照常套用），成功後依各段用量加總多退少補。
+  // 預估以字幕總字數與條數推算（輸出約等長、含編號與分段開銷）。
   const inputBytes = Buffer.byteLength(cues.map((c) => c.text).join("\n"), "utf8");
   const campaignState = await getActiveCampaignState();
   const prepared = await prepareTokenCharge({
@@ -96,7 +98,7 @@ export async function POST(req: Request) {
       isFreeTrial: Boolean(campaignState.isFreeTrial),
       discountPercent: campaignState.discountPercent || 0,
     },
-    estimatedTokens: estimateRunTokens(cues.map((c) => c.text).join("\n")),
+    estimatedTokens: estimateSubtitleTokens(cues.map((c) => c.text).join("\n"), true),
   });
   if (!prepared.ok) {
     return NextResponse.json({ error: prepared.error }, { status: 402 });
@@ -227,6 +229,9 @@ export async function POST(req: Request) {
       outputBytes,
       creditsCharged: settled.finalPoints,
       usage,
+      shortfallPoints: settled.shortfallPoints,
+      estimatedPoints: charge.estimatedPoints,
+      duePoints: settled.duePoints,
     });
     await db.insert(notifications).values({
       userId: user.id,

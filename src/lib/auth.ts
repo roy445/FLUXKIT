@@ -168,6 +168,54 @@ export async function spendCredits(userId: string, amount: number, jobId: string
   return { ok: true, balance: newBalance };
 }
 
+/**
+ * 原子性「最多扣 maxAmount 點」：餘額夠就扣滿，不夠就扣到 0 為止，
+ * 永不扣成負數。文字 AI 用量計價結算補扣差額用（預扣預估點數、
+ * 成功後依實際用量多退少補，補不滿的差額免除）。
+ * 單句 SQL 以 FOR UPDATE 鎖住錢包列並回傳扣前/扣後餘額，
+ * 實際扣額 = 扣前 − 扣後，並行扣點也不會算錯。
+ * note 以實際扣額組裝（呼叫端傳函式），帳本只寫實際扣點。
+ */
+export async function spendCreditsUpTo(
+  userId: string,
+  maxAmount: number,
+  jobId: string,
+  note: (charged: number) => string,
+): Promise<{ charged: number; balance: number }> {
+  const amount = Math.max(0, Math.floor(maxAmount));
+  const wallet = await ensureWallet(userId);
+  if (amount === 0) return { charged: 0, balance: wallet.balance };
+
+  const result = await db.execute(sql`
+    WITH prev AS (
+      SELECT balance AS before_balance FROM credit_wallets
+      WHERE user_id = ${userId} FOR UPDATE
+    ),
+    upd AS (
+      UPDATE credit_wallets
+      SET balance = GREATEST(balance - ${amount}, 0),
+          total_spent = total_spent + LEAST(balance, ${amount}),
+          updated_at = now()
+      WHERE user_id = ${userId}
+      RETURNING balance
+    )
+    SELECT prev.before_balance AS before_balance, upd.balance AS after_balance
+    FROM prev, upd
+  `);
+  const row = result.rows[0] as { before_balance: number; after_balance: number } | undefined;
+  if (!row) return { charged: 0, balance: wallet.balance };
+  const charged = Math.max(0, row.before_balance - row.after_balance);
+  await db.insert(creditTransactions).values({
+    userId,
+    type: "spend",
+    amount: -charged,
+    balanceAfter: row.after_balance,
+    jobId,
+    note: note(charged),
+  });
+  return { charged, balance: row.after_balance };
+}
+
 export async function refundCredits(userId: string, amount: number, jobId: string, note: string) {
   if (amount <= 0) return;
   await ensureWallet(userId);

@@ -15,7 +15,9 @@ import {
   fallbackTokenUsage,
   resolveTokenUsage,
   estimateRunTokens,
+  estimateSubtitleTokens,
   estimateOcrTokens,
+  planTokenSettlement,
   tokenPricingListLabel,
   tokenPricingEstimateLabel,
 } from "../src/lib/token-pricing";
@@ -130,6 +132,25 @@ check("執行前預估：輸入+輸出+固定開銷；OCR 以檔案大小粗估�
   assert.equal(estimateOcrTokens(10 * 1024 * 1024), 6000);
 });
 
+check("字幕預估含逐句編號與分段開銷（句多字短時不系統性低估）", () => {
+  // 100 句 × 10 字：基礎 200+1000+1000，編號開銷 100×4
+  const hundred = Array.from({ length: 100 }, () => "字".repeat(10)).join("\n");
+  assert.equal(estimateSubtitleTokens(hundred, false), estimateRunTokens(hundred) + 400);
+  assert.equal(estimateSubtitleTokens(hundred, true), estimateRunTokens(hundred) + 400); // 剛好一段
+  // 250 條分 3 段：多 2 次系統提示詞開銷
+  const many = Array.from({ length: 250 }, () => "字".repeat(10)).join("\n");
+  assert.equal(
+    estimateSubtitleTokens(many, true) - estimateSubtitleTokens(many, false),
+    2 * 200,
+  );
+  assert.equal(estimateSubtitleTokens("", true), estimateRunTokens(""));
+  // 預估端點與執行路由用同一函式、同一份文字（顯示預估＝預扣額）
+  const estimate = src("src/app/api/ai/estimate/route.ts");
+  assert.ok(estimate.includes("estimateSubtitleTokens(text, kind === \"subtitle-file\")"));
+  assert.ok(src("src/app/api/subtitles/translate/route.ts").includes("estimateSubtitleTokens(segments.map"));
+  assert.ok(src("src/app/api/subtitles/translate-file/route.ts").includes("estimateSubtitleTokens(cues.map"));
+});
+
 // ---------- 活動 / 會員日 / 生日互動（與固定價相同） ----------
 const memberDay = new Date("2026-12-17T04:00:00Z"); // 台北 12/17 中午
 const normalDay = new Date("2026-12-15T04:00:00Z");
@@ -192,7 +213,7 @@ check("生日上限 10 點套用到用量價；原價 ≤10 不消耗次數；�
   assert.equal(noUses.finalPoints, 40);
 });
 
-check("預扣額（上限走折扣鏈）永遠 ≥ 實際結算價，餘額不會被扣成負數", () => {
+check("最高可能結算價（上限走折扣鏈）永遠 ≥ 實際結算價（生日預約判斷用）", () => {
   for (const planSlug of ["free", "professional", "ultimate"]) {
     for (const date of [normalDay, memberDay]) {
       for (const birthdayToday of [false, true]) {
@@ -216,6 +237,74 @@ check("預扣額（上限走折扣鏈）永遠 ≥ 實際結算價，餘額不�
       }
     }
   }
+});
+
+// ---------- 預扣預估價結算（低餘額使用者可執行，2026-12-15 修正） ----------
+check("結算規劃：餘額剛好等於預估可跑小工作（預估 10、實際 10、餘額歸零）", () => {
+  // 免費使用者 50 點、甚至只剩 10 點，都能跑預估 10 點的 AI 文案
+  const plan = planTokenSettlement({ estimatedPoints: 10, duePoints: 10, balanceAfterReserve: 0 });
+  assert.deepEqual(plan, {
+    refundPoints: 0, extraChargePoints: 0, shortfallPoints: 0,
+    finalPoints: 10, balanceAfter: 0,
+  });
+});
+
+check("結算規劃：巨大用量+低餘額最多扣光餘額、永不負數、差額免除", () => {
+  // 餘額 50（預扣 10 後剩 40），實際應收上限 150 → 補扣 40、免除 100
+  const plan = planTokenSettlement({ estimatedPoints: 10, duePoints: 150, balanceAfterReserve: 40 });
+  assert.equal(plan.extraChargePoints, 40);
+  assert.equal(plan.shortfallPoints, 100);
+  assert.equal(plan.finalPoints, 50); // 總扣點 = 使用者全部餘額
+  assert.equal(plan.balanceAfter, 0);
+  // 預扣後餘額為 0 時一毛不補、全部免除
+  const broke = planTokenSettlement({ estimatedPoints: 10, duePoints: 150, balanceAfterReserve: 0 });
+  assert.equal(broke.extraChargePoints, 0);
+  assert.equal(broke.shortfallPoints, 140);
+  assert.equal(broke.finalPoints, 10);
+  assert.equal(broke.balanceAfter, 0);
+});
+
+check("結算規劃：一般多退少補不變（實際<預估退差額、實際>預估足額補扣）", () => {
+  const refund = planTokenSettlement({ estimatedPoints: 40, duePoints: 25, balanceAfterReserve: 60 });
+  assert.deepEqual(refund, {
+    refundPoints: 15, extraChargePoints: 0, shortfallPoints: 0,
+    finalPoints: 25, balanceAfter: 75,
+  });
+  const extra = planTokenSettlement({ estimatedPoints: 10, duePoints: 40, balanceAfterReserve: 990 });
+  assert.deepEqual(extra, {
+    refundPoints: 0, extraChargePoints: 30, shortfallPoints: 0,
+    finalPoints: 40, balanceAfter: 960,
+  });
+  // 免費試用（預估 0、實際 0）與異常輸入不產生負數
+  assert.equal(planTokenSettlement({ estimatedPoints: 0, duePoints: 0, balanceAfterReserve: 50 }).finalPoints, 0);
+  assert.ok(planTokenSettlement({ estimatedPoints: -5, duePoints: 150, balanceAfterReserve: -1 }).balanceAfter >= 0);
+});
+
+check("預扣流程原始碼：餘額只比預估、402 只在餘額<預估、補扣原子上限、免除只進後台", () => {
+  const billing = src("src/lib/token-billing-server.ts");
+  // 餘額檢查比的是預估點數，不是上限價（舊 bug：免費 50 點永遠跑不了）
+  assert.ok(billing.includes("wallet.balance < estimatedPoints"));
+  assert.ok(!billing.includes("wallet.balance < hold.finalPoints"));
+  assert.ok(billing.includes("holdPoints: estimatedPoints"));
+  assert.ok(billing.includes("預估約 ${estimatedPoints} 點，目前餘額"));
+  // 結算補扣走原子「最多扣剩餘餘額」，免除差額寫入 ai_usage 後台備註
+  assert.ok(billing.includes("spendCreditsUpTo"));
+  assert.ok(billing.includes("結算差額免除"));
+  assert.ok(billing.includes("shortfallPoints"));
+  const auth = src("src/lib/auth.ts");
+  assert.ok(auth.includes("export async function spendCreditsUpTo"));
+  assert.ok(auth.includes("GREATEST(balance - ${amount}, 0)"));
+  // 四條路由都把免除差額交給 logAiUsage（後台可見）
+  for (const route of [
+    "src/app/api/ai/copywrite/route.ts",
+    "src/app/api/subtitles/translate/route.ts",
+    "src/app/api/subtitles/translate-file/route.ts",
+    "src/app/api/ai/run/route.ts",
+  ]) {
+    assert.ok(src(route).includes("shortfallPoints: settled.shortfallPoints"), route);
+  }
+  // 後台用量頁能分辨免除備註
+  assert.ok(src("src/app/admin/ai-usage/page.tsx").includes("結算差額免除"));
 });
 
 // ---------- 登錄與介面誠實性 ----------
@@ -268,6 +357,7 @@ check("四條路由都走預扣→結算/失敗退款，帳本只寫點數", () 
   const billing = src("src/lib/token-billing-server.ts");
   assert.ok(billing.includes("結算：實際"));
   assert.ok(billing.includes("退回差額"));
+  assert.ok(billing.includes("補扣差額"));
   assert.ok(billing.includes("失敗退款"));
   // 帳本備註（使用者可見）不得出現 token 字眼
   for (const line of billing.split("\n")) {

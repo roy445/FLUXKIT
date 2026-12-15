@@ -152,12 +152,83 @@ export function estimateRunTokens(inputText: string, expectedOutputChars?: numbe
 
 /**
  * AI OCR 執行前預估用量：圖片用量取決於解析度與文字量，執行前無法得知，
- * 以檔案大小粗估並夾在合理區間（僅供「預估約 X 點」顯示；
- * 結算以真實 usage 為準，餘額預檢以單次上限為準）。
+ * 以檔案大小粗估並夾在合理區間（預估點數即執行前預扣額；
+ * 結算以真實 usage 為準，多退少補、餘額不足的差額免除）。
+ * 檔案大小與圖片用量只有弱相關（小圖也可能滿版文字），此估算僅求
+ * 數量級正確，不刻意拉高下限擋住低餘額使用者。
  */
 export function estimateOcrTokens(imageBytes: number): number {
   const bySize = Math.floor(Math.max(0, imageBytes) / 1024);
   return Math.min(6000, Math.max(1200, bySize));
+}
+
+/** 字幕逐句編號（「12. 」）在輸入與輸出各占的預估 token（每句）。 */
+export const SUBTITLE_LINE_OVERHEAD_TOKENS = 4;
+/** 字幕檔分段翻譯每段句數上限（與 subtitle-translate 的 chunkCues 一致）。 */
+export const SUBTITLE_ESTIMATE_CHUNK_CUES = 100;
+/** 字幕檔分段翻譯每段字數上限（與 subtitle-translate 的 chunkCues 一致）。 */
+export const SUBTITLE_ESTIMATE_CHUNK_CHARS = 6000;
+
+/**
+ * 字幕翻譯執行前預估用量（字幕翻譯／字幕檔翻譯共用）：
+ * 基礎估算（輸入+等長輸出+固定開銷）之外，再加上逐句編號開銷
+ * （每句輸入與輸出各有編號，句數多、句子短時這塊不可忽略，
+ * 只算文字會系統性低估）；字幕檔分段翻譯（chunked）每多一段
+ * 就多一次系統提示詞開銷，一併計入。
+ * text 為各句以 "\n" 連接的字串——預估端點與執行路由傳入同一份
+ * 字串、走同一函式，顯示的預估點數即執行前預扣額，不會兩邊不一致。
+ */
+export function estimateSubtitleTokens(text: string, chunked: boolean): number {
+  const lines = text === "" ? 0 : text.split("\n").length;
+  let tokens = estimateRunTokens(text) + lines * SUBTITLE_LINE_OVERHEAD_TOKENS;
+  if (chunked && lines > 0) {
+    const chunks = Math.max(
+      Math.ceil(lines / SUBTITLE_ESTIMATE_CHUNK_CUES),
+      Math.ceil(text.length / SUBTITLE_ESTIMATE_CHUNK_CHARS),
+    );
+    tokens += (chunks - 1) * PROMPT_OVERHEAD_TOKENS;
+  }
+  return tokens;
+}
+
+export interface TokenSettlementPlan {
+  /** 退回預扣額的點數（實際價低於預估時） */
+  refundPoints: number;
+  /** 結算時額外補扣的點數（以預扣後剩餘餘額為上限） */
+  extraChargePoints: number;
+  /** 應收但因餘額不足免除的點數（只記錄在後台，使用者帳本不顯示） */
+  shortfallPoints: number;
+  /** 使用者實際被扣的總點數 */
+  finalPoints: number;
+  /** 結算後餘額（永不為負） */
+  balanceAfter: number;
+}
+
+/**
+ * 用量計價結算規劃（純邏輯）：執行前預扣預估點數 E，成功後以實際價 A 結算。
+ * A ≤ E 退回差額；A > E 補扣 min(A−E, 剩餘餘額)，補不滿的差額免除，
+ * 餘額永不扣成負數。伺服器端結算以原子扣點的實際結果為準（並行扣點
+ * 可能讓可補扣額更少），此函式供測試與金額推演共用同一套規則。
+ */
+export function planTokenSettlement(input: {
+  estimatedPoints: number;
+  duePoints: number;
+  balanceAfterReserve: number;
+}): TokenSettlementPlan {
+  const estimated = Math.max(0, Math.floor(input.estimatedPoints));
+  const due = Math.max(0, Math.floor(input.duePoints));
+  const balance = Math.max(0, Math.floor(input.balanceAfterReserve));
+  const refundPoints = Math.max(0, estimated - due);
+  const extraDue = Math.max(0, due - estimated);
+  const extraChargePoints = Math.min(extraDue, balance);
+  const shortfallPoints = extraDue - extraChargePoints;
+  return {
+    refundPoints,
+    extraChargePoints,
+    shortfallPoints,
+    finalPoints: estimated - refundPoints + extraChargePoints,
+    balanceAfter: balance + refundPoints - extraChargePoints,
+  };
 }
 
 // ---- 使用者介面文案（只顯示點數，不出現 token 字眼或費率；Wei 2026-12-15 指示）----
