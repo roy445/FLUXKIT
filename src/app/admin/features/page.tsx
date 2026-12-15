@@ -41,6 +41,8 @@ import {
   FEATURE_FACE_BLUR,
   FEATURE_SIMILAR_PHOTOS,
   FEATURE_EXIF_STRIP,
+  FEATURE_PDF_TABLE,
+  FEATURE_PDF_SEARCHABLE,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -48,7 +50,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 39 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 41 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -94,6 +96,8 @@ interface AllSettings {
   faceBlur: { enabled: boolean; pricePoints: number };
   similarPhotos: { enabled: boolean; pricePoints: number };
   exifStrip: { enabled: boolean; pricePoints: number };
+  pdfTable: { enabled: boolean; pricePoints: number };
+  pdfSearchable: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -137,6 +141,8 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_FACE_BLUR, "faceBlur"],
   [FEATURE_SIMILAR_PHOTOS, "similarPhotos"],
   [FEATURE_EXIF_STRIP, "exifStrip"],
+  [FEATURE_PDF_TABLE, "pdfTable"],
+  [FEATURE_PDF_SEARCHABLE, "pdfSearchable"],
 ];
 
 function clone<T>(v: T): T {
@@ -185,6 +191,8 @@ function defaultForm(): AllSettings {
     faceBlur: clone(d[FEATURE_FACE_BLUR] as AllSettings["faceBlur"]),
     similarPhotos: clone(d[FEATURE_SIMILAR_PHOTOS] as AllSettings["similarPhotos"]),
     exifStrip: clone(d[FEATURE_EXIF_STRIP] as AllSettings["exifStrip"]),
+    pdfTable: clone(d[FEATURE_PDF_TABLE] as AllSettings["pdfTable"]),
+    pdfSearchable: clone(d[FEATURE_PDF_SEARCHABLE] as AllSettings["pdfSearchable"]),
   };
 }
 
@@ -1808,6 +1816,59 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("exifStrip", { ...form.exifStrip, pricePoints: v }, FEATURE_EXIF_STRIP)
+            }
+          />
+        </Section>
+
+        <Section
+          title="40. PDF 表格擷取"
+          where="PDF 工具「PDF 表格擷取」的開關與每次擷取點數（預覽免費、下載才扣點，非 AI；瀏覽器端座標分群）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_PDF_TABLE]}
+          saved={!!saved[FEATURE_PDF_TABLE]}
+          saveFailed={!!saveFailed[FEATURE_PDF_TABLE]}
+          saving={!!saving[FEATURE_PDF_TABLE]}
+          onSave={() => saveSection(FEATURE_PDF_TABLE, form.pdfTable)}
+        >
+          <Toggle
+            label="啟用 PDF 表格擷取"
+            checked={form.pdfTable.enabled}
+            onChange={(v) =>
+              patch("pdfTable", { ...form.pdfTable, enabled: v }, FEATURE_PDF_TABLE)
+            }
+          />
+          <NumField
+            label="每次擷取點數"
+            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.pdfTable.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("pdfTable", { ...form.pdfTable, pricePoints: v }, FEATURE_PDF_TABLE)
+            }
+          />
+        </Section>
+        <Section
+          title="41. 掃描 PDF 變可搜尋"
+          where="PDF 工具「掃描 PDF 變可搜尋」的開關與每份文件點數（一次最多 20 頁，AI 文字辨識在瀏覽器端執行，檔案不上傳）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_PDF_SEARCHABLE]}
+          saved={!!saved[FEATURE_PDF_SEARCHABLE]}
+          saveFailed={!!saveFailed[FEATURE_PDF_SEARCHABLE]}
+          saving={!!saving[FEATURE_PDF_SEARCHABLE]}
+          onSave={() => saveSection(FEATURE_PDF_SEARCHABLE, form.pdfSearchable)}
+        >
+          <Toggle
+            label="啟用掃描 PDF 變可搜尋"
+            checked={form.pdfSearchable.enabled}
+            onChange={(v) =>
+              patch("pdfSearchable", { ...form.pdfSearchable, enabled: v }, FEATURE_PDF_SEARCHABLE)
+            }
+          />
+          <NumField
+            label="每份文件點數"
+            hint="預設 20 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.pdfSearchable.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("pdfSearchable", { ...form.pdfSearchable, pricePoints: v }, FEATURE_PDF_SEARCHABLE)
             }
           />
         </Section>

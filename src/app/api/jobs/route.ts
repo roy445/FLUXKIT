@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings, getAudioTranscriptSettings, getAudioDenoiseSettings, getVoiceChangeSettings, getAudioWaveformSettings, getPdfPageNumSettings, getMarkdownSettings, getAiCopywriteSettings, getVideoChromakeySettings, getVideoStabilizeSettings, getVideoFramesSettings, getFaceBlurSettings, getSimilarPhotosSettings, getExifStripSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings, getAudioTranscriptSettings, getAudioDenoiseSettings, getVoiceChangeSettings, getAudioWaveformSettings, getPdfPageNumSettings, getMarkdownSettings, getAiCopywriteSettings, getVideoChromakeySettings, getVideoStabilizeSettings, getVideoFramesSettings, getFaceBlurSettings, getSimilarPhotosSettings, getExifStripSettings, getPdfTableSettings, getPdfSearchableSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -296,6 +296,21 @@ export async function POST(req: Request) {
     exifStripPrice = s.pricePoints;
   }
 
+  // PDF 工具批次 8（2026-12-15）：管理員開關與單價（/admin/features 第 40–41 區，
+  // 伺服器端強制，前端只是顯示）。單價取代登錄價（非相加）。
+  let pdfTablePrice: number | undefined;
+  if (tool.id === "pdf-table") {
+    const s = await getPdfTableSettings();
+    if (!s.enabled) return NextResponse.json({ error: "PDF 表格擷取功能目前暫停開放" }, { status: 503 });
+    pdfTablePrice = s.pricePoints;
+  }
+  let pdfSearchablePrice: number | undefined;
+  if (tool.id === "pdf-searchable") {
+    const s = await getPdfSearchableSettings();
+    if (!s.enabled) return NextResponse.json({ error: "掃描 PDF 變可搜尋功能目前暫停開放" }, { status: 503 });
+    pdfSearchablePrice = s.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -317,7 +332,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice ?? audioTranscriptPrice ?? audioDenoisePrice ?? voiceChangePrice ?? audioWaveformPrice ?? pdfPageNumPrice ?? markdownPrice ?? aiCopywritePrice ?? videoChromakeyPrice ?? videoStabilizePrice ?? videoFramesPrice ?? faceBlurPrice ?? similarPhotosPrice ?? exifStripPrice,
+    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice ?? audioTranscriptPrice ?? audioDenoisePrice ?? voiceChangePrice ?? audioWaveformPrice ?? pdfPageNumPrice ?? markdownPrice ?? aiCopywritePrice ?? videoChromakeyPrice ?? videoStabilizePrice ?? videoFramesPrice ?? faceBlurPrice ?? similarPhotosPrice ?? exifStripPrice ?? pdfTablePrice ?? pdfSearchablePrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

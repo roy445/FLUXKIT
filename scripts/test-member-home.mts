@@ -16,7 +16,7 @@ function check(name: string, fn: () => void) {
 const src = (f: string) => readFileSync(f, "utf-8");
 
 // ---------- 新功能標籤：上線日期 + 2 週自動到期（2026-12-14 規則） ----------
-check("新功能：只有 35 個最近上線的工具有上線日期，舊工具沒有", () => {
+check("新功能：只有 37 個最近上線的工具有上線日期，舊工具沒有", () => {
   const expected: Record<string, string> = {
     "img-watermark-remove": "2026-12-03",
     "vid-watermark-remove": "2026-12-03",
@@ -53,9 +53,11 @@ check("新功能：只有 35 個最近上線的工具有上線日期，舊工具
     "img-face-blur": "2026-12-15",
     "img-similar": "2026-12-15",
     "img-exif-strip": "2026-12-15",
+    "pdf-table": "2026-12-15",
+    "pdf-searchable": "2026-12-15",
   };
   const flagged = TOOLS.filter((t) => t.addedAt).map((t) => t.id).sort();
-  assert.deepEqual(flagged, Object.keys(expected).sort(), "addedAt must be exactly the 35 recent tools");
+  assert.deepEqual(flagged, Object.keys(expected).sort(), "addedAt must be exactly the 37 recent tools");
   for (const [id, date] of Object.entries(expected)) {
     const t = getTool(id);
     assert.ok(t, `${id} must exist in the registry`);
@@ -64,10 +66,10 @@ check("新功能：只有 35 個最近上線的工具有上線日期，舊工具
   }
   // 擴充過但不是新工具的 img-watermark 沒有上線日期，永遠不標新。
   assert.equal(getTool("img-watermark")!.addedAt, undefined, "img-watermark existed before, must not be marked new");
-  // 2026-12-15 當天 35 個都在 2 週期限內；12/16 起 12/1 上線的兩個自動到期。
+  // 2026-12-15 當天 37 個都在 2 週期限內；12/16 起 12/1 上線的兩個自動到期。
   const on = (today: string) => TOOLS.filter((t) => isNewTool(t, 14, today)).length;
-  assert.equal(on("2026-12-15"), 35, "all 35 within the 2-week window on 2026-12-15");
-  assert.equal(on("2026-12-16"), 33, "Dec 1 tools expire after 14 days");
+  assert.equal(on("2026-12-15"), 37, "all 37 within the 2-week window on 2026-12-15");
+  assert.equal(on("2026-12-16"), 35, "Dec 1 tools expire after 14 days");
 });
 
 // ---------- 首頁分流 ----------

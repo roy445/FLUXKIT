@@ -41,7 +41,8 @@
     "test:document-tools-batch4": "tsx scripts/test-document-tools-batch4.mts",
     "test:ai-image-batch5": "tsx scripts/test-ai-image-batch5.mts",
     "test:video-tools-batch6": "tsx scripts/test-video-tools-batch6.mts",
-    "test:privacy-tools-batch7": "tsx scripts/test-privacy-tools-batch7.mts"
+    "test:privacy-tools-batch7": "tsx scripts/test-privacy-tools-batch7.mts",
+    "test:pdf-tools-batch8": "tsx scripts/test-pdf-tools-batch8.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",

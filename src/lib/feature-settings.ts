@@ -1,4 +1,4 @@
-// 39 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 41 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -41,6 +41,8 @@ export const FEATURE_VIDEO_FRAMES = "feature_video_frames";
 export const FEATURE_FACE_BLUR = "feature_face_blur";
 export const FEATURE_SIMILAR_PHOTOS = "feature_similar_photos";
 export const FEATURE_EXIF_STRIP = "feature_exif_strip";
+export const FEATURE_PDF_TABLE = "feature_pdf_table";
+export const FEATURE_PDF_SEARCHABLE = "feature_pdf_searchable";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -82,6 +84,8 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_FACE_BLUR,
   FEATURE_SIMILAR_PHOTOS,
   FEATURE_EXIF_STRIP,
+  FEATURE_PDF_TABLE,
+  FEATURE_PDF_SEARCHABLE,
 ] as const;
 
 export interface SocialPreset {
@@ -370,6 +374,18 @@ export const DEFAULT_EXIF_STRIP: { enabled: boolean; pricePoints: number } = {
   pricePoints: 5,
 };
 
+/** PDF 表格擷取（2026-12-15）：每次擷取點數（預覽免費，下載才扣；非 AI）。 */
+export const DEFAULT_PDF_TABLE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 15,
+};
+
+/** 掃描 PDF 變可搜尋（2026-12-15）：每份文件點數（一次最多 20 頁，瀏覽器端 AI 辨識）。 */
+export const DEFAULT_PDF_SEARCHABLE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 20,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -434,4 +450,6 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_FACE_BLUR]: DEFAULT_FACE_BLUR,
   [FEATURE_SIMILAR_PHOTOS]: DEFAULT_SIMILAR_PHOTOS,
   [FEATURE_EXIF_STRIP]: DEFAULT_EXIF_STRIP,
+  [FEATURE_PDF_TABLE]: DEFAULT_PDF_TABLE,
+  [FEATURE_PDF_SEARCHABLE]: DEFAULT_PDF_SEARCHABLE,
 };

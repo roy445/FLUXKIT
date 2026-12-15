@@ -22,7 +22,7 @@ Everything You Need. One Powerful Workspace.
 - Admin：admin@fluxkit.local / Admin1234!（管理員，600 點）
 
 ## 已完成
-- 96 工具（含人臉自動馬賽克、相似照片查找、照片去 EXIF）、會員/點數/任務/預設/回饋/通知/公告/管理後台、Basic/Pro 雙模式
+- 98 工具（含 PDF 表格擷取、掃描 PDF 變可搜尋）、會員/點數/任務/預設/回饋/通知/公告/管理後台、Basic/Pro 雙模式
 - 圖片修復（遮罩塗抹/羽化/還原/重做/比對）、去背、OCR
 - PDF 重排/壓縮/轉圖片/標註/簽名/OCR；加密透過 Stirling-PDF 代理（需 STIRLING_PDF_URL）
 - DOCX/PPTX 轉 PDF、Office 資訊

@@ -1,9 +1,27 @@
 import type { OutFile, ProgressFn } from "./image";
 import { cropFileToMask } from "./region";
 function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
-export async function processOcrTool(files: File[], params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile[]> {
-  const lang = String(params.lang ?? "chi_tra+eng");
-  onProgress(5, "載入 OCR 引擎…");
+
+/** OCR 辨識結果（words 含像素座標框，掃描 PDF 可搜尋化用）。 */
+export interface OcrRecognizeResult {
+  data: {
+    text: string;
+    confidence: number;
+    words?: {
+      text: string;
+      confidence: number;
+      bbox: { x0: number; y0: number; x1: number; y1: number };
+    }[];
+  };
+}
+
+export interface OcrWorker {
+  recognize: (input: File | HTMLCanvasElement) => Promise<OcrRecognizeResult>;
+  terminate: () => Promise<void>;
+}
+
+/** 載入瀏覽器端 OCR 引擎並建立 worker（圖片 OCR／PDF OCR／可搜尋 PDF 共用）。 */
+export async function createOcrWorker(lang: string): Promise<OcrWorker> {
   // L-16: Tesseract 改由兩個 CDN 依序嘗試（unpkg 失敗時改用 jsDelivr）
   await new Promise<void>((res, rej) => {
     if ((window as unknown as { Tesseract?: unknown }).Tesseract) return res();
@@ -21,8 +39,14 @@ export async function processOcrTool(files: File[], params: Record<string, unkno
     };
     tryLoad(0);
   });
-  const Tesseract = (window as unknown as { Tesseract: { createWorker: (lang: string) => Promise<{ recognize: (f: File) => Promise<{ data: { text: string; confidence: number } }>; terminate: () => Promise<void> }> } }).Tesseract;
-  const worker = await Tesseract.createWorker(lang);
+  const Tesseract = (window as unknown as { Tesseract: { createWorker: (lang: string) => Promise<OcrWorker> } }).Tesseract;
+  return Tesseract.createWorker(lang);
+}
+
+export async function processOcrTool(files: File[], params: Record<string, unknown>, onProgress: ProgressFn, regionMask?: File | null): Promise<OutFile[]> {
+  const lang = String(params.lang ?? "chi_tra+eng");
+  onProgress(5, "載入 OCR 引擎…");
+  const worker = await createOcrWorker(lang);
   // 區域 OCR：先把每張圖裁到遮罩外接矩形再辨識（檔名仍用原檔名）。
   const srcFiles = regionMask
     ? await Promise.all(files.map((f) => cropFileToMask(f, regionMask)))

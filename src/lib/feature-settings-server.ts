@@ -37,6 +37,8 @@ import {
   DEFAULT_FACE_BLUR,
   DEFAULT_SIMILAR_PHOTOS,
   DEFAULT_EXIF_STRIP,
+  DEFAULT_PDF_TABLE,
+  DEFAULT_PDF_SEARCHABLE,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -77,6 +79,8 @@ import {
   FEATURE_FACE_BLUR,
   FEATURE_SIMILAR_PHOTOS,
   FEATURE_EXIF_STRIP,
+  FEATURE_PDF_TABLE,
+  FEATURE_PDF_SEARCHABLE,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -134,6 +138,8 @@ export const getVideoFramesSettings = () => getFeatureSetting(FEATURE_VIDEO_FRAM
 export const getFaceBlurSettings = () => getFeatureSetting(FEATURE_FACE_BLUR, DEFAULT_FACE_BLUR);
 export const getSimilarPhotosSettings = () => getFeatureSetting(FEATURE_SIMILAR_PHOTOS, DEFAULT_SIMILAR_PHOTOS);
 export const getExifStripSettings = () => getFeatureSetting(FEATURE_EXIF_STRIP, DEFAULT_EXIF_STRIP);
+export const getPdfTableSettings = () => getFeatureSetting(FEATURE_PDF_TABLE, DEFAULT_PDF_TABLE);
+export const getPdfSearchableSettings = () => getFeatureSetting(FEATURE_PDF_SEARCHABLE, DEFAULT_PDF_SEARCHABLE);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

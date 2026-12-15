@@ -7,7 +7,7 @@ function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
 // pdf.js 動態載入（CDN，避免打包問題）
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let pdfjs: any = null;
-async function loadPdfJs() {
+export async function loadPdfJs() {
   if (pdfjs) return pdfjs;
   // L-16: pdf.js 改由兩個 CDN 依序嘗試（unpkg 失敗時改用 jsDelivr）
   const urls = [

@@ -1,6 +1,6 @@
 // 隱私工具批次 7 測試（2026-12-15）：人臉自動馬賽克、相似照片查找、照片去 EXIF。
 // 執行：npm run test:privacy-tools-batch7
-// 涵蓋：登錄（96 工具、價格 15/10/5、addedAt、AI 標示只有人臉、比對滑桿
+// 涵蓋：登錄（98 工具、價格 15/10/5、addedAt、AI 標示只有人臉、比對滑桿
 // 只有人臉、誠實文案、無模型/供應商名）、人臉框幾何（NMS/切塊/擴框/開關/
 // 手動框）、馬賽克與模糊像素（框內改變、框外不變）、dHash 與相似分群
 // （合成圖）、EXIF 摘要與清乾淨驗證（合成 EXIF 真解析）、後台設定預設、
@@ -64,10 +64,10 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-await check("總數：TOOLS 共 96 個工具（93 + 隱私批次 7 三個）", () => {
-  assert.equal(TOOLS.length, 96);
+await check("總數：TOOLS 共 98 個工具（96 + PDF 批次 8 兩個）", () => {
+  assert.equal(TOOLS.length, 98);
   const ids = TOOLS.map((t) => t.id);
-  assert.equal(new Set(ids).size, 96, "工具 id 不可重複");
+  assert.equal(new Set(ids).size, 98, "工具 id 不可重複");
 });
 
 await check("登錄：三工具皆圖片分類、價格正確、addedAt 2026-12-15、須登入、非 PRO", () => {
@@ -126,10 +126,10 @@ await check("文案：公開文案無模型/供應商名稱（說明＋三個工
   }
 });
 
-await check("文案：全站工具數處處都是 96", () => {
-  assert.ok(src("src/lib/festival.ts").includes("96 個真實檔案處理工具"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 96 個工具"));
-  assert.ok(src("README.md").includes("96 工具"));
+await check("文案：全站工具數處處都是 98", () => {
+  assert.ok(src("src/lib/festival.ts").includes("98 個真實檔案處理工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 98 個工具"));
+  assert.ok(src("README.md").includes("98 工具"));
 });
 
 // ---------- 2. 人臉框邏輯 ----------
@@ -295,7 +295,7 @@ await check("後台設定：三 key 預設 15/10/5、共 39 個 key、FEATURE_DE
   assert.deepEqual(DEFAULT_FACE_BLUR, { enabled: true, pricePoints: 15 });
   assert.deepEqual(DEFAULT_SIMILAR_PHOTOS, { enabled: true, pricePoints: 10 });
   assert.deepEqual(DEFAULT_EXIF_STRIP, { enabled: true, pricePoints: 5 });
-  assert.equal(FEATURE_SETTING_KEYS.length, 39);
+  assert.equal(FEATURE_SETTING_KEYS.length, 41);
   assert.equal(FEATURE_DEFAULTS[FEATURE_FACE_BLUR], DEFAULT_FACE_BLUR);
   assert.equal(FEATURE_DEFAULTS[FEATURE_SIMILAR_PHOTOS], DEFAULT_SIMILAR_PHOTOS);
   assert.equal(FEATURE_DEFAULTS[FEATURE_EXIF_STRIP], DEFAULT_EXIF_STRIP);

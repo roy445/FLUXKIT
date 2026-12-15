@@ -1,5 +1,5 @@
 // 管理員「功能設定」頁的設定合約測試：
-//  (A) FEATURE_DEFAULTS 包含 39 個功能的 key，且每個預設值形狀正確；
+//  (A) FEATURE_DEFAULTS 包含 41 個功能的 key，且每個預設值形狀正確；
 //  (B) getFeatureSetting 真的讀資料庫：DB 缺 key 時回傳預設值，
 //      DB 有部分值時以 DB 為準、缺的欄位用預設值補齊（逐鍵合併）。
 // 資料庫來源（依序）：DATABASE_URL → 本機已有的 Postgres（5433/5432）
@@ -177,6 +177,8 @@ const {
   FEATURE_FACE_BLUR,
   FEATURE_SIMILAR_PHOTOS,
   FEATURE_EXIF_STRIP,
+  FEATURE_PDF_TABLE,
+  FEATURE_PDF_SEARCHABLE,
   DEFAULT_JOBS_LIST,
   DEFAULT_ONBOARDING,
   DEFAULT_PINNED_TOOLS,
@@ -210,14 +212,14 @@ try {
     if (r.rowCount && r.rowCount > 0) snapshot.set(key, r.rows[0].value);
   }
 
-  console.log("== (A) 39 個 key 都在 FEATURE_DEFAULTS ==");
-  check("FEATURE_SETTING_KEYS 共 39 個", FEATURE_SETTING_KEYS.length === 39, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
-  check("39 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 39);
+  console.log("== (A) 41 個 key 都在 FEATURE_DEFAULTS ==");
+  check("FEATURE_SETTING_KEYS 共 41 個", FEATURE_SETTING_KEYS.length === 41, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
+  check("41 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 41);
   check(
     "每個 key 在 FEATURE_DEFAULTS 都有預設值",
     FEATURE_SETTING_KEYS.every((k: string) => k in FEATURE_DEFAULTS),
   );
-  check("FEATURE_DEFAULTS 剛好 39 個 key（不多不少）", Object.keys(FEATURE_DEFAULTS).length === 39);
+  check("FEATURE_DEFAULTS 剛好 41 個 key（不多不少）", Object.keys(FEATURE_DEFAULTS).length === 41);
   const expectedKeys = [
     FEATURE_QUICK_SEARCH,
     FEATURE_MOBILE_POINTS_CHIP,
@@ -258,16 +260,18 @@ try {
     FEATURE_FACE_BLUR,
     FEATURE_SIMILAR_PHOTOS,
     FEATURE_EXIF_STRIP,
+  FEATURE_PDF_TABLE,
+  FEATURE_PDF_SEARCHABLE,
   ];
   check(
-    "39 個 key 與合約一致",
+    "41 個 key 與合約一致",
     same([...FEATURE_SETTING_KEYS].sort(), [...expectedKeys].sort()),
     `實際：${[...FEATURE_SETTING_KEYS].sort().join(", ")}`,
   );
 
   console.log("== (A) 每個預設值都有 enabled 開關 ==");
   check(
-    "39 個預設值都是物件且有 enabled（布林）",
+    "41 個預設值都是物件且有 enabled（布林）",
     FEATURE_SETTING_KEYS.every((k: string) => {
       const v = FEATURE_DEFAULTS[k] as Record<string, unknown>;
       return v !== null && typeof v === "object" && !Array.isArray(v) && typeof v.enabled === "boolean";

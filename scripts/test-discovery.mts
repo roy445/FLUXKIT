@@ -25,9 +25,9 @@ const src = (p: string) => readFileSync(p, "utf-8");
 const ids = (tools: { id: string }[]) => tools.map((t) => t.id);
 
 console.log("== 快速搜尋：工具總數 ==");
-check("TOOLS 共 96 個工具", () => {
-  assert.equal(TOOLS.length, 96);
-  assert.equal(searchTools("").length, 96);
+check("TOOLS 共 98 個工具", () => {
+  assert.equal(TOOLS.length, 98);
+  assert.equal(searchTools("").length, 98);
 });
 
 console.log("== 快速搜尋：精確／前綴／子字串 ==");
@@ -55,10 +55,10 @@ check("子字串比對：「壓縮」找到七種壓縮工具（含檔案壓縮�
 check("中文子字串：「字幕」前兩名是字幕燒錄與影片自動字幕", () => {
   assert.deepEqual(searchTools("字幕").slice(0, 2).map((t) => t.id), ["vid-subtitle-burn", "vid-subtitles"]);
 });
-check("分類比對：「PDF」前 15 名是 PDF 工具，其餘是 id 含 pdf 的工具", () => {
+check("分類比對：「PDF」前 17 名是 PDF 工具，其餘是 id 含 pdf 的工具", () => {
   const r = searchTools("PDF");
-  assert.equal(r.length, 18);
-  assert.ok(r.slice(0, 15).every((t) => t.category === "pdf"));
+  assert.equal(r.length, 20);
+  assert.ok(r.slice(0, 17).every((t) => t.category === "pdf"));
   assert.ok(r.every((t) => t.category === "pdf" || t.id.includes("pdf")));
 });
 check("大小寫不敏感：pdf 與 PDF 結果相同", () => {

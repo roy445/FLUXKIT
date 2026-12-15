@@ -21,6 +21,11 @@ export async function fetchCjkFontBytes(): Promise<Uint8Array> {
   return new Uint8Array(buf);
 }
 
+/** Helvetica（WinAnsi）編得出的字元範圍；超出就必須用完整嵌入字體。 */
+export function isWinAnsiEncodable(text: string): boolean {
+  return /^[\u0020-\u007E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2026]*$/.test(text);
+}
+
 export function hasCjk(text: string): boolean {
   return /[㐀-䶿一-鿿豈-﫿]/.test(text);
 }
@@ -51,7 +56,7 @@ async function loadCjkFontBytes(): Promise<ArrayBuffer> {
  * 字體下載失敗時拋出明確錯誤（呼叫端會顯示給使用者），不輸出亂碼。
  */
 export async function resolveTextFont(doc: PDFDocument, text: string, bold: boolean): Promise<PDFFont> {
-  if (!hasCjk(text)) {
+  if (!hasCjk(text) && isWinAnsiEncodable(text)) {
     return doc.embedFont(bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica);
   }
   const bytes = await loadCjkFontBytes().catch(() => null);

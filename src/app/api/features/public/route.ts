@@ -28,6 +28,8 @@ import {
   getFaceBlurSettings,
   getSimilarPhotosSettings,
   getExifStripSettings,
+  getPdfTableSettings,
+  getPdfSearchableSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 import { getAiConfig } from "@/lib/ai/config";
@@ -36,7 +38,7 @@ import { getAiConfig } from "@/lib/ai/config";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, videoChromakey, videoStabilize, videoFrames, faceBlur, similarPhotos, exifStrip, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, videoChromakey, videoStabilize, videoFrames, faceBlur, similarPhotos, exifStrip, pdfTable, pdfSearchable, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
@@ -64,6 +66,8 @@ export async function GET() {
     getFaceBlurSettings(),
     getSimilarPhotosSettings(),
     getExifStripSettings(),
+    getPdfTableSettings(),
+    getPdfSearchableSettings(),
     getAiConfig("img-outpaint"),
     getAiConfig("img-object-remove"),
     getAiConfig("img-colorize"),
@@ -125,6 +129,9 @@ export async function GET() {
     faceBlur: { enabled: faceBlur.enabled, pricePoints: faceBlur.pricePoints },
     similarPhotos: { enabled: similarPhotos.enabled, pricePoints: similarPhotos.pricePoints },
     exifStrip: { enabled: exifStrip.enabled, pricePoints: exifStrip.pricePoints },
+    // PDF 工具批次 8（2026-12-15）：工作區顯示價格用，伺服器端 /api/jobs 強制計價。
+    pdfTable: { enabled: pdfTable.enabled, pricePoints: pdfTable.pricePoints },
+    pdfSearchable: { enabled: pdfSearchable.enabled, pricePoints: pdfSearchable.pricePoints },
     // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
     // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
     aiOutpaint: { enabled: aiOutpaint.enabled, pricePoints: aiOutpaint.creditCost },
