@@ -1,4 +1,4 @@
-// 41 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 43 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -43,6 +43,8 @@ export const FEATURE_SIMILAR_PHOTOS = "feature_similar_photos";
 export const FEATURE_EXIF_STRIP = "feature_exif_strip";
 export const FEATURE_PDF_TABLE = "feature_pdf_table";
 export const FEATURE_PDF_SEARCHABLE = "feature_pdf_searchable";
+export const FEATURE_SUBTITLE_FILE_TRANSLATE = "feature_subtitle_file_translate";
+export const FEATURE_AUDIO_LOUDNORM = "feature_audio_loudnorm";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -86,6 +88,8 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_EXIF_STRIP,
   FEATURE_PDF_TABLE,
   FEATURE_PDF_SEARCHABLE,
+  FEATURE_SUBTITLE_FILE_TRANSLATE,
+  FEATURE_AUDIO_LOUDNORM,
 ] as const;
 
 export interface SocialPreset {
@@ -387,6 +391,23 @@ export const DEFAULT_PDF_SEARCHABLE: { enabled: boolean; pricePoints: number } =
 };
 
 /**
+ * 字幕檔翻譯（2026-12-15）：每份字幕檔點數，伺服器端 AI 翻譯（一次最多
+ * 1000 條）。模型與字幕翻譯／AI 文案共用已驗證的文字模型（2026-12-06
+ * 查 live /v1/models 確認在列）；模型留空時功能自動停用。
+ */
+export const DEFAULT_SUBTITLE_FILE_TRANSLATE: { enabled: boolean; pricePoints: number; model: string } = {
+  enabled: true,
+  pricePoints: 15,
+  model: "nvidia/nemotron-3.5-bolt-e4b",
+};
+
+/** 響度正規化（2026-12-15）：每段音檔／影片點數，傳統演算法（非 AI）。 */
+export const DEFAULT_AUDIO_LOUDNORM: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 10,
+};
+
+/**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
  * 程式新增的模板預設開啟、程式刪掉的模板不再出現。DB 尚未存過此 key 時
@@ -452,4 +473,6 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_EXIF_STRIP]: DEFAULT_EXIF_STRIP,
   [FEATURE_PDF_TABLE]: DEFAULT_PDF_TABLE,
   [FEATURE_PDF_SEARCHABLE]: DEFAULT_PDF_SEARCHABLE,
+  [FEATURE_SUBTITLE_FILE_TRANSLATE]: DEFAULT_SUBTITLE_FILE_TRANSLATE,
+  [FEATURE_AUDIO_LOUDNORM]: DEFAULT_AUDIO_LOUDNORM,
 };

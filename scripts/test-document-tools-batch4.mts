@@ -1,6 +1,6 @@
 // 文件工具批次 4 測試（2026-12-15）：PDF 加頁碼、Markdown 轉換、AI 文案產生。
 // 執行：npm run test:document-tools-batch4
-// 涵蓋：登錄（98 工具、價格、addedAt、AI 標示只有文案、無比對滑桿）、
+// 涵蓋：登錄（100 工具、價格、addedAt、AI 標示只有文案、無比對滑桿）、
 // 頁碼格式／位置／起始／跳過首頁邏輯與 pdf-lib 真實加頁碼（純數字格式免字型下載）、
 // Markdown → HTML（清理 script）／HTML → Markdown 往返、Markdown → PDF 真實產出、
 // AI 文案驗證／提示詞／輸出清理／守衛、後台設定預設（§31–33）、
@@ -61,8 +61,8 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-check("總數：TOOLS 共 98 個工具（96 + PDF 批次 8 兩個）", () => {
-  assert.equal(TOOLS.length, 98);
+check("總數：TOOLS 共 100 個工具（98 + 批次 9 兩個）", () => {
+  assert.equal(TOOLS.length, 100);
   const ids = TOOLS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, "工具 id 不可重複");
 });
@@ -313,7 +313,7 @@ check("文案守衛：停用/模型留空擋下，正常放行", () => {
 
 // ---------- 5. 後台設定與計價鏈 ----------
 check("後台設定：36 項、§31–33 預設值（8/8/10）與已驗證模型", () => {
-  assert.equal(FEATURE_SETTING_KEYS.length, 41);
+  assert.equal(FEATURE_SETTING_KEYS.length, 43);
   assert.deepEqual(DEFAULT_PDF_PAGE_NUM, { enabled: true, pricePoints: 8 });
   assert.deepEqual(DEFAULT_MARKDOWN, { enabled: true, pricePoints: 8 });
   assert.equal(DEFAULT_AI_COPYWRITE.enabled, true);
@@ -384,9 +384,9 @@ check("接線：三個客製化工作區（分類頁+工具頁、render-before-c
   assert.ok(src("src/lib/engine/document-tools.ts").includes("resolveTextFont"), "中文必須走 CJK 字型引擎");
 });
 
-check("文案：全站工具數處處都是 98", () => {
-  assert.ok(src("src/lib/festival.ts").includes("98 個真實檔案處理工具"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 98 個工具"));
+check("文案：全站工具數處處都是 100", () => {
+  assert.ok(src("src/lib/festival.ts").includes("100 個真實檔案處理工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 100 個工具"));
   assert.ok(!src("src/lib/festival.ts").includes("84 個"));
 });
 

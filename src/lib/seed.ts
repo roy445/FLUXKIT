@@ -203,6 +203,9 @@ async function seedDatabase() {
       // PDF 工具批次 8（2026-12-15；與 src/lib/feature-settings.ts 同步）。
       { key: "feature_pdf_table", value: { enabled: true, pricePoints: 15 } },
       { key: "feature_pdf_searchable", value: { enabled: true, pricePoints: 20 } },
+      // 批次 9（2026-12-15；與 src/lib/feature-settings.ts 同步）。
+      { key: "feature_subtitle_file_translate", value: { enabled: true, pricePoints: 15, model: "nvidia/nemotron-3.5-bolt-e4b" } },
+      { key: "feature_audio_loudnorm", value: { enabled: true, pricePoints: 10 } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }

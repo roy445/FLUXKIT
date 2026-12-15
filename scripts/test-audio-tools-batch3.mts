@@ -1,6 +1,6 @@
 // 音訊工具批次 3 測試（2026-12-15）：音檔轉逐字稿、音訊降噪、變聲、波形圖產生。
 // 執行：npm run test:audio-tools-batch3
-// 涵蓋：登錄（98 工具、價格、addedAt、AI 標示只有逐字稿、無比對滑桿）、
+// 涵蓋：登錄（100 工具、價格、addedAt、AI 標示只有逐字稿、無比對滑桿）、
 // 逐字稿格式化（時間戳/SRT/TXT、編輯套回、30 分鐘上限）、降噪強度對應、
 // 變聲音高數學（半音→倍率、長度保留、0 半音擋下、機器人濾鏡鏈）、
 // 波形峰值（已知正弦/靜音輸入）、後台設定預設、/api/jobs 伺服器端計價接線、
@@ -56,8 +56,8 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-check("總數：TOOLS 共 98 個工具（96 + PDF 批次 8 兩個）", () => {
-  assert.equal(TOOLS.length, 98);
+check("總數：TOOLS 共 100 個工具（98 + 批次 9 兩個）", () => {
+  assert.equal(TOOLS.length, 100);
   const ids = TOOLS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, "工具 id 不可重複");
 });
@@ -238,7 +238,7 @@ check("設定：四個新 key 在 FEATURE_SETTING_KEYS / FEATURE_DEFAULTS，預�
     assert.ok((FEATURE_SETTING_KEYS as readonly string[]).includes(key), key);
     assert.ok(key in FEATURE_DEFAULTS, key);
   }
-  assert.equal(FEATURE_SETTING_KEYS.length, 41);
+  assert.equal(FEATURE_SETTING_KEYS.length, 43);
   assert.deepEqual(DEFAULT_AUDIO_TRANSCRIPT, { enabled: true, pricePoints: 30 });
   assert.deepEqual(DEFAULT_AUDIO_DENOISE, { enabled: true, pricePoints: 15 });
   assert.deepEqual(DEFAULT_VOICE_CHANGE, { enabled: true, pricePoints: 10 });
@@ -313,10 +313,10 @@ check("接線：四個工作區皆 render-before-charge、無模型名、誠實�
   assert.ok(src("src/lib/engine/audio.ts").includes("voiceFilterChain"));
 });
 
-check("文案：全站工具數處處都是 98", () => {
-  assert.ok(src("src/lib/festival.ts").includes("98 個真實檔案處理工具"));
+check("文案：全站工具數處處都是 100", () => {
+  assert.ok(src("src/lib/festival.ts").includes("100 個真實檔案處理工具"));
   assert.ok(!src("src/lib/festival.ts").includes("90 個"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 98 個工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 100 個工具"));
 });
 
 console.log(`\naudio-tools-batch3: ${passed} checks passed`);

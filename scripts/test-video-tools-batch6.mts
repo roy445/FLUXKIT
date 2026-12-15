@@ -1,6 +1,6 @@
 // 影片工具批次 6 測試（2026-12-15）：影片綠幕去背、影片畫面穩定、影片抽幀打包。
 // 執行：npm run test:video-tools-batch6
-// 涵蓋：登錄（98 工具、價格、addedAt、無 AI 標示、無比對滑桿）、
+// 涵蓋：登錄（100 工具、價格、addedAt、無 AI 標示、無比對滑桿）、
 // chromakey 參數組裝與預覽 alpha、deshake 強度預設、抽幀張數數學與
 // 300 張上限阻擋、後台設定預設、/api/jobs 伺服器端計價接線、
 // 公開設定 API、工作區接線（客製化元件、render-before-charge、誠實文案、無模型名）。
@@ -51,8 +51,8 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 1. 登錄 ----------
-check("總數：TOOLS 共 98 個工具（96 + PDF 批次 8 兩個）", () => {
-  assert.equal(TOOLS.length, 98);
+check("總數：TOOLS 共 100 個工具（98 + 批次 9 兩個）", () => {
+  assert.equal(TOOLS.length, 100);
   const ids = TOOLS.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, "工具 id 不可重複");
 });
@@ -184,7 +184,7 @@ check("設定：三個新 key 在 FEATURE_SETTING_KEYS / FEATURE_DEFAULTS，預�
     assert.ok((FEATURE_SETTING_KEYS as readonly string[]).includes(key), key);
     assert.ok(key in FEATURE_DEFAULTS, key);
   }
-  assert.equal(FEATURE_SETTING_KEYS.length, 41);
+  assert.equal(FEATURE_SETTING_KEYS.length, 43);
   assert.deepEqual(DEFAULT_VIDEO_CHROMAKEY, { enabled: true, pricePoints: 25 });
   assert.deepEqual(DEFAULT_VIDEO_STABILIZE, { enabled: true, pricePoints: 25 });
   assert.deepEqual(DEFAULT_VIDEO_FRAMES, { enabled: true, pricePoints: 15 });
@@ -257,10 +257,10 @@ check("接線：三個工作區皆 render-before-charge、無模型名；預覽�
   assert.ok(engine.includes('"0:a?"'), "去背/穩定要保留音訊");
 });
 
-check("文案：全站工具數處處都是 98", () => {
-  assert.ok(src("src/lib/festival.ts").includes("98 個真實檔案處理工具"));
+check("文案：全站工具數處處都是 100", () => {
+  assert.ok(src("src/lib/festival.ts").includes("100 個真實檔案處理工具"));
   assert.ok(!src("src/lib/festival.ts").includes("90 個"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 98 個工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 100 個工具"));
 });
 
 console.log(`\nvideo-tools-batch6: ${passed} checks passed`);

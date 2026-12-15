@@ -174,3 +174,154 @@ export async function voiceChangeAudio(
     onProgress,
   );
 }
+
+// ---------- 響度正規化（批次 9，2026-12-15） ----------
+// FFmpeg loudnorm 兩段式（量測 → 套用實測值），傳統演算法、不是 AI。
+// 音檔輸出 MP3；影片保留畫面（優先直接複製影像串流，失敗才重編碼）、
+// 只正規化音軌，輸出 MP4。處理後再量測一次，回報真實的處理前/後響度。
+// 沒有音軌、量不到響度（例如全靜音）一律丟白話錯誤，工作區
+// render-before-charge，失敗不扣點。
+
+import {
+  loudnormMeasureFilter,
+  loudnormApplyFilter,
+  parseLoudnormMeasured,
+  probeStreams,
+  validateLoudnormTarget,
+  type LoudnormMeasured,
+} from "@/lib/audio-tools";
+
+export interface LoudnormResult {
+  out: OutFile;
+  isVideo: boolean;
+  target: number;
+  before: LoudnormMeasured;
+  after: LoudnormMeasured;
+}
+
+async function execCaptureLog(ff: any, args: string[]): Promise<{ exit: number; log: string }> {
+  let log = "";
+  const handler = ({ message }: { message: string }) => {
+    log += message + "\n";
+  };
+  ff.on("log", handler);
+  try {
+    const exit = await ff.exec(args);
+    return { exit, log };
+  } finally {
+    ff.off("log", handler);
+  }
+}
+
+async function measureLoudness(
+  ff: any,
+  inputName: string,
+  target: number,
+): Promise<LoudnormMeasured | null> {
+  const { log } = await execCaptureLog(ff, [
+    "-i", inputName,
+    "-map", "0:a:0",
+    "-af", loudnormMeasureFilter(target),
+    "-f", "null", "-",
+  ]);
+  return parseLoudnormMeasured(log);
+}
+
+export async function loudnormMedia(
+  file: File,
+  targetInput: number,
+  onProgress: ProgressFn,
+): Promise<LoudnormResult> {
+  const target = validateLoudnormTarget(targetInput);
+  const ff = await getFF(onProgress);
+  const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : ".mp3";
+  const inputName = `loudnorm-in${ext}`;
+  const outName = "loudnorm-out.mp3";
+  const videoOutName = "loudnorm-out.mp4";
+  try {
+    onProgress(5, "準備中…");
+    await ff.writeFile(inputName, await fetchFile(file));
+
+    // 先探測串流：沒有音軌就擋下（不扣點），有影像串流就走影片模式。
+    const probe = await execCaptureLog(ff, ["-i", inputName]);
+    const { hasAudio, hasVideo } = probeStreams(probe.log);
+    if (!hasAudio) {
+      throw new Error(
+        hasVideo
+          ? "這支影片沒有音軌，無法做響度正規化，請換一支有聲音的影片（沒有扣點）"
+          : "讀不到這個檔案的音軌，請換一個 MP3、WAV、M4A、OGG 音檔或有聲音的影片再試（沒有扣點）",
+      );
+    }
+
+    onProgress(15, "量測原始響度…");
+    const before = await measureLoudness(ff, inputName, target);
+    if (!before) {
+      throw new Error("量不到這段聲音的響度（可能是全靜音），無法正規化，請換一個檔案再試（沒有扣點）");
+    }
+
+    onProgress(40, "正規化處理中…");
+    const apply = loudnormApplyFilter(target, before);
+    let finalName: string;
+    let finalMime: string;
+    if (hasVideo) {
+      // 保留畫面：影像串流直接複製（不重編碼、不掉畫質），只換音軌。
+      let exit = await ff.exec([
+        "-i", inputName,
+        "-map", "0:v:0", "-map", "0:a:0",
+        "-c:v", "copy",
+        "-af", apply, "-ar", "48000",
+        "-c:a", "aac", "-b:a", "192k",
+        videoOutName,
+      ]);
+      if (exit !== 0) {
+        // 影像編碼塞不進 MP4 時改重編碼（畫面內容不變，編碼換成通用格式）。
+        await ff.deleteFile(videoOutName).catch(() => {});
+        exit = await ff.exec([
+          "-i", inputName,
+          "-map", "0:v:0", "-map", "0:a:0",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+          "-af", apply, "-ar", "48000",
+          "-c:a", "aac", "-b:a", "192k",
+          videoOutName,
+        ]);
+      }
+      if (exit !== 0) throw new Error("響度正規化失敗，請確認這支影片可以正常播放，或換一個檔案再試（沒有扣點）");
+      finalName = videoOutName;
+      finalMime = "video/mp4";
+    } else {
+      const exit = await ff.exec([
+        "-i", inputName,
+        "-map", "0:a:0",
+        "-af", apply, "-ar", "48000",
+        "-c:a", "libmp3lame", "-b:a", "192k",
+        outName,
+      ]);
+      if (exit !== 0) throw new Error("響度正規化失敗，請確認這個音檔可以正常播放，或換一個檔案再試（沒有扣點）");
+      finalName = outName;
+      finalMime = "audio/mpeg";
+    }
+
+    onProgress(80, "量測處理後響度…");
+    const after = await measureLoudness(ff, finalName, target);
+    if (!after) {
+      throw new Error("處理後量不到響度，結果不可靠，請換一個檔案再試（沒有扣點）");
+    }
+
+    const data = await ff.readFile(finalName);
+    onProgress(100, "完成");
+    return {
+      out: {
+        name: `${baseName(file.name)}_loudnorm.${hasVideo ? "mp4" : "mp3"}`,
+        blob: new Blob([data as BlobPart], { type: finalMime }),
+      },
+      isVideo: hasVideo,
+      target,
+      before,
+      after,
+    };
+  } finally {
+    await ff.deleteFile(inputName).catch(() => {});
+    await ff.deleteFile(outName).catch(() => {});
+    await ff.deleteFile(videoOutName).catch(() => {});
+  }
+}

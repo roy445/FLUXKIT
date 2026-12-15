@@ -230,3 +230,107 @@ export function computeWaveformPeaks(channels: Float32Array[], buckets: number):
   }
   return peaks;
 }
+
+// ---------- 響度正規化（批次 9，2026-12-15） ----------
+// FFmpeg loudnorm 傳統演算法（EBU R128 響度量測），不是 AI。
+// 兩段式：先量測整段響度（measured_*），再用實測值做線性調整；
+// 線性調整會超過真峰值上限時改用動態調整。結果響度以處理後
+// 重新量測的實測值顯示，不宣稱與目標分毫不差。
+
+export type LoudnormPreset = "youtube" | "broadcast" | "custom";
+
+export const LOUDNORM_PRESETS: ReadonlyArray<{ value: LoudnormPreset; label: string; target: number | null }> = [
+  { value: "youtube", label: "YouTube／Podcast（-14 LUFS）", target: -14 },
+  { value: "broadcast", label: "廣播電視（-23 LUFS）", target: -23 },
+  { value: "custom", label: "自訂目標", target: null },
+];
+
+/** 自訂目標的合理範圍（LUFS）：太高會嚴重壓縮動態、太低等於沒調整。 */
+export const LOUDNORM_TARGET_MIN = -30;
+export const LOUDNORM_TARGET_MAX = -8;
+/** 真峰值上限（dBTP）與響度範圍（LU）：loudnorm 常用值。 */
+export const LOUDNORM_TRUE_PEAK = -1.5;
+export const LOUDNORM_RANGE = 11;
+
+/** 驗證目標響度：不在範圍內丟白話錯誤（不扣點）。 */
+export function validateLoudnormTarget(target: number): number {
+  const t = Number(target);
+  if (!Number.isFinite(t) || t < LOUDNORM_TARGET_MIN || t > LOUDNORM_TARGET_MAX) {
+    throw new Error(
+      `目標響度要在 ${LOUDNORM_TARGET_MIN} 到 ${LOUDNORM_TARGET_MAX} LUFS 之間，請重新調整（沒有扣點）`,
+    );
+  }
+  return Math.round(t * 10) / 10;
+}
+
+export interface LoudnormMeasured {
+  inputI: number;
+  inputTp: number;
+  inputLra: number;
+  inputThresh: number;
+  targetOffset: number;
+}
+
+/**
+ * 從 FFmpeg log 解析 loudnorm print_format=json 的量測結果。
+ * 找不到或數值異常（例如全靜音量到 -inf）回傳 null，呼叫端擋下不扣點。
+ */
+export function parseLoudnormMeasured(log: string): LoudnormMeasured | null {
+  const blocks = log.match(/\{[^{}]*"input_i"[^{}]*\}/g);
+  if (!blocks || blocks.length === 0) return null;
+  try {
+    const raw = JSON.parse(blocks[blocks.length - 1]) as Record<string, unknown>;
+    const num = (k: string) => Number(raw[k]);
+    const measured: LoudnormMeasured = {
+      inputI: num("input_i"),
+      inputTp: num("input_tp"),
+      inputLra: num("input_lra"),
+      inputThresh: num("input_thresh"),
+      targetOffset: num("target_offset"),
+    };
+    if (!Object.values(measured).every((v) => Number.isFinite(v))) return null;
+    return measured;
+  } catch {
+    return null;
+  }
+}
+
+/** 第一段（量測）濾鏡：只量測不輸出，結果印在 log 的 JSON。 */
+export function loudnormMeasureFilter(target: number): string {
+  const t = validateLoudnormTarget(target);
+  return `loudnorm=I=${t}:TP=${LOUDNORM_TRUE_PEAK}:LRA=${LOUDNORM_RANGE}:print_format=json`;
+}
+
+/**
+ * 是否能用線性調整（整段等比例放大/縮小、不壓動態）：
+ * 調整量加上實測真峰值不超過真峰值上限才行，否則 loudnorm 必須
+ * 用動態調整（會輕微壓縮動態），介面文案已明講。
+ */
+export function loudnormCanLinear(target: number, measured: LoudnormMeasured): boolean {
+  return target - measured.inputI + measured.inputTp <= LOUDNORM_TRUE_PEAK;
+}
+
+/** 第二段（套用）濾鏡：帶入實測值做兩段式正規化。 */
+export function loudnormApplyFilter(target: number, measured: LoudnormMeasured): string {
+  const t = validateLoudnormTarget(target);
+  const linear = loudnormCanLinear(t, measured);
+  return [
+    `loudnorm=I=${t}`,
+    `TP=${LOUDNORM_TRUE_PEAK}`,
+    `LRA=${LOUDNORM_RANGE}`,
+    `measured_I=${measured.inputI}`,
+    `measured_TP=${measured.inputTp}`,
+    `measured_LRA=${measured.inputLra}`,
+    `measured_thresh=${measured.inputThresh}`,
+    `offset=${measured.targetOffset}`,
+    `linear=${linear ? "true" : "false"}`,
+  ].join(":");
+}
+
+/** 從 FFmpeg -i 的 log 判斷串流種類（無音軌時擋下、不扣點）。 */
+export function probeStreams(log: string): { hasAudio: boolean; hasVideo: boolean } {
+  return {
+    hasAudio: /Stream #\d+:\d+.*:\s*Audio:/.test(log),
+    hasVideo: /Stream #\d+:\d+.*:\s*Video:/.test(log),
+  };
+}

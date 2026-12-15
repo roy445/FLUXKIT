@@ -39,6 +39,8 @@ import {
   DEFAULT_EXIF_STRIP,
   DEFAULT_PDF_TABLE,
   DEFAULT_PDF_SEARCHABLE,
+  DEFAULT_SUBTITLE_FILE_TRANSLATE,
+  DEFAULT_AUDIO_LOUDNORM,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -81,6 +83,8 @@ import {
   FEATURE_EXIF_STRIP,
   FEATURE_PDF_TABLE,
   FEATURE_PDF_SEARCHABLE,
+  FEATURE_SUBTITLE_FILE_TRANSLATE,
+  FEATURE_AUDIO_LOUDNORM,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -140,6 +144,8 @@ export const getSimilarPhotosSettings = () => getFeatureSetting(FEATURE_SIMILAR_
 export const getExifStripSettings = () => getFeatureSetting(FEATURE_EXIF_STRIP, DEFAULT_EXIF_STRIP);
 export const getPdfTableSettings = () => getFeatureSetting(FEATURE_PDF_TABLE, DEFAULT_PDF_TABLE);
 export const getPdfSearchableSettings = () => getFeatureSetting(FEATURE_PDF_SEARCHABLE, DEFAULT_PDF_SEARCHABLE);
+export const getSubtitleFileTranslateSettings = () => getFeatureSetting(FEATURE_SUBTITLE_FILE_TRANSLATE, DEFAULT_SUBTITLE_FILE_TRANSLATE);
+export const getAudioLoudnormSettings = () => getFeatureSetting(FEATURE_AUDIO_LOUDNORM, DEFAULT_AUDIO_LOUDNORM);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

@@ -1,6 +1,6 @@
 // PDF 工具批次 8 測試（2026-12-15）：PDF 表格擷取、掃描 PDF 變可搜尋。
 // 執行：npm run test:pdf-tools-batch8
-// 涵蓋：登錄（98 工具、價格 15/20、addedAt、AI 標示與 pdf-ocr 一致、
+// 涵蓋：登錄（100 工具、價格 15/20、addedAt、AI 標示與 pdf-ocr 一致、
 // 無比對滑桿、誠實文案、無模型/供應商名）、表格座標分群（合成定位
 // 文字：對齊表格、靠右數字欄、多字合併、內文不誤判、標題列排除）、
 // CSV 跳脫與 BOM、XLSX 真寫入讀回、OCR 文字過濾與座標換算、
@@ -44,10 +44,10 @@ async function check(name: string, fn: () => void | Promise<void>) {
 const src = (p: string) => readFileSync(p, "utf-8");
 
 // ---------- 1. 登錄 ----------
-await check("總數：TOOLS 共 98 個工具（96 + PDF 批次 8 兩個）", () => {
-  assert.equal(TOOLS.length, 98);
+await check("總數：TOOLS 共 100 個工具（98 + 批次 9 兩個）", () => {
+  assert.equal(TOOLS.length, 100);
   const ids = TOOLS.map((t) => t.id);
-  assert.equal(new Set(ids).size, 98, "工具 id 不可重複");
+  assert.equal(new Set(ids).size, 100, "工具 id 不可重複");
 });
 
 await check("登錄：兩工具皆 PDF 分類、價格 15/20、addedAt 2026-12-15、須登入、非 PRO、無比對滑桿", () => {
@@ -96,10 +96,10 @@ await check("誠實文案：限制與上限都寫在說明裡；公開文案無�
   }
 });
 
-await check("文案：全站工具數處處都是 98", () => {
-  assert.ok(src("src/lib/festival.ts").includes("98 個真實檔案處理工具"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 98 個工具"));
-  assert.ok(src("README.md").includes("98 工具"));
+await check("文案：全站工具數處處都是 100", () => {
+  assert.ok(src("src/lib/festival.ts").includes("100 個真實檔案處理工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 100 個工具"));
+  assert.ok(src("README.md").includes("100 工具"));
 });
 
 // ---------- 2. 表格分群（合成定位文字） ----------
@@ -255,12 +255,12 @@ await check("不可見文字層：Tr 3 運算子與文字真的寫進 PDF 內容
 });
 
 // ---------- 5. 設定與計價接線 ----------
-await check("後台設定：預設 15/20、key 在 FEATURE_DEFAULTS（共 41 項）", () => {
+await check("後台設定：預設 15/20、key 在 FEATURE_DEFAULTS（共 43 項）", () => {
   assert.deepEqual(DEFAULT_PDF_TABLE, { enabled: true, pricePoints: 15 });
   assert.deepEqual(DEFAULT_PDF_SEARCHABLE, { enabled: true, pricePoints: 20 });
   assert.equal(FEATURE_DEFAULTS[FEATURE_PDF_TABLE], DEFAULT_PDF_TABLE);
   assert.equal(FEATURE_DEFAULTS[FEATURE_PDF_SEARCHABLE], DEFAULT_PDF_SEARCHABLE);
-  assert.equal(FEATURE_SETTING_KEYS.length, 41);
+  assert.equal(FEATURE_SETTING_KEYS.length, 43);
   assert.equal(PDF_SEARCHABLE_MAX_PAGES, 20);
   assert.ok(PDF_TABLE_MAX_PAGES >= 20);
 });

@@ -2,7 +2,7 @@
 // 執行：npm run test:compression-tools
 // 涵蓋：aud-compress（5 種輸出格式、無無損輸出陷阱）、img-gif-compress、
 // doc-media-compress（內嵌圖片降尺寸、非 ZIP 重壓）、vid-compress WebM/VP8 選項、
-// 後台可調價（feature settings）、伺服器端強制、真實大小節省計算、工具總數 98。
+// 後台可調價（feature settings）、伺服器端強制、真實大小節省計算、工具總數 100。
 // 真實編碼縮小（FFmpeg.wasm / Canvas）由 scripts/cdp-compression-tools.mjs 在瀏覽器驗證。
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
@@ -34,8 +34,8 @@ const paramKeys = (t: NonNullable<ReturnType<typeof getTool>>, pro: boolean) =>
 
 // ---------- 1. 工具總數與登錄 ----------
 
-check("總數：TOOLS 共 98 個工具（三件套新工具皆在內）", () => {
-  assert.equal(TOOLS.length, 98);
+check("總數：TOOLS 共 100 個工具（三件套新工具皆在內）", () => {
+  assert.equal(TOOLS.length, 100);
   for (const id of ["aud-compress", "img-gif-compress", "doc-media-compress"]) {
     assert.ok(getTool(id), `找不到 ${id}`);
   }
@@ -282,10 +282,10 @@ check("誠實：沒有假的文件重壓縮工具，也沒有 AVIF 輸出", () =
   assert.equal(getTool("pdf-compress")!.showSizeSaving, true);
 });
 
-check("文案：全站工具數處處都是 98，沒有殘留的 68 個工具", () => {
+check("文案：全站工具數處處都是 100，沒有殘留的 68 個工具", () => {
   assert.ok(!src("src/lib/festival.ts").includes("68 個"));
   assert.ok(!src("src/app/admin/campaigns/page.tsx").includes("68 個"));
-  assert.ok(src("src/lib/festival.ts").includes("98 個真實檔案處理工具"));
+  assert.ok(src("src/lib/festival.ts").includes("100 個真實檔案處理工具"));
   assert.ok(!src("src/lib/tools.ts").includes("68 個"));
 });
 

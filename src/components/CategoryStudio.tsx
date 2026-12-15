@@ -35,6 +35,8 @@ import { SimilarPhotosWorkspace } from "./SimilarPhotosWorkspace";
 import { ExifStripWorkspace } from "./ExifStripWorkspace";
 import { PdfTableWorkspace } from "./PdfTableWorkspace";
 import { PdfSearchableWorkspace } from "./PdfSearchableWorkspace";
+import { SubtitleTranslateWorkspace } from "./SubtitleTranslateWorkspace";
+import { LoudnormWorkspace } from "./LoudnormWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -117,7 +119,8 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
                 三個工具（物件移除／老照片上色／風格轉換）、影片批次 6
                 三個工具（綠幕去背／畫面穩定／抽幀打包）、隱私批次 7
                 三個工具（人臉馬賽克／相似照片／去 EXIF）與 PDF 批次 8
-                兩個工具（表格擷取／掃描變可搜尋）沒有通用引擎實作，
+                兩個工具（表格擷取／掃描變可搜尋）與批次 9 兩個工具
+                （字幕檔翻譯／響度正規化）沒有通用引擎實作，
                 必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
@@ -185,6 +188,10 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <PdfTableWorkspace key={tool.id} />
             ) : tool.id === "pdf-searchable" ? (
               <PdfSearchableWorkspace key={tool.id} />
+            ) : tool.id === "vid-subtitle-translate" ? (
+              <SubtitleTranslateWorkspace key={tool.id} />
+            ) : tool.id === "aud-loudnorm" ? (
+              <LoudnormWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

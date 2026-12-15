@@ -43,6 +43,8 @@ import {
   FEATURE_EXIF_STRIP,
   FEATURE_PDF_TABLE,
   FEATURE_PDF_SEARCHABLE,
+  FEATURE_SUBTITLE_FILE_TRANSLATE,
+  FEATURE_AUDIO_LOUDNORM,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -50,7 +52,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 41 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 43 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -98,6 +100,8 @@ interface AllSettings {
   exifStrip: { enabled: boolean; pricePoints: number };
   pdfTable: { enabled: boolean; pricePoints: number };
   pdfSearchable: { enabled: boolean; pricePoints: number };
+  subtitleFileTranslate: { enabled: boolean; pricePoints: number; model: string };
+  audioLoudnorm: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -143,6 +147,8 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_EXIF_STRIP, "exifStrip"],
   [FEATURE_PDF_TABLE, "pdfTable"],
   [FEATURE_PDF_SEARCHABLE, "pdfSearchable"],
+  [FEATURE_SUBTITLE_FILE_TRANSLATE, "subtitleFileTranslate"],
+  [FEATURE_AUDIO_LOUDNORM, "audioLoudnorm"],
 ];
 
 function clone<T>(v: T): T {
@@ -193,6 +199,8 @@ function defaultForm(): AllSettings {
     exifStrip: clone(d[FEATURE_EXIF_STRIP] as AllSettings["exifStrip"]),
     pdfTable: clone(d[FEATURE_PDF_TABLE] as AllSettings["pdfTable"]),
     pdfSearchable: clone(d[FEATURE_PDF_SEARCHABLE] as AllSettings["pdfSearchable"]),
+    subtitleFileTranslate: clone(d[FEATURE_SUBTITLE_FILE_TRANSLATE] as AllSettings["subtitleFileTranslate"]),
+    audioLoudnorm: clone(d[FEATURE_AUDIO_LOUDNORM] as AllSettings["audioLoudnorm"]),
   };
 }
 
@@ -1869,6 +1877,67 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("pdfSearchable", { ...form.pdfSearchable, pricePoints: v }, FEATURE_PDF_SEARCHABLE)
+            }
+          />
+        </Section>
+        <Section
+          title="42. 字幕檔翻譯"
+          where="影片工具「字幕檔翻譯」的開關、每份字幕檔點數與文字模型（伺服器端 AI 翻譯，一次最多 1000 條，成功才扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕翻譯。"
+          isDefault={!inDb[FEATURE_SUBTITLE_FILE_TRANSLATE]}
+          saved={!!saved[FEATURE_SUBTITLE_FILE_TRANSLATE]}
+          saveFailed={!!saveFailed[FEATURE_SUBTITLE_FILE_TRANSLATE]}
+          saving={!!saving[FEATURE_SUBTITLE_FILE_TRANSLATE]}
+          onSave={() => saveSection(FEATURE_SUBTITLE_FILE_TRANSLATE, form.subtitleFileTranslate)}
+        >
+          <Toggle
+            label="啟用字幕檔翻譯"
+            checked={form.subtitleFileTranslate.enabled}
+            onChange={(v) =>
+              patch("subtitleFileTranslate", { ...form.subtitleFileTranslate, enabled: v }, FEATURE_SUBTITLE_FILE_TRANSLATE)
+            }
+          />
+          <NumField
+            label="每份字幕檔點數"
+            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.subtitleFileTranslate.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("subtitleFileTranslate", { ...form.subtitleFileTranslate, pricePoints: v }, FEATURE_SUBTITLE_FILE_TRANSLATE)
+            }
+          />
+          <TextField
+            label="文字模型 ID（model）"
+            hint="與字幕翻譯、AI 文案共用已驗證的文字模型：nvidia/nemotron-3.5-bolt-e4b（2026-12-06 對 NVIDIA live /v1/models 確認）。留空會讓字幕檔翻譯停用，請勿填未驗證的模型。"
+            value={form.subtitleFileTranslate.model}
+            placeholder="nvidia/nemotron-3.5-bolt-e4b"
+            onChange={(v) =>
+              patch("subtitleFileTranslate", { ...form.subtitleFileTranslate, model: v }, FEATURE_SUBTITLE_FILE_TRANSLATE)
+            }
+          />
+        </Section>
+        <Section
+          title="43. 響度正規化"
+          where="音訊工具「響度正規化」的開關與每段音檔／影片點數（傳統演算法，非 AI；瀏覽器端量測與調整）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_AUDIO_LOUDNORM]}
+          saved={!!saved[FEATURE_AUDIO_LOUDNORM]}
+          saveFailed={!!saveFailed[FEATURE_AUDIO_LOUDNORM]}
+          saving={!!saving[FEATURE_AUDIO_LOUDNORM]}
+          onSave={() => saveSection(FEATURE_AUDIO_LOUDNORM, form.audioLoudnorm)}
+        >
+          <Toggle
+            label="啟用響度正規化"
+            checked={form.audioLoudnorm.enabled}
+            onChange={(v) =>
+              patch("audioLoudnorm", { ...form.audioLoudnorm, enabled: v }, FEATURE_AUDIO_LOUDNORM)
+            }
+          />
+          <NumField
+            label="每段音檔／影片點數"
+            hint="預設 10 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.audioLoudnorm.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("audioLoudnorm", { ...form.audioLoudnorm, pricePoints: v }, FEATURE_AUDIO_LOUDNORM)
             }
           />
         </Section>
