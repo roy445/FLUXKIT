@@ -184,6 +184,10 @@ async function seedDatabase() {
       { key: "feature_video_reverse", value: { enabled: true, pricePoints: 20 } },
       { key: "feature_subtitle_burn", value: { enabled: true, pricePoints: 25 } },
       { key: "feature_video_thumbnail", value: { enabled: true, pricePoints: 10 } },
+      { key: "feature_audio_transcript", value: { enabled: true, pricePoints: 30 } },
+      { key: "feature_audio_denoise", value: { enabled: true, pricePoints: 15 } },
+      { key: "feature_voice_change", value: { enabled: true, pricePoints: 10 } },
+      { key: "feature_audio_waveform", value: { enabled: true, pricePoints: 8 } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }

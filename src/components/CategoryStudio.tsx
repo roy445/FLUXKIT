@@ -17,6 +17,10 @@ import { VideoCropWorkspace } from "./VideoCropWorkspace";
 import { VideoReverseWorkspace } from "./VideoReverseWorkspace";
 import { SubtitleBurnWorkspace } from "./SubtitleBurnWorkspace";
 import { VideoThumbnailWorkspace } from "./VideoThumbnailWorkspace";
+import { TranscriptWorkspace } from "./TranscriptWorkspace";
+import { DenoiseWorkspace } from "./DenoiseWorkspace";
+import { VoiceWorkspace } from "./VoiceWorkspace";
+import { WaveformWorkspace } from "./WaveformWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -92,8 +96,9 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
             {/* 客製化工作區：每個工具用真正適合它的介面，不要一套模板套全部。
                 浮水印四個工具在通用模板裡會缺選取/定位流程（去浮水印沒有地方圈範圍、
                 影片浮水印的位置與大小設定會被忽略），所以一律走專屬工作區。 */}
-            {/* 圖片批次 1 五個工具（擴圖／證件照／QR／取色／加字）與影片批次 2
-                四個工具（裁切／倒放／字幕燒錄／封面）沒有通用引擎實作，
+            {/* 圖片批次 1 五個工具（擴圖／證件照／QR／取色／加字）、影片批次 2
+                四個工具（裁切／倒放／字幕燒錄／封面）與音訊批次 3 四個工具
+                （逐字稿／降噪／變聲／波形圖）沒有通用引擎實作，
                 必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
@@ -125,6 +130,14 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <SubtitleBurnWorkspace key={tool.id} />
             ) : tool.id === "vid-thumbnail" ? (
               <VideoThumbnailWorkspace key={tool.id} />
+            ) : tool.id === "aud-transcript" ? (
+              <TranscriptWorkspace key={tool.id} />
+            ) : tool.id === "aud-denoise" ? (
+              <DenoiseWorkspace key={tool.id} />
+            ) : tool.id === "aud-voice" ? (
+              <VoiceWorkspace key={tool.id} />
+            ) : tool.id === "aud-waveform" ? (
+              <WaveformWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

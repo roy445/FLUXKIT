@@ -28,6 +28,10 @@ import {
   FEATURE_VIDEO_REVERSE,
   FEATURE_SUBTITLE_BURN,
   FEATURE_VIDEO_THUMBNAIL,
+  FEATURE_AUDIO_TRANSCRIPT,
+  FEATURE_AUDIO_DENOISE,
+  FEATURE_VOICE_CHANGE,
+  FEATURE_AUDIO_WAVEFORM,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -35,7 +39,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 26 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 30 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -68,6 +72,10 @@ interface AllSettings {
   videoReverse: { enabled: boolean; pricePoints: number };
   subtitleBurn: { enabled: boolean; pricePoints: number };
   videoThumbnail: { enabled: boolean; pricePoints: number };
+  audioTranscript: { enabled: boolean; pricePoints: number };
+  audioDenoise: { enabled: boolean; pricePoints: number };
+  voiceChange: { enabled: boolean; pricePoints: number };
+  audioWaveform: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -98,6 +106,10 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_VIDEO_REVERSE, "videoReverse"],
   [FEATURE_SUBTITLE_BURN, "subtitleBurn"],
   [FEATURE_VIDEO_THUMBNAIL, "videoThumbnail"],
+  [FEATURE_AUDIO_TRANSCRIPT, "audioTranscript"],
+  [FEATURE_AUDIO_DENOISE, "audioDenoise"],
+  [FEATURE_VOICE_CHANGE, "voiceChange"],
+  [FEATURE_AUDIO_WAVEFORM, "audioWaveform"],
 ];
 
 function clone<T>(v: T): T {
@@ -133,6 +145,10 @@ function defaultForm(): AllSettings {
     videoReverse: clone(d[FEATURE_VIDEO_REVERSE] as AllSettings["videoReverse"]),
     subtitleBurn: clone(d[FEATURE_SUBTITLE_BURN] as AllSettings["subtitleBurn"]),
     videoThumbnail: clone(d[FEATURE_VIDEO_THUMBNAIL] as AllSettings["videoThumbnail"]),
+    audioTranscript: clone(d[FEATURE_AUDIO_TRANSCRIPT] as AllSettings["audioTranscript"]),
+    audioDenoise: clone(d[FEATURE_AUDIO_DENOISE] as AllSettings["audioDenoise"]),
+    voiceChange: clone(d[FEATURE_VOICE_CHANGE] as AllSettings["voiceChange"]),
+    audioWaveform: clone(d[FEATURE_AUDIO_WAVEFORM] as AllSettings["audioWaveform"]),
   };
 }
 
@@ -1409,6 +1425,110 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("videoThumbnail", { ...form.videoThumbnail, pricePoints: v }, FEATURE_VIDEO_THUMBNAIL)
+            }
+          />
+        </Section>
+        <Section
+          title="27. 音檔轉逐字稿"
+          where="音訊工具「音檔轉逐字稿」的開關與每段音檔點數（AI 辨識，支援 30 分鐘以內）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_AUDIO_TRANSCRIPT]}
+          saved={!!saved[FEATURE_AUDIO_TRANSCRIPT]}
+          saveFailed={!!saveFailed[FEATURE_AUDIO_TRANSCRIPT]}
+          saving={!!saving[FEATURE_AUDIO_TRANSCRIPT]}
+          onSave={() => saveSection(FEATURE_AUDIO_TRANSCRIPT, form.audioTranscript)}
+        >
+          <Toggle
+            label="啟用音檔轉逐字稿"
+            checked={form.audioTranscript.enabled}
+            onChange={(v) =>
+              patch("audioTranscript", { ...form.audioTranscript, enabled: v }, FEATURE_AUDIO_TRANSCRIPT)
+            }
+          />
+          <NumField
+            label="每段音檔點數"
+            hint="預設 30 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.audioTranscript.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("audioTranscript", { ...form.audioTranscript, pricePoints: v }, FEATURE_AUDIO_TRANSCRIPT)
+            }
+          />
+        </Section>
+        <Section
+          title="28. 音訊降噪"
+          where="音訊工具「音訊降噪」的開關與每段音檔點數（傳統演算法，非 AI）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_AUDIO_DENOISE]}
+          saved={!!saved[FEATURE_AUDIO_DENOISE]}
+          saveFailed={!!saveFailed[FEATURE_AUDIO_DENOISE]}
+          saving={!!saving[FEATURE_AUDIO_DENOISE]}
+          onSave={() => saveSection(FEATURE_AUDIO_DENOISE, form.audioDenoise)}
+        >
+          <Toggle
+            label="啟用音訊降噪"
+            checked={form.audioDenoise.enabled}
+            onChange={(v) =>
+              patch("audioDenoise", { ...form.audioDenoise, enabled: v }, FEATURE_AUDIO_DENOISE)
+            }
+          />
+          <NumField
+            label="每段音檔點數"
+            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.audioDenoise.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("audioDenoise", { ...form.audioDenoise, pricePoints: v }, FEATURE_AUDIO_DENOISE)
+            }
+          />
+        </Section>
+        <Section
+          title="29. 變聲"
+          where="音訊工具「變聲」的開關與每段音檔點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VOICE_CHANGE]}
+          saved={!!saved[FEATURE_VOICE_CHANGE]}
+          saveFailed={!!saveFailed[FEATURE_VOICE_CHANGE]}
+          saving={!!saving[FEATURE_VOICE_CHANGE]}
+          onSave={() => saveSection(FEATURE_VOICE_CHANGE, form.voiceChange)}
+        >
+          <Toggle
+            label="啟用變聲"
+            checked={form.voiceChange.enabled}
+            onChange={(v) =>
+              patch("voiceChange", { ...form.voiceChange, enabled: v }, FEATURE_VOICE_CHANGE)
+            }
+          />
+          <NumField
+            label="每段音檔點數"
+            hint="預設 10 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.voiceChange.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("voiceChange", { ...form.voiceChange, pricePoints: v }, FEATURE_VOICE_CHANGE)
+            }
+          />
+        </Section>
+        <Section
+          title="30. 波形圖產生"
+          where="音訊工具「波形圖產生」的開關與每次匯出點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_AUDIO_WAVEFORM]}
+          saved={!!saved[FEATURE_AUDIO_WAVEFORM]}
+          saveFailed={!!saveFailed[FEATURE_AUDIO_WAVEFORM]}
+          saving={!!saving[FEATURE_AUDIO_WAVEFORM]}
+          onSave={() => saveSection(FEATURE_AUDIO_WAVEFORM, form.audioWaveform)}
+        >
+          <Toggle
+            label="啟用波形圖產生"
+            checked={form.audioWaveform.enabled}
+            onChange={(v) =>
+              patch("audioWaveform", { ...form.audioWaveform, enabled: v }, FEATURE_AUDIO_WAVEFORM)
+            }
+          />
+          <NumField
+            label="每次匯出點數"
+            hint="預設 8 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.audioWaveform.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("audioWaveform", { ...form.audioWaveform, pricePoints: v }, FEATURE_AUDIO_WAVEFORM)
             }
           />
         </Section>

@@ -24,6 +24,10 @@ import {
   DEFAULT_VIDEO_REVERSE,
   DEFAULT_SUBTITLE_BURN,
   DEFAULT_VIDEO_THUMBNAIL,
+  DEFAULT_AUDIO_TRANSCRIPT,
+  DEFAULT_AUDIO_DENOISE,
+  DEFAULT_VOICE_CHANGE,
+  DEFAULT_AUDIO_WAVEFORM,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -51,6 +55,10 @@ import {
   FEATURE_VIDEO_REVERSE,
   FEATURE_SUBTITLE_BURN,
   FEATURE_VIDEO_THUMBNAIL,
+  FEATURE_AUDIO_TRANSCRIPT,
+  FEATURE_AUDIO_DENOISE,
+  FEATURE_VOICE_CHANGE,
+  FEATURE_AUDIO_WAVEFORM,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -95,6 +103,10 @@ export const getVideoCropSettings = () => getFeatureSetting(FEATURE_VIDEO_CROP, 
 export const getVideoReverseSettings = () => getFeatureSetting(FEATURE_VIDEO_REVERSE, DEFAULT_VIDEO_REVERSE);
 export const getSubtitleBurnSettings = () => getFeatureSetting(FEATURE_SUBTITLE_BURN, DEFAULT_SUBTITLE_BURN);
 export const getVideoThumbnailSettings = () => getFeatureSetting(FEATURE_VIDEO_THUMBNAIL, DEFAULT_VIDEO_THUMBNAIL);
+export const getAudioTranscriptSettings = () => getFeatureSetting(FEATURE_AUDIO_TRANSCRIPT, DEFAULT_AUDIO_TRANSCRIPT);
+export const getAudioDenoiseSettings = () => getFeatureSetting(FEATURE_AUDIO_DENOISE, DEFAULT_AUDIO_DENOISE);
+export const getVoiceChangeSettings = () => getFeatureSetting(FEATURE_VOICE_CHANGE, DEFAULT_VOICE_CHANGE);
+export const getAudioWaveformSettings = () => getFeatureSetting(FEATURE_AUDIO_WAVEFORM, DEFAULT_AUDIO_WAVEFORM);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

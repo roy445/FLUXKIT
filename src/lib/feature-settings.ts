@@ -1,4 +1,4 @@
-// 26 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 30 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -28,6 +28,10 @@ export const FEATURE_VIDEO_CROP = "feature_video_crop";
 export const FEATURE_VIDEO_REVERSE = "feature_video_reverse";
 export const FEATURE_SUBTITLE_BURN = "feature_subtitle_burn";
 export const FEATURE_VIDEO_THUMBNAIL = "feature_video_thumbnail";
+export const FEATURE_AUDIO_TRANSCRIPT = "feature_audio_transcript";
+export const FEATURE_AUDIO_DENOISE = "feature_audio_denoise";
+export const FEATURE_VOICE_CHANGE = "feature_voice_change";
+export const FEATURE_AUDIO_WAVEFORM = "feature_audio_waveform";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -56,6 +60,10 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_VIDEO_REVERSE,
   FEATURE_SUBTITLE_BURN,
   FEATURE_VIDEO_THUMBNAIL,
+  FEATURE_AUDIO_TRANSCRIPT,
+  FEATURE_AUDIO_DENOISE,
+  FEATURE_VOICE_CHANGE,
+  FEATURE_AUDIO_WAVEFORM,
 ] as const;
 
 export interface SocialPreset {
@@ -261,6 +269,30 @@ export const DEFAULT_VIDEO_THUMBNAIL: { enabled: boolean; pricePoints: number } 
   pricePoints: 10,
 };
 
+/** 音檔轉逐字稿（2026-12-15）：每段音檔點數，瀏覽器端 AI 辨識，與自動字幕同價。 */
+export const DEFAULT_AUDIO_TRANSCRIPT: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 30,
+};
+
+/** 音訊降噪（2026-12-15）：每段音檔點數，傳統頻譜演算法（非 AI）重編碼。 */
+export const DEFAULT_AUDIO_DENOISE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 15,
+};
+
+/** 變聲（2026-12-15）：每段音檔點數，音高位移重編碼。 */
+export const DEFAULT_VOICE_CHANGE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 10,
+};
+
+/** 波形圖產生（2026-12-15）：每次匯出點數，瀏覽器解碼 + Canvas 繪製。 */
+export const DEFAULT_AUDIO_WAVEFORM: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 8,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -312,4 +344,8 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_VIDEO_REVERSE]: DEFAULT_VIDEO_REVERSE,
   [FEATURE_SUBTITLE_BURN]: DEFAULT_SUBTITLE_BURN,
   [FEATURE_VIDEO_THUMBNAIL]: DEFAULT_VIDEO_THUMBNAIL,
+  [FEATURE_AUDIO_TRANSCRIPT]: DEFAULT_AUDIO_TRANSCRIPT,
+  [FEATURE_AUDIO_DENOISE]: DEFAULT_AUDIO_DENOISE,
+  [FEATURE_VOICE_CHANGE]: DEFAULT_VOICE_CHANGE,
+  [FEATURE_AUDIO_WAVEFORM]: DEFAULT_AUDIO_WAVEFORM,
 };

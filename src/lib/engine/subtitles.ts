@@ -35,6 +35,8 @@ export interface TranscribeOptions {
   model: "tiny" | "base";
   /** 介面語言碼（zh-TW/zh-CN/en/ja/ko/yue/fr/de/es/it/pt/ru）；必須明確指定，不會自動偵測語言 */
   language: string;
+  /** 錯誤訊息裡的檔案稱呼：影片字幕用「影片」（預設），音檔逐字稿用「音檔」 */
+  mediaLabel?: "影片" | "音檔";
 }
 
 // 繁體轉換（OpenCC cn → tw，台灣標準）：辨識輸出通常是簡體，選繁體中文時
@@ -96,7 +98,12 @@ export async function decodeAudio16kMono(file: File): Promise<Float32Array> {
   const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
   try {
     const buf = await file.arrayBuffer();
-    const audio = await ctx.decodeAudioData(buf);
+    let audio: AudioBuffer;
+    try {
+      audio = await ctx.decodeAudioData(buf);
+    } catch {
+      throw new Error(`「${file.name}」無法讀取，請換一個可以正常播放的檔案再試，沒有扣點`);
+    }
     const out = new Float32Array(audio.length);
     if (audio.numberOfChannels === 1) {
       out.set(audio.getChannelData(0));
@@ -126,7 +133,7 @@ export async function transcribeVideo(
   onProgress(2, "準備中…");
   const samples = await decodeAudio16kMono(file);
   if (samples.length < SAMPLE_RATE) {
-    throw new Error("音訊太短或沒有聲音：請確認影片有說話的音軌");
+    throw new Error(`音訊太短或沒有聲音：請確認${opts.mediaLabel ?? "影片"}有說話的聲音，沒有扣點`);
   }
   const worker = new Worker("/whisper-worker.mjs", { type: "module" });
   const jobId = Math.random().toString(36).slice(2);
@@ -153,7 +160,7 @@ export async function transcribeVideo(
     onProgress(96, "辨識中…");
     const merged = mergeSegments(segments);
     if (merged.length === 0) {
-      throw new Error("沒有辨識出語音：請確認影片音量與說話內容，或改選正確的語言後重試");
+      throw new Error(`沒有辨識出語音：請確認${opts.mediaLabel ?? "影片"}音量與說話內容，或改選正確的語言後重試，沒有扣點`);
     }
     // 繁體中文：辨識輸出通常是簡體，在顯示前逐句轉為繁體。
     // 轉換載入失敗時直接拋錯，絕不默默輸出簡體。

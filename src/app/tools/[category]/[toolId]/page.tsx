@@ -20,6 +20,10 @@ import { VideoCropWorkspace } from "@/components/VideoCropWorkspace";
 import { VideoReverseWorkspace } from "@/components/VideoReverseWorkspace";
 import { SubtitleBurnWorkspace } from "@/components/SubtitleBurnWorkspace";
 import { VideoThumbnailWorkspace } from "@/components/VideoThumbnailWorkspace";
+import { TranscriptWorkspace } from "@/components/TranscriptWorkspace";
+import { DenoiseWorkspace } from "@/components/DenoiseWorkspace";
+import { VoiceWorkspace } from "@/components/VoiceWorkspace";
+import { WaveformWorkspace } from "@/components/WaveformWorkspace";
 import { ToolLoginGate } from "@/components/ToolLoginGate";
 import { ChevronRight, Sparkles, ArrowLeft } from "lucide-react";
 
@@ -88,7 +92,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
 
       {/* 登入門檻：全部工具都要登入才能使用（含直接開工具 URL）；瀏覽工具列表不受影響 */}
       <ToolLoginGate toolName={tool.name} earlyAccessUntil={tool.earlyAccessUntil}>
-        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : tool.id === "img-template" ? <PhotoTemplateWorkspace /> : tool.id === "img-collage-monthly" ? <PhotoCollageWorkspace /> : tool.id === "img-outpaint" ? <OutpaintWorkspace /> : tool.id === "img-id-photo" ? <IdPhotoWorkspace /> : tool.id === "img-qr" ? <QrWorkspace /> : tool.id === "img-palette" ? <PaletteWorkspace /> : tool.id === "img-text" ? <TextOnImageWorkspace /> : tool.id === "vid-crop" ? <VideoCropWorkspace /> : tool.id === "vid-reverse" ? <VideoReverseWorkspace /> : tool.id === "vid-subtitle-burn" ? <SubtitleBurnWorkspace /> : tool.id === "vid-thumbnail" ? <VideoThumbnailWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : tool.id === "img-template" ? <PhotoTemplateWorkspace /> : tool.id === "img-collage-monthly" ? <PhotoCollageWorkspace /> : tool.id === "img-outpaint" ? <OutpaintWorkspace /> : tool.id === "img-id-photo" ? <IdPhotoWorkspace /> : tool.id === "img-qr" ? <QrWorkspace /> : tool.id === "img-palette" ? <PaletteWorkspace /> : tool.id === "img-text" ? <TextOnImageWorkspace /> : tool.id === "vid-crop" ? <VideoCropWorkspace /> : tool.id === "vid-reverse" ? <VideoReverseWorkspace /> : tool.id === "vid-subtitle-burn" ? <SubtitleBurnWorkspace /> : tool.id === "vid-thumbnail" ? <VideoThumbnailWorkspace /> : tool.id === "aud-transcript" ? <TranscriptWorkspace /> : tool.id === "aud-denoise" ? <DenoiseWorkspace /> : tool.id === "aud-voice" ? <VoiceWorkspace /> : tool.id === "aud-waveform" ? <WaveformWorkspace /> : <ToolWorkspace toolId={tool.id} />}
       </ToolLoginGate>
 
       {related.length > 0 && (

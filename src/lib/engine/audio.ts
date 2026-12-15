@@ -1,6 +1,7 @@
 import type { OutFile, ProgressFn } from "./image";
 
 import { getFFmpeg, fetchFile } from "./ffmpeg-loader";
+import { denoiseFilter, voiceFilterChain, type DenoiseStrength, type VoicePreset } from "@/lib/audio-tools";
 async function getFF(onProgress: ProgressFn) { return getFFmpeg(onProgress); }
 function baseName(n: string) { return n.replace(/\.[^.]+$/, ""); }
 
@@ -112,4 +113,64 @@ export async function processAudioTool(toolId: string, files: File[], params: Re
     onProgress(Math.round(((i + 1) / files.length) * 100), `完成 ${f.name}`);
   }
   return outs;
+}
+
+// ---------- 音訊工具批次 3（2026-12-15）：降噪、變聲 ----------
+// 全部 FFmpeg.wasm 瀏覽器端處理，不使用 AI；失敗丟白話錯誤，
+// 工作區 render-before-charge，失敗不扣點。
+
+async function runAudioFilter(
+  file: File,
+  filter: string,
+  outSuffix: string,
+  failMessage: string,
+  onProgress: ProgressFn,
+): Promise<OutFile> {
+  const ff = await getFF(onProgress);
+  const inputName = "in" + (file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : ".mp3");
+  const outName = "out.mp3";
+  try {
+    onProgress(10, "準備中…");
+    await ff.writeFile(inputName, await fetchFile(file));
+    onProgress(30, "處理中…");
+    const exit = await ff.exec(["-i", inputName, "-af", filter, "-c:a", "libmp3lame", "-b:a", "192k", outName]);
+    if (exit !== 0) throw new Error(failMessage);
+    const data = await ff.readFile(outName);
+    onProgress(100, "完成");
+    return { name: `${baseName(file.name)}_${outSuffix}.mp3`, blob: new Blob([data as BlobPart], { type: "audio/mpeg" }) };
+  } finally {
+    await ff.deleteFile(inputName).catch(() => {});
+    await ff.deleteFile(outName).catch(() => {});
+  }
+}
+
+/** 音訊降噪：傳統頻譜演算法（afftdn），不是 AI。輸出 MP3。 */
+export async function denoiseAudio(
+  file: File,
+  strength: DenoiseStrength,
+  onProgress: ProgressFn,
+): Promise<OutFile> {
+  return runAudioFilter(
+    file,
+    denoiseFilter(strength),
+    "denoised",
+    "降噪失敗，請確認這段音檔可以正常播放，或換一個 MP3、WAV、M4A、OGG 音檔再試。沒有扣點。",
+    onProgress,
+  );
+}
+
+/** 變聲：音高位移（長度不變）或機器人電子音效。輸出 MP3。 */
+export async function voiceChangeAudio(
+  file: File,
+  preset: VoicePreset,
+  customSemitones: number,
+  onProgress: ProgressFn,
+): Promise<OutFile> {
+  return runAudioFilter(
+    file,
+    voiceFilterChain(preset, customSemitones),
+    "voice",
+    "變聲失敗，請確認這段音檔可以正常播放，或換一個 MP3、WAV、M4A、OGG 音檔再試。沒有扣點。",
+    onProgress,
+  );
 }

@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings, getAudioTranscriptSettings, getAudioDenoiseSettings, getVoiceChangeSettings, getAudioWaveformSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -205,6 +205,33 @@ export async function POST(req: Request) {
     videoThumbnailPrice = s.pricePoints;
   }
 
+  // 音訊工具批次 3（2026-12-15）：管理員開關與單價（/admin/features 第 27–30 區，
+  // 伺服器端強制，前端只是顯示）。單價取代登錄價（非相加）。
+  let audioTranscriptPrice: number | undefined;
+  if (tool.id === "aud-transcript") {
+    const s = await getAudioTranscriptSettings();
+    if (!s.enabled) return NextResponse.json({ error: "音檔轉逐字稿功能目前暫停開放" }, { status: 503 });
+    audioTranscriptPrice = s.pricePoints;
+  }
+  let audioDenoisePrice: number | undefined;
+  if (tool.id === "aud-denoise") {
+    const s = await getAudioDenoiseSettings();
+    if (!s.enabled) return NextResponse.json({ error: "音訊降噪功能目前暫停開放" }, { status: 503 });
+    audioDenoisePrice = s.pricePoints;
+  }
+  let voiceChangePrice: number | undefined;
+  if (tool.id === "aud-voice") {
+    const s = await getVoiceChangeSettings();
+    if (!s.enabled) return NextResponse.json({ error: "變聲功能目前暫停開放" }, { status: 503 });
+    voiceChangePrice = s.pricePoints;
+  }
+  let audioWaveformPrice: number | undefined;
+  if (tool.id === "aud-waveform") {
+    const s = await getAudioWaveformSettings();
+    if (!s.enabled) return NextResponse.json({ error: "波形圖產生功能目前暫停開放" }, { status: 503 });
+    audioWaveformPrice = s.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -226,7 +253,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice,
+    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice ?? audioTranscriptPrice ?? audioDenoisePrice ?? voiceChangePrice ?? audioWaveformPrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

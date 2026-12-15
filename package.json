@@ -36,7 +36,8 @@
     "test:compression-tools": "tsx scripts/test-compression-tools.mts",
     "test:new-tool-label": "tsx scripts/test-new-tool-label.mts",
     "test:image-tools-batch1": "tsx scripts/test-image-tools-batch1.mts",
-    "test:video-tools-batch2": "tsx scripts/test-video-tools-batch2.mts"
+    "test:video-tools-batch2": "tsx scripts/test-video-tools-batch2.mts",
+    "test:audio-tools-batch3": "tsx scripts/test-audio-tools-batch3.mts"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",
