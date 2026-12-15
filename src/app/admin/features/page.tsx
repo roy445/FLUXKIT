@@ -35,6 +35,9 @@ import {
   FEATURE_PDF_PAGE_NUM,
   FEATURE_MARKDOWN,
   FEATURE_AI_COPYWRITE,
+  FEATURE_VIDEO_CHROMAKEY,
+  FEATURE_VIDEO_STABILIZE,
+  FEATURE_VIDEO_FRAMES,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -42,7 +45,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 33 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 36 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -82,6 +85,9 @@ interface AllSettings {
   pdfPageNum: { enabled: boolean; pricePoints: number };
   markdown: { enabled: boolean; pricePoints: number };
   aiCopywrite: { enabled: boolean; pricePoints: number; model: string };
+  videoChromakey: { enabled: boolean; pricePoints: number };
+  videoStabilize: { enabled: boolean; pricePoints: number };
+  videoFrames: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -119,6 +125,9 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_PDF_PAGE_NUM, "pdfPageNum"],
   [FEATURE_MARKDOWN, "markdown"],
   [FEATURE_AI_COPYWRITE, "aiCopywrite"],
+  [FEATURE_VIDEO_CHROMAKEY, "videoChromakey"],
+  [FEATURE_VIDEO_STABILIZE, "videoStabilize"],
+  [FEATURE_VIDEO_FRAMES, "videoFrames"],
 ];
 
 function clone<T>(v: T): T {
@@ -161,6 +170,9 @@ function defaultForm(): AllSettings {
     pdfPageNum: clone(d[FEATURE_PDF_PAGE_NUM] as AllSettings["pdfPageNum"]),
     markdown: clone(d[FEATURE_MARKDOWN] as AllSettings["markdown"]),
     aiCopywrite: clone(d[FEATURE_AI_COPYWRITE] as AllSettings["aiCopywrite"]),
+    videoChromakey: clone(d[FEATURE_VIDEO_CHROMAKEY] as AllSettings["videoChromakey"]),
+    videoStabilize: clone(d[FEATURE_VIDEO_STABILIZE] as AllSettings["videoStabilize"]),
+    videoFrames: clone(d[FEATURE_VIDEO_FRAMES] as AllSettings["videoFrames"]),
   };
 }
 
@@ -1628,6 +1640,84 @@ export default function AdminFeatures() {
             placeholder="nvidia/nemotron-3.5-bolt-e4b"
             onChange={(v) =>
               patch("aiCopywrite", { ...form.aiCopywrite, model: v }, FEATURE_AI_COPYWRITE)
+            }
+          />
+        </Section>
+        <Section
+          title="34. 影片綠幕去背"
+          where="影片工具「影片綠幕去背」的開關與每支影片點數（傳統演算法去背，非 AI；瀏覽器端處理）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VIDEO_CHROMAKEY]}
+          saved={!!saved[FEATURE_VIDEO_CHROMAKEY]}
+          saveFailed={!!saveFailed[FEATURE_VIDEO_CHROMAKEY]}
+          saving={!!saving[FEATURE_VIDEO_CHROMAKEY]}
+          onSave={() => saveSection(FEATURE_VIDEO_CHROMAKEY, form.videoChromakey)}
+        >
+          <Toggle
+            label="啟用影片綠幕去背"
+            checked={form.videoChromakey.enabled}
+            onChange={(v) =>
+              patch("videoChromakey", { ...form.videoChromakey, enabled: v }, FEATURE_VIDEO_CHROMAKEY)
+            }
+          />
+          <NumField
+            label="每支影片點數"
+            hint="預設 25 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.videoChromakey.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("videoChromakey", { ...form.videoChromakey, pricePoints: v }, FEATURE_VIDEO_CHROMAKEY)
+            }
+          />
+        </Section>
+        <Section
+          title="35. 影片畫面穩定"
+          where="影片工具「影片畫面穩定」的開關與每支影片點數（傳統演算法穩定，非 AI；瀏覽器端處理）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VIDEO_STABILIZE]}
+          saved={!!saved[FEATURE_VIDEO_STABILIZE]}
+          saveFailed={!!saveFailed[FEATURE_VIDEO_STABILIZE]}
+          saving={!!saving[FEATURE_VIDEO_STABILIZE]}
+          onSave={() => saveSection(FEATURE_VIDEO_STABILIZE, form.videoStabilize)}
+        >
+          <Toggle
+            label="啟用影片畫面穩定"
+            checked={form.videoStabilize.enabled}
+            onChange={(v) =>
+              patch("videoStabilize", { ...form.videoStabilize, enabled: v }, FEATURE_VIDEO_STABILIZE)
+            }
+          />
+          <NumField
+            label="每支影片點數"
+            hint="預設 25 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.videoStabilize.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("videoStabilize", { ...form.videoStabilize, pricePoints: v }, FEATURE_VIDEO_STABILIZE)
+            }
+          />
+        </Section>
+        <Section
+          title="36. 影片抽幀打包"
+          where="影片工具「影片抽幀打包」的開關與每次抽幀點數（一次最多 300 張 JPG 打包 ZIP，非 AI；瀏覽器端處理）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_VIDEO_FRAMES]}
+          saved={!!saved[FEATURE_VIDEO_FRAMES]}
+          saveFailed={!!saveFailed[FEATURE_VIDEO_FRAMES]}
+          saving={!!saving[FEATURE_VIDEO_FRAMES]}
+          onSave={() => saveSection(FEATURE_VIDEO_FRAMES, form.videoFrames)}
+        >
+          <Toggle
+            label="啟用影片抽幀打包"
+            checked={form.videoFrames.enabled}
+            onChange={(v) =>
+              patch("videoFrames", { ...form.videoFrames, enabled: v }, FEATURE_VIDEO_FRAMES)
+            }
+          />
+          <NumField
+            label="每次抽幀點數"
+            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.videoFrames.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("videoFrames", { ...form.videoFrames, pricePoints: v }, FEATURE_VIDEO_FRAMES)
             }
           />
         </Section>

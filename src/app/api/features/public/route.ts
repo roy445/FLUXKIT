@@ -22,6 +22,9 @@ import {
   getPdfPageNumSettings,
   getMarkdownSettings,
   getAiCopywriteSettings,
+  getVideoChromakeySettings,
+  getVideoStabilizeSettings,
+  getVideoFramesSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 import { getAiConfig } from "@/lib/ai/config";
@@ -30,7 +33,7 @@ import { getAiConfig } from "@/lib/ai/config";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, videoChromakey, videoStabilize, videoFrames, aiOutpaint, aiObjectRemove, aiColorize, aiStyle] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
@@ -52,6 +55,9 @@ export async function GET() {
     getPdfPageNumSettings(),
     getMarkdownSettings(),
     getAiCopywriteSettings(),
+    getVideoChromakeySettings(),
+    getVideoStabilizeSettings(),
+    getVideoFramesSettings(),
     getAiConfig("img-outpaint"),
     getAiConfig("img-object-remove"),
     getAiConfig("img-colorize"),
@@ -105,6 +111,10 @@ export async function GET() {
     pdfPageNum: { enabled: pdfPageNum.enabled, pricePoints: pdfPageNum.pricePoints },
     markdown: { enabled: markdown.enabled, pricePoints: markdown.pricePoints },
     aiCopywrite: { enabled: aiCopywrite.enabled, pricePoints: aiCopywrite.pricePoints },
+    // 影片工具批次 6（2026-12-15）：工作區顯示價格用，伺服器端 /api/jobs 強制計價。
+    videoChromakey: { enabled: videoChromakey.enabled, pricePoints: videoChromakey.pricePoints },
+    videoStabilize: { enabled: videoStabilize.enabled, pricePoints: videoStabilize.pricePoints },
+    videoFrames: { enabled: videoFrames.enabled, pricePoints: videoFrames.pricePoints },
     // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
     // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
     aiOutpaint: { enabled: aiOutpaint.enabled, pricePoints: aiOutpaint.creditCost },

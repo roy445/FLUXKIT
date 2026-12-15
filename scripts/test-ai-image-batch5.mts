@@ -1,6 +1,6 @@
 // AI 圖片工具批次 5 測試（2026-12-15）：AI 物件移除、老照片上色、AI 風格轉換。
 // 執行：npm run test:ai-image-batch5
-// 涵蓋：登錄（90 工具、價格 50、addedAt、AI 標示、比對滑桿旗標）、
+// 涵蓋：登錄（93 工具、價格 50、addedAt、AI 標示、比對滑桿旗標）、
 // 物件移除標記/合成純邏輯（選取真的改變送出的圖片、未選取像素原樣保留、
 // 羽化過渡、遮罩正規化）、提示詞（標記意義、上色模式、風格預設互異）、
 // AI 設定與 /api/ai/run 伺服器端組裝、公開價格 API、兩條路由接線、
@@ -39,10 +39,10 @@ const NEW_TOOLS = [
 ] as const;
 
 // ---------- 登錄 ----------
-check("總數：TOOLS 共 90 個工具（87 + AI 圖片批次 5 三個）", () => {
-  assert.equal(TOOLS.length, 90);
+check("總數：TOOLS 共 93 個工具（90 + 影片批次 6 三個）", () => {
+  assert.equal(TOOLS.length, 93);
   const ids = TOOLS.map((t) => t.id);
-  assert.equal(new Set(ids).size, 90, "工具 id 不可重複");
+  assert.equal(new Set(ids).size, 93, "工具 id 不可重複");
 });
 
 check("登錄：三個新工具皆 AI 標示、50 點、addedAt、比對滑桿、需登入", () => {
@@ -280,9 +280,9 @@ check("工作區公開文案無模型名（admin-only aiModel 除外）", () => 
 });
 
 // ---------- 計數與 SQL ----------
-check("文案：全站工具數處處都是 90", () => {
-  assert.ok(src("src/lib/festival.ts").includes("90 個真實檔案處理工具"));
-  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 90 個工具"));
+check("文案：全站工具數處處都是 93", () => {
+  assert.ok(src("src/lib/festival.ts").includes("93 個真實檔案處理工具"));
+  assert.ok(src("src/app/admin/campaigns/page.tsx").includes("全站 93 個工具"));
 });
 
 check("SQL：ai-image-batch5.sql 冪等、只補缺、三筆 50 點", () => {

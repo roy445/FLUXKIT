@@ -127,3 +127,189 @@ export function coverSourceRect(srcW: number, srcH: number, dstW: number, dstH: 
 
 export const THUMBNAIL_WIDTH = 1280;
 export const THUMBNAIL_HEIGHT = 720;
+
+// ================= 影片工具批次 6（2026-12-15） =================
+// 綠幕去背（chromakey）、畫面穩定（deshake）、抽幀打包（select + ZIP）。
+// 全部傳統演算法、瀏覽器端處理，不使用 AI。參數組裝放純函式，
+// 工作區預覽、引擎與單元測試共用同一套，避免介面與實際輸出不一致。
+
+/** 把 #RRGGBB 正規化；格式不對回傳 null（呼叫端丟白話錯誤、不扣點）。 */
+export function normalizeHexColour(hex: string): string | null {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
+  return m ? `#${m[1].toUpperCase()}` : null;
+}
+
+export interface ChromakeyPreset {
+  id: string;
+  label: string;
+  colour: string;
+}
+
+export const CHROMAKEY_PRESETS: ChromakeyPreset[] = [
+  { id: "green", label: "綠幕", colour: "#00B140" },
+  { id: "blue", label: "藍幕", colour: "#0047BB" },
+];
+
+export const CHROMAKEY_DEFAULTS = { similarity: 0.15, blend: 0.1 } as const;
+
+export interface ChromakeyOptions {
+  /** 要去掉的背景色 #RRGGBB */
+  keyColour: string;
+  /** 相似度 0.01–0.60：越大去掉越多接近的顏色 */
+  similarity: number;
+  /** 邊緣柔和 0–0.50：越大邊緣過渡越柔 */
+  blend: number;
+  /** 輸出寬高（偶數；引擎傳入 evenDown 後的尺寸） */
+  width: number;
+  height: number;
+  /** 背景來源：純色（第 2 路 lavfi color）或上傳圖片（第 2 路 loop 圖片） */
+  background: { type: "colour"; colour: string } | { type: "image" };
+}
+
+function clampChromakeyParams(opts: ChromakeyOptions) {
+  const key = normalizeHexColour(opts.keyColour);
+  if (!key) throw new Error("去背顏色格式不對，請用顏色選擇器重新選一個顏色，沒有扣點。");
+  if (!(opts.width >= 16) || !(opts.height >= 16)) throw new Error("影片尺寸無效，無法去背，沒有扣點。");
+  const similarity = Math.min(0.6, Math.max(0.01, opts.similarity));
+  const blend = Math.min(0.5, Math.max(0, opts.blend));
+  return { key, similarity, blend };
+}
+
+/**
+ * 組 chromakey 的 filter_complex。輸入 0 = 影片，輸入 1 = 背景
+ * （純色 lavfi 或 loop 的圖片，由引擎決定 -i 怎麼下）。
+ * 前景先縮到偶數輸出尺寸再去背，背景 cover 裁滿同尺寸後 overlay；
+ * shortest=1 讓輸出跟著影片長度走。音訊由引擎以 0:a? 保留。
+ */
+export function buildChromakeyFilter(opts: ChromakeyOptions): string {
+  const { key, similarity, blend } = clampChromakeyParams(opts);
+  const w = evenDown(opts.width);
+  const h = evenDown(opts.height);
+  const fg = `[0:v]scale=${w}:${h},chromakey=color=0x${key.slice(1)}:similarity=${similarity.toFixed(3)}:blend=${blend.toFixed(3)},format=yuva420p[fg]`;
+  const bg =
+    opts.background.type === "image"
+      ? `[1:v]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[bg]`
+      : `[1:v]scale=${w}:${h},setsar=1[bg]`;
+  return `${fg};${bg};[bg][fg]overlay=shortest=1,format=yuv420p[vout]`;
+}
+
+/** 純色背景的 lavfi 來源字串（引擎當第 2 路輸入）。 */
+export function chromakeyColourSource(colour: string, width: number, height: number): string {
+  const c = normalizeHexColour(colour);
+  if (!c) throw new Error("背景顏色格式不對，請用顏色選擇器重新選一個顏色，沒有扣點。");
+  return `color=c=0x${c.slice(1)}:s=${evenDown(width)}x${evenDown(height)}`;
+}
+
+/**
+ * 預覽用近似去背（Canvas 逐像素）：回傳該像素保留的不透明度 0–1。
+ * 與實際輸出用的 chromakey 濾鏡是不同演算法，工作區必須標示
+ * 「預覽僅供參考」；距離以 RGB 歐氏距離正規化到 0–1。
+ */
+export function chromakeyPreviewAlpha(
+  r: number, g: number, b: number,
+  key: { r: number; g: number; b: number },
+  similarity: number,
+  blend: number,
+): number {
+  const dist = Math.sqrt((r - key.r) ** 2 + (g - key.g) ** 2 + (b - key.b) ** 2) / 441.67;
+  const inner = similarity * 0.55;
+  const outer = inner + Math.max(0.02, blend * 0.6);
+  if (dist <= inner) return 0;
+  if (dist >= outer) return 1;
+  return (dist - inner) / (outer - inner);
+}
+
+export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const c = normalizeHexColour(hex);
+  if (!c) return null;
+  return {
+    r: parseInt(c.slice(1, 3), 16),
+    g: parseInt(c.slice(3, 5), 16),
+    b: parseInt(c.slice(5, 7), 16),
+  };
+}
+
+export type StabilizeStrength = "light" | "standard" | "strong";
+
+export interface StabilizePreset {
+  id: StabilizeStrength;
+  label: string;
+  /** deshake 水平/垂直搜尋範圍（像素） */
+  rx: number;
+  ry: number;
+  /** 穩定後裁掉邊緣再放大回原尺寸的比例（藏住移動露出的邊） */
+  cropRatio: number;
+  hint: string;
+}
+
+export const STABILIZE_PRESETS: StabilizePreset[] = [
+  { id: "light", label: "輕微", rx: 8, ry: 8, cropRatio: 0.98, hint: "小幅手震，畫面幾乎不裁切" },
+  { id: "standard", label: "標準", rx: 16, ry: 16, cropRatio: 0.96, hint: "一般手持晃動，裁掉約 4% 邊緣" },
+  { id: "strong", label: "強力", rx: 32, ry: 32, cropRatio: 0.94, hint: "晃動較明顯，裁掉約 6% 邊緣" },
+];
+
+export function stabilizePreset(id: string): StabilizePreset {
+  return STABILIZE_PRESETS.find((p) => p.id === id) ?? STABILIZE_PRESETS[1];
+}
+
+/**
+ * 組 deshake 濾鏡鏈：deshake（edge=mirror 補邊）→ 裁掉一圈邊緣 →
+ * 放大回原尺寸（偶數）。大幅移動 deshake 修不回來，文案要明講。
+ */
+export function buildDeshakeFilter(strength: string, width: number, height: number): string {
+  if (!(width >= 16) || !(height >= 16)) throw new Error("影片尺寸無效，無法穩定畫面，沒有扣點。");
+  const p = stabilizePreset(strength);
+  const w = evenDown(width);
+  const h = evenDown(height);
+  // setsar=1 不可省：deshake 會改 SAR，不重置的話播放器顯示寬度會偏掉（實測 640 變 643）。
+  return `deshake=rx=${p.rx}:ry=${p.ry}:edge=mirror,crop=w='trunc(iw*${p.cropRatio}/2)*2':h='trunc(ih*${p.cropRatio}/2)*2',scale=${w}:${h},setsar=1,format=yuv420p`;
+}
+
+/** 抽幀硬上限：超過直接擋下（不建立任務、不扣點），UI 要先明講。 */
+export const FRAMES_MAX_COUNT = 300;
+
+export const FRAME_INTERVALS = [0.5, 1, 2, 5] as const;
+
+export type FrameMode = "interval" | "count";
+
+export interface FramePlan {
+  /** 預估張數（來源影格率足夠時等於實際張數） */
+  count: number;
+  /** select 濾鏡的間隔秒數 */
+  intervalSeconds: number;
+}
+
+/**
+ * 抽幀計畫：t=0 起每 interval 秒取一張、只取 t < duration 的影格，
+ * 張數 = floor((duration-ε)/interval)+1，與 select 濾鏡實際行為一致
+ * （已用本機 ffmpeg 驗證：3 秒片每 1 秒 = 3 張、每 0.5 秒 = 6 張）。
+ * 總數模式把 duration 均分成 N 份、取每份開頭，共 N 張。
+ */
+export function planFrames(duration: number, mode: FrameMode, value: number): FramePlan {
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error("讀不到這支影片的長度，請換一支 MP4、MOV 或 WebM 影片再試，沒有扣點。");
+  }
+  if (mode === "count") {
+    const n = Math.floor(value);
+    if (!(n >= 1)) throw new Error("抽幀張數至少要 1 張，沒有扣點。");
+    return { count: n, intervalSeconds: duration / n };
+  }
+  if (!(value > 0)) throw new Error("抽幀間隔無效，請重新選擇，沒有扣點。");
+  const count = Math.floor((duration - 1e-6) / value) + 1;
+  return { count, intervalSeconds: value };
+}
+
+/** 超過 300 張上限就丟白話錯誤（工作區在執行前擋下，引擎再擋一次）。 */
+export function assertFramesAllowed(plan: FramePlan): void {
+  if (plan.count > FRAMES_MAX_COUNT) {
+    throw new Error(
+      `這樣會抽出約 ${plan.count} 張，超過一次最多 ${FRAMES_MAX_COUNT} 張的上限。請把間隔拉大或張數改小再試，沒有扣點。`,
+    );
+  }
+}
+
+/** select 濾鏡字串：第一張 + 之後每 interval 秒一張（配 -vsync vfr）。 */
+export function buildFrameSelectFilter(intervalSeconds: number): string {
+  if (!(intervalSeconds > 0)) throw new Error("抽幀間隔無效，請重新選擇，沒有扣點。");
+  return `select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,${intervalSeconds.toFixed(6)})'`;
+}

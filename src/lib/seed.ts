@@ -192,6 +192,10 @@ async function seedDatabase() {
       { key: "feature_markdown", value: { enabled: true, pricePoints: 8 } },
       // AI 文案產生：模型與字幕翻譯共用已驗證的文字模型（同上，絕不填未驗證模型）。
       { key: "feature_ai_copywrite", value: { enabled: true, pricePoints: 10, model: "nvidia/nemotron-3.5-bolt-e4b" } },
+      // 影片工具批次 6（2026-12-15；與 src/lib/feature-settings.ts 同步）。
+      { key: "feature_video_chromakey", value: { enabled: true, pricePoints: 25 } },
+      { key: "feature_video_stabilize", value: { enabled: true, pricePoints: 25 } },
+      { key: "feature_video_frames", value: { enabled: true, pricePoints: 15 } },
     ]).onConflictDoNothing();
     await db.insert(announcements).values({ title: "歡迎使用 FLUXKIT", content: "所有檔案處理均在您的瀏覽器中完成，不會上傳至第三方伺服器。註冊即贈 50 點免費點數。", isPublished: true }).onConflictDoNothing();
   }

@@ -31,6 +31,9 @@ import {
   DEFAULT_PDF_PAGE_NUM,
   DEFAULT_MARKDOWN,
   DEFAULT_AI_COPYWRITE,
+  DEFAULT_VIDEO_CHROMAKEY,
+  DEFAULT_VIDEO_STABILIZE,
+  DEFAULT_VIDEO_FRAMES,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -65,6 +68,9 @@ import {
   FEATURE_PDF_PAGE_NUM,
   FEATURE_MARKDOWN,
   FEATURE_AI_COPYWRITE,
+  FEATURE_VIDEO_CHROMAKEY,
+  FEATURE_VIDEO_STABILIZE,
+  FEATURE_VIDEO_FRAMES,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -116,6 +122,9 @@ export const getAudioWaveformSettings = () => getFeatureSetting(FEATURE_AUDIO_WA
 export const getPdfPageNumSettings = () => getFeatureSetting(FEATURE_PDF_PAGE_NUM, DEFAULT_PDF_PAGE_NUM);
 export const getMarkdownSettings = () => getFeatureSetting(FEATURE_MARKDOWN, DEFAULT_MARKDOWN);
 export const getAiCopywriteSettings = () => getFeatureSetting(FEATURE_AI_COPYWRITE, DEFAULT_AI_COPYWRITE);
+export const getVideoChromakeySettings = () => getFeatureSetting(FEATURE_VIDEO_CHROMAKEY, DEFAULT_VIDEO_CHROMAKEY);
+export const getVideoStabilizeSettings = () => getFeatureSetting(FEATURE_VIDEO_STABILIZE, DEFAULT_VIDEO_STABILIZE);
+export const getVideoFramesSettings = () => getFeatureSetting(FEATURE_VIDEO_FRAMES, DEFAULT_VIDEO_FRAMES);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

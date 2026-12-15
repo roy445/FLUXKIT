@@ -27,6 +27,9 @@ import { AiCopywriteWorkspace } from "./AiCopywriteWorkspace";
 import { ObjectRemoveWorkspace } from "./ObjectRemoveWorkspace";
 import { ColorizeWorkspace } from "./ColorizeWorkspace";
 import { StyleWorkspace } from "./StyleWorkspace";
+import { ChromaKeyWorkspace } from "./ChromaKeyWorkspace";
+import { StabilizeWorkspace } from "./StabilizeWorkspace";
+import { FramesWorkspace } from "./FramesWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -106,7 +109,8 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
                 四個工具（裁切／倒放／字幕燒錄／封面）、音訊批次 3 四個工具
                 （逐字稿／降噪／變聲／波形圖）與文件批次 4 三個工具
                 （PDF 加頁碼／Markdown 轉換／AI 文案）與 AI 圖片批次 5
-                三個工具（物件移除／老照片上色／風格轉換）沒有通用引擎實作，
+                三個工具（物件移除／老照片上色／風格轉換）與影片批次 6
+                三個工具（綠幕去背／畫面穩定／抽幀打包）沒有通用引擎實作，
                 必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
@@ -158,6 +162,12 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <ColorizeWorkspace key={tool.id} />
             ) : tool.id === "img-style" ? (
               <StyleWorkspace key={tool.id} />
+            ) : tool.id === "vid-chromakey" ? (
+              <ChromaKeyWorkspace key={tool.id} />
+            ) : tool.id === "vid-stabilize" ? (
+              <StabilizeWorkspace key={tool.id} />
+            ) : tool.id === "vid-frames" ? (
+              <FramesWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

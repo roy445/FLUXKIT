@@ -1,4 +1,4 @@
-// 33 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 36 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -35,6 +35,9 @@ export const FEATURE_AUDIO_WAVEFORM = "feature_audio_waveform";
 export const FEATURE_PDF_PAGE_NUM = "feature_pdf_page_num";
 export const FEATURE_MARKDOWN = "feature_markdown";
 export const FEATURE_AI_COPYWRITE = "feature_ai_copywrite";
+export const FEATURE_VIDEO_CHROMAKEY = "feature_video_chromakey";
+export const FEATURE_VIDEO_STABILIZE = "feature_video_stabilize";
+export const FEATURE_VIDEO_FRAMES = "feature_video_frames";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -70,6 +73,9 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_PDF_PAGE_NUM,
   FEATURE_MARKDOWN,
   FEATURE_AI_COPYWRITE,
+  FEATURE_VIDEO_CHROMAKEY,
+  FEATURE_VIDEO_STABILIZE,
+  FEATURE_VIDEO_FRAMES,
 ] as const;
 
 export interface SocialPreset {
@@ -322,6 +328,24 @@ export const DEFAULT_AI_COPYWRITE: { enabled: boolean; pricePoints: number; mode
   model: "nvidia/nemotron-3.5-bolt-e4b",
 };
 
+/** 影片綠幕去背（2026-12-15）：每支影片點數，傳統演算法去背（非 AI）重編碼，與字幕燒錄同級。 */
+export const DEFAULT_VIDEO_CHROMAKEY: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 25,
+};
+
+/** 影片畫面穩定（2026-12-15）：每支影片點數，傳統演算法穩定（非 AI）重編碼。 */
+export const DEFAULT_VIDEO_STABILIZE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 25,
+};
+
+/** 影片抽幀打包（2026-12-15）：每次抽幀點數（成功抽出才扣，一次最多 300 張）。 */
+export const DEFAULT_VIDEO_FRAMES: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 15,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -380,4 +404,7 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_PDF_PAGE_NUM]: DEFAULT_PDF_PAGE_NUM,
   [FEATURE_MARKDOWN]: DEFAULT_MARKDOWN,
   [FEATURE_AI_COPYWRITE]: DEFAULT_AI_COPYWRITE,
+  [FEATURE_VIDEO_CHROMAKEY]: DEFAULT_VIDEO_CHROMAKEY,
+  [FEATURE_VIDEO_STABILIZE]: DEFAULT_VIDEO_STABILIZE,
+  [FEATURE_VIDEO_FRAMES]: DEFAULT_VIDEO_FRAMES,
 };
