@@ -1,4 +1,4 @@
-// 18 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 22 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -20,6 +20,10 @@ export const FEATURE_AUDIO_COMPRESS = "feature_audio_compress";
 export const FEATURE_GIF_COMPRESS = "feature_gif_compress";
 export const FEATURE_DOC_MEDIA_COMPRESS = "feature_doc_media_compress";
 export const FEATURE_NEW_TOOL_LABEL = "feature_new_tool_label";
+export const FEATURE_ID_PHOTO = "feature_id_photo";
+export const FEATURE_QR_CODE = "feature_qr_code";
+export const FEATURE_PALETTE = "feature_palette";
+export const FEATURE_IMAGE_TEXT = "feature_image_text";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -40,6 +44,10 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
   FEATURE_NEW_TOOL_LABEL,
+  FEATURE_ID_PHOTO,
+  FEATURE_QR_CODE,
+  FEATURE_PALETTE,
+  FEATURE_IMAGE_TEXT,
 ] as const;
 
 export interface SocialPreset {
@@ -197,6 +205,30 @@ export const DEFAULT_NEW_TOOL_LABEL: { enabled: boolean; windowDays: number } = 
   windowDays: 14,
 };
 
+/** 證件照製作（2026-12-15）：每次匯出點數（單張與 4×6 排版各算一次）。 */
+export const DEFAULT_ID_PHOTO: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 15,
+};
+
+/** QR Code 產生 / 辨識（2026-12-15）：每次成功產生或成功辨識的點數（辨識不到不扣點）。 */
+export const DEFAULT_QR_CODE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 5,
+};
+
+/** 圖片取色（2026-12-15）：每次取色點數（下載已取好的色票圖不另外收費）。 */
+export const DEFAULT_PALETTE: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 5,
+};
+
+/** 圖片加字（2026-12-15）：每次匯出點數。 */
+export const DEFAULT_IMAGE_TEXT: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 8,
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -240,4 +272,8 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_GIF_COMPRESS]: DEFAULT_GIF_COMPRESS,
   [FEATURE_DOC_MEDIA_COMPRESS]: DEFAULT_DOC_MEDIA_COMPRESS,
   [FEATURE_NEW_TOOL_LABEL]: DEFAULT_NEW_TOOL_LABEL,
+  [FEATURE_ID_PHOTO]: DEFAULT_ID_PHOTO,
+  [FEATURE_QR_CODE]: DEFAULT_QR_CODE,
+  [FEATURE_PALETTE]: DEFAULT_PALETTE,
+  [FEATURE_IMAGE_TEXT]: DEFAULT_IMAGE_TEXT,
 };

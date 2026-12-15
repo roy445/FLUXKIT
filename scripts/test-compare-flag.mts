@@ -49,6 +49,13 @@ const NO_COMPARE_IMAGE = [
   "img-info",
   "img-template",
   "img-collage-monthly",
+  // 圖片工具批次 1（2026-12-15）：擴圖比例改變、證件照裁切構圖不同、
+  // QR／取色非同一張圖修改、加字是設計成品，皆不開比對滑桿。
+  "img-outpaint",
+  "img-id-photo",
+  "img-qr",
+  "img-palette",
+  "img-text",
 ];
 
 check("registry: 恰好 8 個工具開啟 compareBeforeAfter", () => {
@@ -57,7 +64,7 @@ check("registry: 恰好 8 個工具開啟 compareBeforeAfter", () => {
   assert.deepEqual(flagged.sort(), [...KEEP].sort(), "只能有這 8 個工具開旗標");
 });
 
-check("registry: 明確不比對的 14 個圖片工具旗標皆為 falsy", () => {
+check("registry: 明確不比對的 19 個圖片工具旗標皆為 falsy", () => {
   for (const id of NO_COMPARE_IMAGE) {
     assert.ok(getTool(id), `${id} 應存在於工具註冊`);
     assert.ok(!getTool(id)?.compareBeforeAfter, `${id} 不應開啟比對`);

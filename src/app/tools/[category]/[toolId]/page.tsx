@@ -11,6 +11,11 @@ import { VideoWatermarkWorkspace } from "@/components/VideoWatermarkWorkspace";
 import { VideoWatermarkRemoveWorkspace } from "@/components/VideoWatermarkRemoveWorkspace";
 import { PhotoTemplateWorkspace } from "@/components/PhotoTemplateWorkspace";
 import { PhotoCollageWorkspace } from "@/components/PhotoCollageWorkspace";
+import { OutpaintWorkspace } from "@/components/OutpaintWorkspace";
+import { IdPhotoWorkspace } from "@/components/IdPhotoWorkspace";
+import { QrWorkspace } from "@/components/QrWorkspace";
+import { PaletteWorkspace } from "@/components/PaletteWorkspace";
+import { TextOnImageWorkspace } from "@/components/TextOnImageWorkspace";
 import { ToolLoginGate } from "@/components/ToolLoginGate";
 import { ChevronRight, Sparkles, ArrowLeft } from "lucide-react";
 
@@ -79,7 +84,7 @@ export default async function ToolPage({ params }: { params: Promise<{ category:
 
       {/* 登入門檻：全部工具都要登入才能使用（含直接開工具 URL）；瀏覽工具列表不受影響 */}
       <ToolLoginGate toolName={tool.name} earlyAccessUntil={tool.earlyAccessUntil}>
-        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : tool.id === "img-template" ? <PhotoTemplateWorkspace /> : tool.id === "img-collage-monthly" ? <PhotoCollageWorkspace /> : <ToolWorkspace toolId={tool.id} />}
+        {tool.id === "img-repair" ? <RepairWorkspace /> : tool.id === "vid-subtitles" ? <SubtitleWorkspace /> : tool.id === "img-watermark" ? <WatermarkWorkspace /> : tool.id === "img-watermark-remove" ? <WatermarkRemoveWorkspace /> : tool.id === "vid-watermark" ? <VideoWatermarkWorkspace /> : tool.id === "vid-watermark-remove" ? <VideoWatermarkRemoveWorkspace /> : tool.id === "img-template" ? <PhotoTemplateWorkspace /> : tool.id === "img-collage-monthly" ? <PhotoCollageWorkspace /> : tool.id === "img-outpaint" ? <OutpaintWorkspace /> : tool.id === "img-id-photo" ? <IdPhotoWorkspace /> : tool.id === "img-qr" ? <QrWorkspace /> : tool.id === "img-palette" ? <PaletteWorkspace /> : tool.id === "img-text" ? <TextOnImageWorkspace /> : <ToolWorkspace toolId={tool.id} />}
       </ToolLoginGate>
 
       {related.length > 0 && (

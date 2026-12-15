@@ -1,5 +1,5 @@
 // 管理員「功能設定」頁的設定合約測試：
-//  (A) FEATURE_DEFAULTS 包含 18 個功能的 key，且每個預設值形狀正確；
+//  (A) FEATURE_DEFAULTS 包含 22 個功能的 key，且每個預設值形狀正確；
 //  (B) getFeatureSetting 真的讀資料庫：DB 缺 key 時回傳預設值，
 //      DB 有部分值時以 DB 為準、缺的欄位用預設值補齊（逐鍵合併）。
 // 資料庫來源（依序）：DATABASE_URL → 本機已有的 Postgres（5433/5432）
@@ -156,6 +156,10 @@ const {
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
   FEATURE_NEW_TOOL_LABEL,
+  FEATURE_ID_PHOTO,
+  FEATURE_QR_CODE,
+  FEATURE_PALETTE,
+  FEATURE_IMAGE_TEXT,
   DEFAULT_JOBS_LIST,
   DEFAULT_ONBOARDING,
   DEFAULT_PINNED_TOOLS,
@@ -189,14 +193,14 @@ try {
     if (r.rowCount && r.rowCount > 0) snapshot.set(key, r.rows[0].value);
   }
 
-  console.log("== (A) 18 個 key 都在 FEATURE_DEFAULTS ==");
-  check("FEATURE_SETTING_KEYS 共 18 個", FEATURE_SETTING_KEYS.length === 18, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
-  check("18 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 18);
+  console.log("== (A) 22 個 key 都在 FEATURE_DEFAULTS ==");
+  check("FEATURE_SETTING_KEYS 共 22 個", FEATURE_SETTING_KEYS.length === 22, `實際 ${FEATURE_SETTING_KEYS.length} 個`);
+  check("22 個 key 皆不重複", new Set(FEATURE_SETTING_KEYS).size === 22);
   check(
     "每個 key 在 FEATURE_DEFAULTS 都有預設值",
     FEATURE_SETTING_KEYS.every((k: string) => k in FEATURE_DEFAULTS),
   );
-  check("FEATURE_DEFAULTS 剛好 18 個 key（不多不少）", Object.keys(FEATURE_DEFAULTS).length === 18);
+  check("FEATURE_DEFAULTS 剛好 22 個 key（不多不少）", Object.keys(FEATURE_DEFAULTS).length === 22);
   const expectedKeys = [
     FEATURE_QUICK_SEARCH,
     FEATURE_MOBILE_POINTS_CHIP,
@@ -216,16 +220,20 @@ try {
     FEATURE_GIF_COMPRESS,
     FEATURE_DOC_MEDIA_COMPRESS,
     FEATURE_NEW_TOOL_LABEL,
+    FEATURE_ID_PHOTO,
+    FEATURE_QR_CODE,
+    FEATURE_PALETTE,
+    FEATURE_IMAGE_TEXT,
   ];
   check(
-    "18 個 key 與合約一致",
+    "22 個 key 與合約一致",
     same([...FEATURE_SETTING_KEYS].sort(), [...expectedKeys].sort()),
     `實際：${[...FEATURE_SETTING_KEYS].sort().join(", ")}`,
   );
 
   console.log("== (A) 每個預設值都有 enabled 開關 ==");
   check(
-    "18 個預設值都是物件且有 enabled（布林）",
+    "22 個預設值都是物件且有 enabled（布林）",
     FEATURE_SETTING_KEYS.every((k: string) => {
       const v = FEATURE_DEFAULTS[k] as Record<string, unknown>;
       return v !== null && typeof v === "object" && !Array.isArray(v) && typeof v.enabled === "boolean";
@@ -233,7 +241,7 @@ try {
   );
   check("字幕翻譯預設開啟（模型已驗證：nvidia/nemotron-3.5-bolt-e4b）", (FEATURE_DEFAULTS[FEATURE_SUBTITLE_TRANSLATION] as { enabled: boolean }).enabled === true);
   check(
-    "其餘 17 個功能預設開啟",
+    "其餘 21 個功能預設開啟",
     FEATURE_SETTING_KEYS.filter((k: string) => k !== FEATURE_SUBTITLE_TRANSLATION).every(
       (k: string) => (FEATURE_DEFAULTS[k] as { enabled: boolean }).enabled === true,
     ),

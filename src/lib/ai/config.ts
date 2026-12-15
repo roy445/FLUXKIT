@@ -7,7 +7,7 @@ import { aiModelConfig } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import type { NvidiaModelId } from "./nvidia";
 
-export type AiToolId = "img-upscale" | "img-repair" | "img-bgremove" | "img-ocr" | "img-generate";
+export type AiToolId = "img-upscale" | "img-repair" | "img-bgremove" | "img-ocr" | "img-generate" | "img-outpaint";
 
 export interface AiToolConfig {
   toolId: AiToolId;
@@ -52,6 +52,14 @@ export const AI_TOOL_DEFAULTS: Record<AiToolId, AiToolConfig> = {
     enabled: true,
     creditCost: 30,
     note: "AI OCR：由 AI 雲端模型辨識圖片文字，繁中與英文皆可。手寫字或模糊圖片辨識率會下降。",
+  },
+  "img-outpaint": {
+    toolId: "img-outpaint",
+    defaultModel: "black-forest-labs/flux.1-kontext-dev",
+    allowedModels: ["black-forest-labs/flux.1-kontext-dev", "qwen/qwen-image-edit"],
+    enabled: true,
+    creditCost: 50,
+    note: "AI 擴圖：延伸區域由 AI 生成，原圖部分保持原樣；生成內容可能與原場景不完全銜接。照片會傳送至 AI 服務處理。",
   },
   "img-generate": {
     toolId: "img-generate",

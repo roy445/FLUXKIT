@@ -8,6 +8,11 @@ import { WatermarkWorkspace } from "./WatermarkWorkspace";
 import { WatermarkRemoveWorkspace } from "./WatermarkRemoveWorkspace";
 import { VideoWatermarkWorkspace } from "./VideoWatermarkWorkspace";
 import { VideoWatermarkRemoveWorkspace } from "./VideoWatermarkRemoveWorkspace";
+import { OutpaintWorkspace } from "./OutpaintWorkspace";
+import { IdPhotoWorkspace } from "./IdPhotoWorkspace";
+import { QrWorkspace } from "./QrWorkspace";
+import { PaletteWorkspace } from "./PaletteWorkspace";
+import { TextOnImageWorkspace } from "./TextOnImageWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -83,6 +88,8 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
             {/* 客製化工作區：每個工具用真正適合它的介面，不要一套模板套全部。
                 浮水印四個工具在通用模板裡會缺選取/定位流程（去浮水印沒有地方圈範圍、
                 影片浮水印的位置與大小設定會被忽略），所以一律走專屬工作區。 */}
+            {/* 圖片批次 1 五個工具（擴圖／證件照／QR／取色／加字）沒有通用引擎
+                實作，必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
             ) : tool.id === "vid-subtitles" ? (
@@ -95,6 +102,16 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <VideoWatermarkWorkspace key={tool.id} />
             ) : tool.id === "vid-watermark-remove" ? (
               <VideoWatermarkRemoveWorkspace key={tool.id} />
+            ) : tool.id === "img-outpaint" ? (
+              <OutpaintWorkspace key={tool.id} />
+            ) : tool.id === "img-id-photo" ? (
+              <IdPhotoWorkspace key={tool.id} />
+            ) : tool.id === "img-qr" ? (
+              <QrWorkspace key={tool.id} />
+            ) : tool.id === "img-palette" ? (
+              <PaletteWorkspace key={tool.id} />
+            ) : tool.id === "img-text" ? (
+              <TextOnImageWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

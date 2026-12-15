@@ -16,6 +16,10 @@ import {
   DEFAULT_GIF_COMPRESS,
   DEFAULT_DOC_MEDIA_COMPRESS,
   DEFAULT_NEW_TOOL_LABEL,
+  DEFAULT_ID_PHOTO,
+  DEFAULT_QR_CODE,
+  DEFAULT_PALETTE,
+  DEFAULT_IMAGE_TEXT,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -35,6 +39,10 @@ import {
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
   FEATURE_NEW_TOOL_LABEL,
+  FEATURE_ID_PHOTO,
+  FEATURE_QR_CODE,
+  FEATURE_PALETTE,
+  FEATURE_IMAGE_TEXT,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -71,6 +79,10 @@ export const getAudioCompressSettings = () => getFeatureSetting(FEATURE_AUDIO_CO
 export const getGifCompressSettings = () => getFeatureSetting(FEATURE_GIF_COMPRESS, DEFAULT_GIF_COMPRESS);
 export const getDocMediaCompressSettings = () => getFeatureSetting(FEATURE_DOC_MEDIA_COMPRESS, DEFAULT_DOC_MEDIA_COMPRESS);
 export const getNewToolLabelSettings = () => getFeatureSetting(FEATURE_NEW_TOOL_LABEL, DEFAULT_NEW_TOOL_LABEL);
+export const getIdPhotoSettings = () => getFeatureSetting(FEATURE_ID_PHOTO, DEFAULT_ID_PHOTO);
+export const getQrCodeSettings = () => getFeatureSetting(FEATURE_QR_CODE, DEFAULT_QR_CODE);
+export const getPaletteSettings = () => getFeatureSetting(FEATURE_PALETTE, DEFAULT_PALETTE);
+export const getImageTextSettings = () => getFeatureSetting(FEATURE_IMAGE_TEXT, DEFAULT_IMAGE_TEXT);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

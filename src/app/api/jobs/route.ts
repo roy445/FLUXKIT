@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -151,6 +151,33 @@ export async function POST(req: Request) {
     docMediaCompressPrice = s.pricePoints;
   }
 
+  // 圖片工具批次 1（2026-12-15）：管理員開關與單價（/admin/features 第 19–22 區，
+  // 伺服器端強制，前端只是顯示）。單價取代登錄價（非相加）。
+  let idPhotoPrice: number | undefined;
+  if (tool.id === "img-id-photo") {
+    const s = await getIdPhotoSettings();
+    if (!s.enabled) return NextResponse.json({ error: "證件照製作功能目前暫停開放" }, { status: 503 });
+    idPhotoPrice = s.pricePoints;
+  }
+  let qrCodePrice: number | undefined;
+  if (tool.id === "img-qr") {
+    const s = await getQrCodeSettings();
+    if (!s.enabled) return NextResponse.json({ error: "QR Code 功能目前暫停開放" }, { status: 503 });
+    qrCodePrice = s.pricePoints;
+  }
+  let palettePrice: number | undefined;
+  if (tool.id === "img-palette") {
+    const s = await getPaletteSettings();
+    if (!s.enabled) return NextResponse.json({ error: "圖片取色功能目前暫停開放" }, { status: 503 });
+    palettePrice = s.pricePoints;
+  }
+  let imageTextPrice: number | undefined;
+  if (tool.id === "img-text") {
+    const s = await getImageTextSettings();
+    if (!s.enabled) return NextResponse.json({ error: "圖片加字功能目前暫停開放" }, { status: 503 });
+    imageTextPrice = s.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -172,7 +199,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice,
+    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

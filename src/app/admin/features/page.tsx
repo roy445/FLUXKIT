@@ -20,6 +20,10 @@ import {
   FEATURE_GIF_COMPRESS,
   FEATURE_DOC_MEDIA_COMPRESS,
   FEATURE_NEW_TOOL_LABEL,
+  FEATURE_ID_PHOTO,
+  FEATURE_QR_CODE,
+  FEATURE_PALETTE,
+  FEATURE_IMAGE_TEXT,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -27,7 +31,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 18 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 22 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -52,6 +56,10 @@ interface AllSettings {
   gifCompress: { enabled: boolean; pricePoints: number };
   docMediaCompress: { enabled: boolean; pricePoints: number };
   newToolLabel: { enabled: boolean; windowDays: number };
+  idPhoto: { enabled: boolean; pricePoints: number };
+  qrCode: { enabled: boolean; pricePoints: number };
+  palette: { enabled: boolean; pricePoints: number };
+  imageText: { enabled: boolean; pricePoints: number };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -74,6 +82,10 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_GIF_COMPRESS, "gifCompress"],
   [FEATURE_DOC_MEDIA_COMPRESS, "docMediaCompress"],
   [FEATURE_NEW_TOOL_LABEL, "newToolLabel"],
+  [FEATURE_ID_PHOTO, "idPhoto"],
+  [FEATURE_QR_CODE, "qrCode"],
+  [FEATURE_PALETTE, "palette"],
+  [FEATURE_IMAGE_TEXT, "imageText"],
 ];
 
 function clone<T>(v: T): T {
@@ -101,6 +113,10 @@ function defaultForm(): AllSettings {
     gifCompress: clone(d[FEATURE_GIF_COMPRESS] as AllSettings["gifCompress"]),
     docMediaCompress: clone(d[FEATURE_DOC_MEDIA_COMPRESS] as AllSettings["docMediaCompress"]),
     newToolLabel: clone(d[FEATURE_NEW_TOOL_LABEL] as AllSettings["newToolLabel"]),
+    idPhoto: clone(d[FEATURE_ID_PHOTO] as AllSettings["idPhoto"]),
+    qrCode: clone(d[FEATURE_QR_CODE] as AllSettings["qrCode"]),
+    palette: clone(d[FEATURE_PALETTE] as AllSettings["palette"]),
+    imageText: clone(d[FEATURE_IMAGE_TEXT] as AllSettings["imageText"]),
   };
 }
 
@@ -323,7 +339,7 @@ export default function AdminFeatures() {
     <div>
       <h1 className="text-2xl font-black">功能設定</h1>
       <p className="mt-2 text-sm text-[#64748B]">
-        管理 14 項功能的開關與數值，每一區獨立儲存。標示「目前為預設值」表示資料庫還沒有存過這個設定，顯示的是程式內建的預設值。
+        管理 22 項功能的開關與數值，每一區獨立儲存。標示「目前為預設值」表示資料庫還沒有存過這個設定，顯示的是程式內建的預設值。
       </p>
 
       <div className="mt-6 space-y-4">
@@ -1164,6 +1180,114 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("newToolLabel", { ...form.newToolLabel, windowDays: v }, FEATURE_NEW_TOOL_LABEL)
+            }
+          />
+        </Section>
+
+        <Section
+          title="19. 證件照製作"
+          where="圖片工具「證件照製作」的開關與每次匯出點數（單張與 4×6 排版各算一次）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_ID_PHOTO]}
+          saved={!!saved[FEATURE_ID_PHOTO]}
+          saveFailed={!!saveFailed[FEATURE_ID_PHOTO]}
+          saving={!!saving[FEATURE_ID_PHOTO]}
+          onSave={() => saveSection(FEATURE_ID_PHOTO, form.idPhoto)}
+        >
+          <Toggle
+            label="啟用證件照製作"
+            checked={form.idPhoto.enabled}
+            onChange={(v) =>
+              patch("idPhoto", { ...form.idPhoto, enabled: v }, FEATURE_ID_PHOTO)
+            }
+          />
+          <NumField
+            label="每次匯出點數"
+            hint="預設 15 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.idPhoto.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("idPhoto", { ...form.idPhoto, pricePoints: v }, FEATURE_ID_PHOTO)
+            }
+          />
+        </Section>
+
+        <Section
+          title="20. QR Code 產生 / 辨識"
+          where="圖片工具「QR Code 產生 / 辨識」的開關與每次點數（成功產生或成功辨識才扣，辨識不到不扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_QR_CODE]}
+          saved={!!saved[FEATURE_QR_CODE]}
+          saveFailed={!!saveFailed[FEATURE_QR_CODE]}
+          saving={!!saving[FEATURE_QR_CODE]}
+          onSave={() => saveSection(FEATURE_QR_CODE, form.qrCode)}
+        >
+          <Toggle
+            label="啟用QR Code 產生 / 辨識"
+            checked={form.qrCode.enabled}
+            onChange={(v) =>
+              patch("qrCode", { ...form.qrCode, enabled: v }, FEATURE_QR_CODE)
+            }
+          />
+          <NumField
+            label="每次點數"
+            hint="預設 5 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.qrCode.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("qrCode", { ...form.qrCode, pricePoints: v }, FEATURE_QR_CODE)
+            }
+          />
+        </Section>
+
+        <Section
+          title="21. 圖片取色"
+          where="圖片工具「圖片取色」的開關與每次取色點數（下載已取好的色票圖不另外收費）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_PALETTE]}
+          saved={!!saved[FEATURE_PALETTE]}
+          saveFailed={!!saveFailed[FEATURE_PALETTE]}
+          saving={!!saving[FEATURE_PALETTE]}
+          onSave={() => saveSection(FEATURE_PALETTE, form.palette)}
+        >
+          <Toggle
+            label="啟用圖片取色"
+            checked={form.palette.enabled}
+            onChange={(v) =>
+              patch("palette", { ...form.palette, enabled: v }, FEATURE_PALETTE)
+            }
+          />
+          <NumField
+            label="每次取色點數"
+            hint="預設 5 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.palette.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("palette", { ...form.palette, pricePoints: v }, FEATURE_PALETTE)
+            }
+          />
+        </Section>
+
+        <Section
+          title="22. 圖片加字"
+          where="圖片工具「圖片加字」的開關與每次匯出點數。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_IMAGE_TEXT]}
+          saved={!!saved[FEATURE_IMAGE_TEXT]}
+          saveFailed={!!saveFailed[FEATURE_IMAGE_TEXT]}
+          saving={!!saving[FEATURE_IMAGE_TEXT]}
+          onSave={() => saveSection(FEATURE_IMAGE_TEXT, form.imageText)}
+        >
+          <Toggle
+            label="啟用圖片加字"
+            checked={form.imageText.enabled}
+            onChange={(v) =>
+              patch("imageText", { ...form.imageText, enabled: v }, FEATURE_IMAGE_TEXT)
+            }
+          />
+          <NumField
+            label="每次匯出點數"
+            hint="預設 8 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.imageText.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("imageText", { ...form.imageText, pricePoints: v }, FEATURE_IMAGE_TEXT)
             }
           />
         </Section>

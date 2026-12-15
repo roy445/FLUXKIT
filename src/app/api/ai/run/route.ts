@@ -264,9 +264,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: "ai_generated.png", creditsCharged: cost });
     }
 
-    // img-upscale / img-repair / img-bgremove：圖片編輯
+    // img-upscale / img-repair / img-bgremove / img-outpaint：圖片編輯
+    // 擴圖：客戶端只傳使用者選填的提示（可空）；伺服器端一律加上「延伸場景、
+    // 中央原圖不變」的預設指令，提示只是額外方向說明。
+    const outpaintDefault =
+      "Extend this photo seamlessly to fill the entire canvas: continue the scene, background, lighting and style into the blurred border areas so the whole image looks like one natural wider photo. The sharp photo in the center must stay completely unchanged. Photorealistic, no text, no watermark, no border or frame.";
     const editPrompt =
-      prompt ||
+      toolId === "img-outpaint"
+        ? prompt.trim()
+          ? `${outpaintDefault} Additional direction for the extended area: ${prompt.trim()}`
+          : outpaintDefault
+        : prompt ||
       (toolId === "img-repair"
         ? "Fill the white masked area naturally with the surrounding content, photorealistic, seamless, keep the rest of the image unchanged."
         : toolId === "img-bgremove"
@@ -276,13 +284,13 @@ export async function POST(req: Request) {
     const outBytes = base64Bytes(out.base64);
     const updated = await db
       .update(processingJobs)
-      .set({ status: "completed", progress: 100, outputNames: ["ai_result.png"], outputSize: outBytes, completedAt: new Date() })
+      .set({ status: "completed", progress: 100, outputNames: [toolId === "img-outpaint" ? "ai_outpaint.png" : "ai_result.png"], outputSize: outBytes, completedAt: new Date() })
       .where(and(eq(processingJobs.id, job.id), eq(processingJobs.status, "processing")))
       .returning();
     if (!updated.length) throw new AiError("UNKNOWN", "任務狀態異常", 500);
     await logUsage({ userId: user.id, toolId, model, status: "success", latencyMs: out.latencyMs, inputBytes, outputBytes: outBytes, creditsCharged: cost });
     await db.insert(notifications).values({ userId: user.id, type: "job_completed", title: "AI 任務完成", content: `「${toolName}（AI）」已處理完成。` });
-    return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: "ai_result.png", creditsCharged: cost });
+    return NextResponse.json({ ok: true, jobId: job.id, kind: "image", mime: out.mime, base64: out.base64, name: toolId === "img-outpaint" ? "ai_outpaint.png" : "ai_result.png", creditsCharged: cost });
   } catch (e) {
     if (e instanceof AiError) {
       const status = e.code === "RATE_LIMITED" ? "rate_limited" : e.code === "TIMEOUT" || e.code === "UPSTREAM" ? "failed" : "error";

@@ -292,7 +292,7 @@ async function main() {
       check("/tools：列出音檔壓縮", ready && txt.includes("音檔壓縮"));
       check("/tools：列出 GIF 動圖壓縮", txt.includes("GIF 動圖壓縮"));
       check("/tools：列出文件圖片壓縮", txt.includes("文件圖片壓縮"));
-      check("/tools：總數顯示 71 個工具", txt.includes("71 個真實處理工具") || txt.includes("共 71 個"), txt.match(/共 \d+ 個/)?.[0] ?? "");
+      check("/tools：總數顯示 76 個工具", txt.includes("76 個真實處理工具") || txt.includes("共 76 個"), txt.match(/共 \d+ 個/)?.[0] ?? "");
       await closePage(p);
     }
     if (wanted("listing")) {

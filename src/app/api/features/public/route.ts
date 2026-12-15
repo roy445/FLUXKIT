@@ -7,20 +7,30 @@ import {
   getPhotoTemplatesSettings,
   getPhotoCollageSettings,
   getNewToolLabelSettings,
+  getIdPhotoSettings,
+  getQrCodeSettings,
+  getPaletteSettings,
+  getImageTextSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
+import { getAiConfig } from "@/lib/ai/config";
 
 // 公開設定（給定價頁與字幕工具讀取）：只含前端需要的公開欄位。
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, aiOutpaint] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
     getPhotoTemplatesSettings(),
     getPhotoCollageSettings(),
     getNewToolLabelSettings(),
+    getIdPhotoSettings(),
+    getQrCodeSettings(),
+    getPaletteSettings(),
+    getImageTextSettings(),
+    getAiConfig("img-outpaint"),
   ]);
   return NextResponse.json({
     subtitleTranslation: { enabled: sub.enabled, pricePoints: sub.pricePoints },
@@ -50,5 +60,13 @@ export async function GET() {
     },
     // 新功能標籤：會員首頁「新功能」區與標籤天數（預設上線後 14 天）。
     newToolLabel: { enabled: newToolLabel.enabled, windowDays: newToolLabel.windowDays },
+    // 圖片工具批次 1（2026-12-15）：工作區顯示價格用，伺服器端 /api/jobs 強制計價。
+    idPhoto: { enabled: idPhoto.enabled, pricePoints: idPhoto.pricePoints },
+    qrCode: { enabled: qrCode.enabled, pricePoints: qrCode.pricePoints },
+    palette: { enabled: palette.enabled, pricePoints: palette.pricePoints },
+    imageText: { enabled: imageText.enabled, pricePoints: imageText.pricePoints },
+    // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
+    // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
+    aiOutpaint: { enabled: aiOutpaint.enabled, pricePoints: aiOutpaint.creditCost },
   });
 }
