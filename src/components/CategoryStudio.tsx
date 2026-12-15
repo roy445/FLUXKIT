@@ -21,6 +21,9 @@ import { TranscriptWorkspace } from "./TranscriptWorkspace";
 import { DenoiseWorkspace } from "./DenoiseWorkspace";
 import { VoiceWorkspace } from "./VoiceWorkspace";
 import { WaveformWorkspace } from "./WaveformWorkspace";
+import { PdfPageNumWorkspace } from "./PdfPageNumWorkspace";
+import { MarkdownWorkspace } from "./MarkdownWorkspace";
+import { AiCopywriteWorkspace } from "./AiCopywriteWorkspace";
 import { ToolLoginGate } from "./ToolLoginGate";
 import { Sparkles } from "lucide-react";
 
@@ -97,8 +100,9 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
                 浮水印四個工具在通用模板裡會缺選取/定位流程（去浮水印沒有地方圈範圍、
                 影片浮水印的位置與大小設定會被忽略），所以一律走專屬工作區。 */}
             {/* 圖片批次 1 五個工具（擴圖／證件照／QR／取色／加字）、影片批次 2
-                四個工具（裁切／倒放／字幕燒錄／封面）與音訊批次 3 四個工具
-                （逐字稿／降噪／變聲／波形圖）沒有通用引擎實作，
+                四個工具（裁切／倒放／字幕燒錄／封面）、音訊批次 3 四個工具
+                （逐字稿／降噪／變聲／波形圖）與文件批次 4 三個工具
+                （PDF 加頁碼／Markdown 轉換／AI 文案）沒有通用引擎實作，
                 必須直連客製化工作區，否則在分類頁會落到通用模板壞掉。 */}
             {tool.id === "img-repair" ? (
               <RepairWorkspace key={tool.id} />
@@ -138,6 +142,12 @@ export function CategoryStudio({ category }: { category: ToolCategory }) {
               <VoiceWorkspace key={tool.id} />
             ) : tool.id === "aud-waveform" ? (
               <WaveformWorkspace key={tool.id} />
+            ) : tool.id === "pdf-pagenum" ? (
+              <PdfPageNumWorkspace key={tool.id} />
+            ) : tool.id === "doc-markdown" ? (
+              <MarkdownWorkspace key={tool.id} />
+            ) : tool.id === "doc-ai-copy" ? (
+              <AiCopywriteWorkspace key={tool.id} />
             ) : (
               <ToolWorkspace key={tool.id} toolId={tool.id} />
             )}

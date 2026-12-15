@@ -1,4 +1,4 @@
-// 30 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
+// 33 項新功能的管理員設定（2026-12-06 首批 12 項，之後陸續增加）：全部存在 systemSettings，每個功能一個 key。
 // 本檔案是純資料（key、型別、預設值），不 import 任何伺服器端模組，所以客戶端元件也可以 import。
 // 讀取 DB 的 getter 在 src/lib/feature-settings-server.ts（伺服器端專用）。
 // 後台編輯頁：/admin/features。SQL 預設值見 scripts/sql/new-features-12.sql。
@@ -32,6 +32,9 @@ export const FEATURE_AUDIO_TRANSCRIPT = "feature_audio_transcript";
 export const FEATURE_AUDIO_DENOISE = "feature_audio_denoise";
 export const FEATURE_VOICE_CHANGE = "feature_voice_change";
 export const FEATURE_AUDIO_WAVEFORM = "feature_audio_waveform";
+export const FEATURE_PDF_PAGE_NUM = "feature_pdf_page_num";
+export const FEATURE_MARKDOWN = "feature_markdown";
+export const FEATURE_AI_COPYWRITE = "feature_ai_copywrite";
 
 export const FEATURE_SETTING_KEYS = [
   FEATURE_QUICK_SEARCH,
@@ -64,6 +67,9 @@ export const FEATURE_SETTING_KEYS = [
   FEATURE_AUDIO_DENOISE,
   FEATURE_VOICE_CHANGE,
   FEATURE_AUDIO_WAVEFORM,
+  FEATURE_PDF_PAGE_NUM,
+  FEATURE_MARKDOWN,
+  FEATURE_AI_COPYWRITE,
 ] as const;
 
 export interface SocialPreset {
@@ -293,6 +299,29 @@ export const DEFAULT_AUDIO_WAVEFORM: { enabled: boolean; pricePoints: number } =
   pricePoints: 8,
 };
 
+/** PDF 加頁碼（2026-12-15）：每份 PDF 點數，瀏覽器端 pdf-lib 加頁碼（非 AI）。 */
+export const DEFAULT_PDF_PAGE_NUM: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 8,
+};
+
+/** Markdown 轉換（2026-12-15）：每次下載轉換結果點數，瀏覽器端轉換（非 AI），預覽免費。 */
+export const DEFAULT_MARKDOWN: { enabled: boolean; pricePoints: number } = {
+  enabled: true,
+  pricePoints: 8,
+};
+
+/**
+ * AI 文案產生（2026-12-15）：每次生成點數，伺服器端 AI 文字生成。
+ * 模型與字幕翻譯共用已驗證的文字模型（2026-12-06 查 live /v1/models 確認在列）；
+ * 模型留空時功能自動停用，絕不放行未驗證的模型。
+ */
+export const DEFAULT_AI_COPYWRITE: { enabled: boolean; pricePoints: number; model: string } = {
+  enabled: true,
+  pricePoints: 10,
+  model: "nvidia/nemotron-3.5-bolt-e4b",
+};
+
 /**
  * 合併資料庫裡的拼貼模板開關與程式預設：以程式的模板清單為準（id 與
  * 名稱來自程式碼，改名後管理員畫面不會殘留舊名），資料庫只決定 active；
@@ -348,4 +377,7 @@ export const FEATURE_DEFAULTS: Record<string, unknown> = {
   [FEATURE_AUDIO_DENOISE]: DEFAULT_AUDIO_DENOISE,
   [FEATURE_VOICE_CHANGE]: DEFAULT_VOICE_CHANGE,
   [FEATURE_AUDIO_WAVEFORM]: DEFAULT_AUDIO_WAVEFORM,
+  [FEATURE_PDF_PAGE_NUM]: DEFAULT_PDF_PAGE_NUM,
+  [FEATURE_MARKDOWN]: DEFAULT_MARKDOWN,
+  [FEATURE_AI_COPYWRITE]: DEFAULT_AI_COPYWRITE,
 };

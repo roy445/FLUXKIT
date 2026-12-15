@@ -1,6 +1,6 @@
 // 中文字體載入器（H-4 / M-9 共用）
 // pdf-lib 內建字體（Helvetica）沒有 CJK 字形，中文會變成亂碼或拋錯。
-// 做法：文字含中文時，從 CDN 載入 Noto Sans TC（OFL 授權）並以 fontkit 嵌入子集；
+// 做法：文字含中文時，從 CDN 載入 Noto Sans TC（OFL 授權）並以 fontkit 完整嵌入；
 // 只有純 ASCII 文字時沿用內建 Helvetica（零下載）。字體下載失敗時明確拋錯，
 // 絕不輸出亂碼 PDF。
 import { PDFDocument, PDFFont, StandardFonts } from "pdf-lib";
@@ -47,7 +47,7 @@ async function loadCjkFontBytes(): Promise<ArrayBuffer> {
 /**
  * 依文字內容選擇字體：
  * - 無中文：內建 Helvetica / HelveticaBold（免下載）
- * - 有中文：下載 Noto Sans TC 並嵌入子集（只含用到的字形）
+ * - 有中文：下載 Noto Sans TC 並完整嵌入（子集會缺字形，見下方說明）
  * 字體下載失敗時拋出明確錯誤（呼叫端會顯示給使用者），不輸出亂碼。
  */
 export async function resolveTextFont(doc: PDFDocument, text: string, bold: boolean): Promise<PDFFont> {
@@ -60,5 +60,9 @@ export async function resolveTextFont(doc: PDFDocument, text: string, bold: bool
   }
   // registerFontkit 是實例方法（pdf-lib）：每個文件嵌入自訂字體前都要註冊一次
   doc.registerFontkit(fontkit);
-  return doc.embedFont(bytes, { subset: true });
+  // 不可 subset：@pdf-lib/fontkit 的子集字型在常見 PDF 閱讀器（poppler 實測）
+  // 會缺字形——文字抽取得到、畫面卻只剩少數字（2026-12-15 以 pdftoppm 驗證，
+  // 「第 1 頁」只畫得出「第」）。完整嵌入檔案會大約 4MB，但每個字都畫得出來；
+  // 誠實優先於檔案大小，絕不輸出看不見字的 PDF。
+  return doc.embedFont(bytes, { subset: false });
 }

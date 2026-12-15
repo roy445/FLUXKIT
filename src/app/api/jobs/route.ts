@@ -5,7 +5,7 @@ import { eq, desc, and, gte, lt } from "drizzle-orm";
 import { requireUser, spendCredits, refundCredits, ensureWallet } from "@/lib/auth";
 import { getTool } from "@/lib/tools";
 import { ensureSeed, getSetting } from "@/lib/seed";
-import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings, getAudioTranscriptSettings, getAudioDenoiseSettings, getVoiceChangeSettings, getAudioWaveformSettings } from "@/lib/feature-settings-server";
+import { getJobsListSettings, getJobNotificationsSettings, getPhotoTemplatesSettings, getPhotoCollageSettings, getAudioCompressSettings, getGifCompressSettings, getDocMediaCompressSettings, getIdPhotoSettings, getQrCodeSettings, getPaletteSettings, getImageTextSettings, getVideoCropSettings, getVideoReverseSettings, getSubtitleBurnSettings, getVideoThumbnailSettings, getAudioTranscriptSettings, getAudioDenoiseSettings, getVoiceChangeSettings, getAudioWaveformSettings, getPdfPageNumSettings, getMarkdownSettings, getAiCopywriteSettings } from "@/lib/feature-settings-server";
 import { applyMemberPricing, isEarlyAccessActive, canUseEarlyAccessTool } from "@/lib/membership";
 import { reserveBirthdayDayUse, releaseBirthdayDayUse } from "@/lib/birthday";
 import { taipeiDateString } from "@/lib/gift";
@@ -232,6 +232,28 @@ export async function POST(req: Request) {
     audioWaveformPrice = s.pricePoints;
   }
 
+  // 文件工具批次 4（2026-12-15）：管理員開關與單價（/admin/features 第 31–33 區，
+  // 伺服器端強制，前端只是顯示）。單價取代登錄價（非相加）。
+  // AI 文案平常走 /api/ai/copywrite（生成成功才扣點），這裡的覆寫是同一套價格鏈的保險。
+  let pdfPageNumPrice: number | undefined;
+  if (tool.id === "pdf-pagenum") {
+    const s = await getPdfPageNumSettings();
+    if (!s.enabled) return NextResponse.json({ error: "PDF 加頁碼功能目前暫停開放" }, { status: 503 });
+    pdfPageNumPrice = s.pricePoints;
+  }
+  let markdownPrice: number | undefined;
+  if (tool.id === "doc-markdown") {
+    const s = await getMarkdownSettings();
+    if (!s.enabled) return NextResponse.json({ error: "Markdown 轉換功能目前暫停開放" }, { status: 503 });
+    markdownPrice = s.pricePoints;
+  }
+  let aiCopywritePrice: number | undefined;
+  if (tool.id === "doc-ai-copy") {
+    const s = await getAiCopywriteSettings();
+    if (!s.enabled) return NextResponse.json({ error: "AI 文案產生功能目前暫停開放" }, { status: 503 });
+    aiCopywritePrice = s.pricePoints;
+  }
+
   // 動態點數計算：結合 2K/4K 等輸出參數、PRO 會員資格（非 PRO 享受 PRO 功能改為 5 倍）、與全站營運活動（免費試用/折扣）
   const { calculateDynamicToolCost } = await import("@/lib/pricing");
   const { getActiveCampaignState } = await import("@/lib/seed");
@@ -253,7 +275,7 @@ export async function POST(req: Request) {
       title: campaignState.title || undefined,
       bannerMessage: campaignState.bannerMessage || undefined,
     },
-    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice ?? audioTranscriptPrice ?? audioDenoisePrice ?? voiceChangePrice ?? audioWaveformPrice,
+    photoTemplatePrice ?? photoCollagePrice ?? audioCompressPrice ?? gifCompressPrice ?? docMediaCompressPrice ?? idPhotoPrice ?? qrCodePrice ?? palettePrice ?? imageTextPrice ?? videoCropPrice ?? videoReversePrice ?? subtitleBurnPrice ?? videoThumbnailPrice ?? audioTranscriptPrice ?? audioDenoisePrice ?? voiceChangePrice ?? audioWaveformPrice ?? pdfPageNumPrice ?? markdownPrice ?? aiCopywritePrice,
   );
 
   // 會員定價（伺服器端為準，前端顯示只是預估）：會員日折扣／生日當天

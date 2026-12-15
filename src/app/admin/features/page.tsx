@@ -32,6 +32,9 @@ import {
   FEATURE_AUDIO_DENOISE,
   FEATURE_VOICE_CHANGE,
   FEATURE_AUDIO_WAVEFORM,
+  FEATURE_PDF_PAGE_NUM,
+  FEATURE_MARKDOWN,
+  FEATURE_AI_COPYWRITE,
   mergeCollageTemplates,
   type SocialPreset,
   type QuestDefinition,
@@ -39,7 +42,7 @@ import {
   type PhotoTemplateSetting,
 } from "@/lib/feature-settings";
 
-// 30 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
+// 33 項功能的管理員設定頁。值存在 systemSettings（每功能一個 key），
 // 由 /api/admin/settings 讀寫；DB 沒有某個 key 時顯示程式預設值並標示「預設值」。
 // 各區獨立儲存（一次 PATCH 一個 key）。
 
@@ -76,6 +79,9 @@ interface AllSettings {
   audioDenoise: { enabled: boolean; pricePoints: number };
   voiceChange: { enabled: boolean; pricePoints: number };
   audioWaveform: { enabled: boolean; pricePoints: number };
+  pdfPageNum: { enabled: boolean; pricePoints: number };
+  markdown: { enabled: boolean; pricePoints: number };
+  aiCopywrite: { enabled: boolean; pricePoints: number; model: string };
 }
 
 // key → 表單欄位對照（存檔與「是否為預設值」共用）。
@@ -110,6 +116,9 @@ const KEY_FIELD: [string, keyof AllSettings][] = [
   [FEATURE_AUDIO_DENOISE, "audioDenoise"],
   [FEATURE_VOICE_CHANGE, "voiceChange"],
   [FEATURE_AUDIO_WAVEFORM, "audioWaveform"],
+  [FEATURE_PDF_PAGE_NUM, "pdfPageNum"],
+  [FEATURE_MARKDOWN, "markdown"],
+  [FEATURE_AI_COPYWRITE, "aiCopywrite"],
 ];
 
 function clone<T>(v: T): T {
@@ -149,6 +158,9 @@ function defaultForm(): AllSettings {
     audioDenoise: clone(d[FEATURE_AUDIO_DENOISE] as AllSettings["audioDenoise"]),
     voiceChange: clone(d[FEATURE_VOICE_CHANGE] as AllSettings["voiceChange"]),
     audioWaveform: clone(d[FEATURE_AUDIO_WAVEFORM] as AllSettings["audioWaveform"]),
+    pdfPageNum: clone(d[FEATURE_PDF_PAGE_NUM] as AllSettings["pdfPageNum"]),
+    markdown: clone(d[FEATURE_MARKDOWN] as AllSettings["markdown"]),
+    aiCopywrite: clone(d[FEATURE_AI_COPYWRITE] as AllSettings["aiCopywrite"]),
   };
 }
 
@@ -1529,6 +1541,93 @@ export default function AdminFeatures() {
             min={0}
             onChange={(v) =>
               patch("audioWaveform", { ...form.audioWaveform, pricePoints: v }, FEATURE_AUDIO_WAVEFORM)
+            }
+          />
+        </Section>
+        <Section
+          title="31. PDF 加頁碼"
+          where="PDF 工具「PDF 加頁碼」的開關與每份 PDF 點數（瀏覽器端處理，非 AI）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_PDF_PAGE_NUM]}
+          saved={!!saved[FEATURE_PDF_PAGE_NUM]}
+          saveFailed={!!saveFailed[FEATURE_PDF_PAGE_NUM]}
+          saving={!!saving[FEATURE_PDF_PAGE_NUM]}
+          onSave={() => saveSection(FEATURE_PDF_PAGE_NUM, form.pdfPageNum)}
+        >
+          <Toggle
+            label="啟用 PDF 加頁碼"
+            checked={form.pdfPageNum.enabled}
+            onChange={(v) =>
+              patch("pdfPageNum", { ...form.pdfPageNum, enabled: v }, FEATURE_PDF_PAGE_NUM)
+            }
+          />
+          <NumField
+            label="每份 PDF 點數"
+            hint="預設 8 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.pdfPageNum.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("pdfPageNum", { ...form.pdfPageNum, pricePoints: v }, FEATURE_PDF_PAGE_NUM)
+            }
+          />
+        </Section>
+        <Section
+          title="32. Markdown 轉換"
+          where="文件工具「Markdown 轉換」的開關與每次下載點數（Markdown ⇄ HTML、Markdown → PDF；預覽免費，非 AI）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕建立任務。"
+          isDefault={!inDb[FEATURE_MARKDOWN]}
+          saved={!!saved[FEATURE_MARKDOWN]}
+          saveFailed={!!saveFailed[FEATURE_MARKDOWN]}
+          saving={!!saving[FEATURE_MARKDOWN]}
+          onSave={() => saveSection(FEATURE_MARKDOWN, form.markdown)}
+        >
+          <Toggle
+            label="啟用 Markdown 轉換"
+            checked={form.markdown.enabled}
+            onChange={(v) =>
+              patch("markdown", { ...form.markdown, enabled: v }, FEATURE_MARKDOWN)
+            }
+          />
+          <NumField
+            label="每次下載點數"
+            hint="預設 8 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.markdown.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("markdown", { ...form.markdown, pricePoints: v }, FEATURE_MARKDOWN)
+            }
+          />
+        </Section>
+        <Section
+          title="33. AI 文案產生"
+          where="文件工具「AI 文案產生」的開關、每次生成點數與文字模型（伺服器端 AI 生成，成功才扣點）。關掉時工具頁會顯示暫停開放，伺服器端也會拒絕生成。"
+          isDefault={!inDb[FEATURE_AI_COPYWRITE]}
+          saved={!!saved[FEATURE_AI_COPYWRITE]}
+          saveFailed={!!saveFailed[FEATURE_AI_COPYWRITE]}
+          saving={!!saving[FEATURE_AI_COPYWRITE]}
+          onSave={() => saveSection(FEATURE_AI_COPYWRITE, form.aiCopywrite)}
+        >
+          <Toggle
+            label="啟用 AI 文案產生"
+            checked={form.aiCopywrite.enabled}
+            onChange={(v) =>
+              patch("aiCopywrite", { ...form.aiCopywrite, enabled: v }, FEATURE_AI_COPYWRITE)
+            }
+          />
+          <NumField
+            label="每次生成點數"
+            hint="預設 10 點；伺服器端以此價計費（會員日／生日特惠與全站活動折扣照常套用）。"
+            value={form.aiCopywrite.pricePoints}
+            min={0}
+            onChange={(v) =>
+              patch("aiCopywrite", { ...form.aiCopywrite, pricePoints: v }, FEATURE_AI_COPYWRITE)
+            }
+          />
+          <TextField
+            label="文字模型 ID（model）"
+            hint="與字幕翻譯共用已驗證的文字模型：nvidia/nemotron-3.5-bolt-e4b（2026-12-06 對 NVIDIA live /v1/models 確認）。留空會讓 AI 文案停用，請勿填未驗證的模型。"
+            value={form.aiCopywrite.model}
+            placeholder="nvidia/nemotron-3.5-bolt-e4b"
+            onChange={(v) =>
+              patch("aiCopywrite", { ...form.aiCopywrite, model: v }, FEATURE_AI_COPYWRITE)
             }
           />
         </Section>

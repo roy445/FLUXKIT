@@ -28,6 +28,9 @@ import {
   DEFAULT_AUDIO_DENOISE,
   DEFAULT_VOICE_CHANGE,
   DEFAULT_AUDIO_WAVEFORM,
+  DEFAULT_PDF_PAGE_NUM,
+  DEFAULT_MARKDOWN,
+  DEFAULT_AI_COPYWRITE,
   mergeCollageTemplates,
   DEFAULT_PINNED_TOOLS,
   DEFAULT_QUESTS,
@@ -59,6 +62,9 @@ import {
   FEATURE_AUDIO_DENOISE,
   FEATURE_VOICE_CHANGE,
   FEATURE_AUDIO_WAVEFORM,
+  FEATURE_PDF_PAGE_NUM,
+  FEATURE_MARKDOWN,
+  FEATURE_AI_COPYWRITE,
   FEATURE_PINNED_TOOLS,
   FEATURE_QUESTS,
   FEATURE_QUICK_SEARCH,
@@ -107,6 +113,9 @@ export const getAudioTranscriptSettings = () => getFeatureSetting(FEATURE_AUDIO_
 export const getAudioDenoiseSettings = () => getFeatureSetting(FEATURE_AUDIO_DENOISE, DEFAULT_AUDIO_DENOISE);
 export const getVoiceChangeSettings = () => getFeatureSetting(FEATURE_VOICE_CHANGE, DEFAULT_VOICE_CHANGE);
 export const getAudioWaveformSettings = () => getFeatureSetting(FEATURE_AUDIO_WAVEFORM, DEFAULT_AUDIO_WAVEFORM);
+export const getPdfPageNumSettings = () => getFeatureSetting(FEATURE_PDF_PAGE_NUM, DEFAULT_PDF_PAGE_NUM);
+export const getMarkdownSettings = () => getFeatureSetting(FEATURE_MARKDOWN, DEFAULT_MARKDOWN);
+export const getAiCopywriteSettings = () => getFeatureSetting(FEATURE_AI_COPYWRITE, DEFAULT_AI_COPYWRITE);
 /**
  * 拼貼設定：DB 只決定開關與價錢，模板清單以程式為準合併（見
  * mergeCollageTemplates），避免舊的 12 個模板清單蓋掉新的 22 個，

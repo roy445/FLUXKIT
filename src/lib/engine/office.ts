@@ -52,7 +52,7 @@ export function wrapLine(text: string, font: PDFFont, size: number, maxWidth: nu
 async function textToPdf(pages: string[][], title: string): Promise<Blob> {
   const doc = await PDFDocument.create();
   const margin = 48, lineHeight = 16, maxWidth = 595.28 - margin * 2;
-  // H-4: 含中文時載入 Noto Sans TC 嵌入子集；純英文沿用 Helvetica（resolveTextFont 內部判斷）。
+  // H-4: 含中文時載入 Noto Sans TC 完整嵌入；純英文沿用 Helvetica（resolveTextFont 內部判斷）。
   // 舊版用 jsPDF 內建 Helvetica，沒有 CJK 字形，中文會輸出成亂碼。
   const allText = title + "\n" + pages.flat().join("\n");
   const bodyFont = await resolveTextFont(doc, allText, false);

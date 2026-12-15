@@ -19,6 +19,9 @@ import {
   getAudioDenoiseSettings,
   getVoiceChangeSettings,
   getAudioWaveformSettings,
+  getPdfPageNumSettings,
+  getMarkdownSettings,
+  getAiCopywriteSettings,
 } from "@/lib/feature-settings-server";
 import { activeCreditPacks } from "@/lib/billing";
 import { getAiConfig } from "@/lib/ai/config";
@@ -27,7 +30,7 @@ import { getAiConfig } from "@/lib/ai/config";
 // 絕不回傳 Stripe Price ID（結帳由伺服器端解析）與翻譯模型 ID（僅管理員後台可見）。
 export async function GET() {
   await ensureSeed();
-  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, aiOutpaint] = await Promise.all([
+  const [sub, annual, packs, photoTemplates, photoCollage, newToolLabel, idPhoto, qrCode, palette, imageText, videoCrop, videoReverse, subtitleBurn, videoThumbnail, audioTranscript, audioDenoise, voiceChange, audioWaveform, pdfPageNum, markdown, aiCopywrite, aiOutpaint] = await Promise.all([
     getSubtitleTranslationSettings(),
     getAnnualBillingSettings(),
     getCreditPacksSettings(),
@@ -46,6 +49,9 @@ export async function GET() {
     getAudioDenoiseSettings(),
     getVoiceChangeSettings(),
     getAudioWaveformSettings(),
+    getPdfPageNumSettings(),
+    getMarkdownSettings(),
+    getAiCopywriteSettings(),
     getAiConfig("img-outpaint"),
   ]);
   return NextResponse.json({
@@ -91,6 +97,11 @@ export async function GET() {
     audioDenoise: { enabled: audioDenoise.enabled, pricePoints: audioDenoise.pricePoints },
     voiceChange: { enabled: voiceChange.enabled, pricePoints: voiceChange.pricePoints },
     audioWaveform: { enabled: audioWaveform.enabled, pricePoints: audioWaveform.pricePoints },
+    // 文件工具批次 4（2026-12-15）：工作區顯示價格用，伺服器端強制計價。
+    // AI 文案的模型 ID 不公開（僅管理員後台可見），這裡只給開關與價格。
+    pdfPageNum: { enabled: pdfPageNum.enabled, pricePoints: pdfPageNum.pricePoints },
+    markdown: { enabled: markdown.enabled, pricePoints: markdown.pricePoints },
+    aiCopywrite: { enabled: aiCopywrite.enabled, pricePoints: aiCopywrite.pricePoints },
     // AI 擴圖價格的單一真相來源是 /admin/ai-usage 的 AI 設定（ai_model_config），
     // 這裡只把目前價格公開給工作區顯示，不另設 feature-settings 價格。
     aiOutpaint: { enabled: aiOutpaint.enabled, pricePoints: aiOutpaint.creditCost },

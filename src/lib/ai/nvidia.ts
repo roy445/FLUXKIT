@@ -368,6 +368,45 @@ export async function translateTextsWithAi(opts: {
   }
 }
 
+export interface AiTextResult {
+  text: string;
+  latencyMs: number;
+}
+
+/**
+ * AI 文案產生：與字幕翻譯同一條文字模型路徑（integrate 端點 chat completions，
+ * 模型 ID 由呼叫端傳入、來自管理員功能設定；預設為已驗證的文字模型）。
+ * 回傳空內容時拋錯，呼叫端不得扣點、不得拿範本充數。
+ */
+export async function generateTextWithAi(opts: {
+  model: string;
+  system: string;
+  user: string;
+  /** 呼叫者的方案：ULTIMATE 在 AI 忙線時重試更多次＋速率桶溢出額度。 */
+  planSlug?: string;
+}): Promise<AiTextResult> {
+  const start = Date.now();
+  const data = await callNvidia(
+    `${integrateBaseUrl()}/v1/chat/completions`,
+    {
+      model: opts.model,
+      messages: [
+        { role: "system", content: opts.system },
+        { role: "user", content: opts.user },
+      ],
+      max_tokens: 2048,
+      temperature: 0.8,
+    },
+    { timeoutMs: 60_000, maxRetries: aiMaxRetriesForPlan(opts.planSlug ?? "free"), planSlug: opts.planSlug }
+  );
+  const d = data as Record<string, unknown>;
+  const choices = d?.choices as Array<Record<string, unknown>> | undefined;
+  const content = choices?.[0]?.message as Record<string, unknown> | undefined;
+  const raw = typeof content?.content === "string" ? content.content : "";
+  if (!raw.trim()) throw new AiError("UPSTREAM", "AI 文案未收到回應，請稍後再試（沒有扣點）", 502);
+  return { text: raw, latencyMs: Date.now() - start };
+}
+
 export interface AiOcrResult {
   text: string;
   latencyMs: number;

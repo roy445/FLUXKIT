@@ -6,6 +6,7 @@
 // - POST /v1/chat/completions（Nemotron OCR / 連線測試的輕量聊天模型）
 // 控制端點（測試用）：
 // - POST /__mock__/fail429 { path, count }：讓該路徑先回 429 count 次再成功
+// - POST /__mock__/fail500 { path, count }：讓該路徑先回 500 count 次再成功（文案失敗不扣點驗證用）
 // - POST /__mock__/reset：清空計數與失敗設定
 // - GET /__mock__/counts：回傳各路徑呼叫次數
 // - GET /__mock__/last?path=...：回傳該路徑最後一次請求 body
@@ -26,6 +27,7 @@ const GENAI_PATHS = new Set([
 export function createMockServer() {
   const counts = new Map();
   const fail429 = new Map();
+  const fail500 = new Map();
   const lastBody = new Map();
 
   function bump(path) {
@@ -58,9 +60,14 @@ export function createMockServer() {
         fail429.set(body.path, Number(body.count ?? 1));
         return send(200, { ok: true });
       }
+      if (path === "/__mock__/fail500" && req.method === "POST") {
+        fail500.set(body.path, Number(body.count ?? 1));
+        return send(200, { ok: true });
+      }
       if (path === "/__mock__/reset" && req.method === "POST") {
         counts.clear();
         fail429.clear();
+        fail500.clear();
         lastBody.clear();
         return send(200, { ok: true });
       }
@@ -87,6 +94,11 @@ export function createMockServer() {
         return send(401, { error: "invalid api key" });
       }
 
+      const remaining500 = fail500.get(path) ?? 0;
+      if (remaining500 > 0) {
+        fail500.set(path, remaining500 - 1);
+        return send(500, { error: "mock upstream failure" });
+      }
       const remaining = fail429.get(path) ?? 0;
       if (remaining > 0) {
         fail429.set(path, remaining - 1);
@@ -125,14 +137,29 @@ export function createMockServer() {
         });
       }
 
-      // 連線測試：輕量聊天模型，只回一個極短答案（不生成圖片）
+      // 輕量聊天模型：連線測試回極短答案；AI 文案產生回含主題的文案；
+      // 字幕翻譯回編號譯文。其餘聊天請求回 OK。
       if (body.model === "nvidia/nemotron-3.5-bolt-e4b") {
+        const msgs = Array.isArray(body.messages) ? body.messages : [];
+        const system = String(msgs.find((m) => m.role === "system")?.content ?? "");
+        const userMsg = String(msgs.find((m) => m.role === "user")?.content ?? "");
+        let content = "OK";
+        if (system.includes("文案寫手")) {
+          const topic = /主題：(.+)/.exec(userMsg)?.[1]?.trim() ?? "主題";
+          content = `【${topic}】全新登場！用心做好每一個細節，現在就來體驗，感受不一樣的好。#${topic} #推薦`;
+        } else if (system.includes("subtitle translator")) {
+          content = userMsg
+            .split("\n")
+            .filter((l) => l.trim())
+            .map((l) => l.replace(/^(\d+)\.\s*/, "$1. 譯文："))
+            .join("\n");
+        }
         return send(200, {
           id: "chatcmpl-mock",
           choices: [
             {
               index: 0,
-              message: { role: "assistant", content: "OK" },
+              message: { role: "assistant", content },
               finish_reason: "stop",
             },
           ],
@@ -163,7 +190,7 @@ export function createMockServer() {
     });
   });
 
-  return { server, counts, fail429, lastBody };
+  return { server, counts, fail429, fail500, lastBody };
 }
 
 const isMain = process.argv[1]?.endsWith("mock-nvidia.mjs");
